@@ -278,4 +278,29 @@
     <string name="settings_about_section">Información y Privacidad</string>
     <string name="settings_privacy_policy">Política de Privacidad</string>
     <string name="settings_version">Versión de la app</string>
+
+    <!-- Cambio de Color en Vivo y Tabla Continua -->
+    <string name="mode_color_swap_short">Color Vivo</string>
+    <string name="exp_color_swap_title">Cambio de Color en Vivo</string>
+    <string name="exp_color_swap_desc">Toca cualquier color y transforma ropa, autos o flores con la tabla de color continua sin alterar la piel</string>
+    <string name="exp_color_swap_tags">Tabla de Color · 1 Toque · Vivo</string>
+    <string name="color_table_mode_pad">Tabla de Color</string>
+    <string name="color_table_mode_sliders">Ajuste Fino</string>
+    <string name="color_table_desaturate">B/N</string>
+    <string name="color_swap_pick_prompt">Toca cualquier objeto en pantalla o elige un color rápido abajo</string>
+    <string name="color_swap_quick_source">Rápido:</string>
+    <string name="showcase_badge">NUEVO · CAMBIADOR DE COLOR</string>
+    <string name="showcase_title">Toca y Cambia Cualquier Color</string>
+    <string name="showcase_subtitle">Transforma rosas, ropa, autos u ojos con la tabla de color continua manteniendo natural el tono de piel.</string>
+    <string name="showcase_drag_hint">Desliza el dedo por la tabla de color para probar</string>
+    <string name="showcase_cta_camera">Probar en Cámara Viva</string>
+    <string name="showcase_cta_photo">Elegir Foto</string>
+    <string name="showcase_cta_modes">Los 4 Modos</string>
+    <string name="showcase_idea_outfit">Ropa</string>
+    <string name="showcase_idea_car">Autos</string>
+    <string name="showcase_idea_flower">Flores</string>
+    <string name="showcase_idea_eyes">Pelo y Ojos</string>
+    <string name="editor_try_sample">Probar con Foto de Ejemplo</string>
+    <string name="settings_open_showcase">Demo Interactiva de Color</string>
+    <string name="cd_color_showcase">Abrir demo de cambio de color</string>
 </resources>

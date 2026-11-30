@@ -278,4 +278,29 @@
     <string name="settings_about_section">حول التطبيق والخصوصية</string>
     <string name="settings_privacy_policy">سياسة الخصوصية</string>
     <string name="settings_version">إصدار التطبيق</string>
+
+    <!-- تبديل الألوان المباشر ولوحة الألوان المتصلة -->
+    <string name="mode_color_swap_short">تغيير اللون</string>
+    <string name="exp_color_swap_title">تغيير اللون المباشر</string>
+    <string name="exp_color_swap_desc">المس أي لون وغيّر لون الملابس أو السيارات أو الزهور بلوحة ألوان متصلة دون التأثير على البشرة</string>
+    <string name="exp_color_swap_tags">لوحة متصلة · لمسة واحدة · مباشر</string>
+    <string name="color_table_mode_pad">لوحة الألوان</string>
+    <string name="color_table_mode_sliders">ضبط دقيق</string>
+    <string name="color_table_desaturate">أبيض/أسود</string>
+    <string name="color_swap_pick_prompt">المس أي عنصر على الشاشة لتغيير لونه أو اختر لوناً سريعاً بالأسفل</string>
+    <string name="color_swap_quick_source">سريع:</string>
+    <string name="showcase_badge">جديد · مغير الألوان المباشر</string>
+    <string name="showcase_title">المس وغيّر أي لون فوراً</string>
+    <string name="showcase_subtitle">حوّل لون الورود أو الملابس أو السيارات بسلاسة عبر لوحة الألوان المتصلة مع الحفاظ على لون البشرة.</string>
+    <string name="showcase_drag_hint">مرّر إصبعك على لوحة الألوان للتجربة المباشرة</string>
+    <string name="showcase_cta_camera">جرّب في الكاميرا المباشرة</string>
+    <string name="showcase_cta_photo">اختر صورة</string>
+    <string name="showcase_cta_modes">كل الأوضاع الأربعة</string>
+    <string name="showcase_idea_outfit">الملابس</string>
+    <string name="showcase_idea_car">السيارات</string>
+    <string name="showcase_idea_flower">الزهور</string>
+    <string name="showcase_idea_eyes">الشعر والعيون</string>
+    <string name="editor_try_sample">جرّب بصورة تجريبية</string>
+    <string name="settings_open_showcase">العرض التفاعلي لتغيير الألوان</string>
+    <string name="cd_color_showcase">فتح عرض تغيير الألوان</string>
 </resources>

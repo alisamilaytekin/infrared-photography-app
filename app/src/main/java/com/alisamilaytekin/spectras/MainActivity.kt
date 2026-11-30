@@ -356,13 +356,14 @@ class MainActivity : ComponentActivity() {
 internal enum class AppMode { AUTO, PRO, STUDIO }
 
 internal enum class ExperienceMode(val prefKey: String) {
+    COLOR_SWAP("color_swap"),
     AESTHETIC("aesthetic"),
     IR_LAB("ir_lab"),
     PRO("pro");
 
     companion object {
         fun fromKey(key: String?): ExperienceMode =
-            entries.firstOrNull { it.prefKey == key } ?: PRO
+            entries.firstOrNull { it.prefKey == key } ?: COLOR_SWAP
     }
 }
 
@@ -640,7 +641,7 @@ private class CameraHolder {
     @Volatile var currentTargetedColor: TargetedColorConfig = TargetedColorConfig()
     @Volatile var currentColorBands: ColorBandsConfig = ColorBandsConfig()
     @Volatile var currentLookGrade: LookGradeParams = LookGradeParams()
-    @Volatile var currentExperienceMode: ExperienceMode = ExperienceMode.PRO
+    @Volatile var currentExperienceMode: ExperienceMode = ExperienceMode.COLOR_SWAP
     @Volatile var currentChannelSwap: Boolean = false
     @Volatile var currentAeLock: Boolean = false
 
@@ -1411,6 +1412,7 @@ internal val IR_LAB_PRESETS: List<CameraPreset> = listOf(
 
 internal fun getAllBuiltInPresetsForMode(mode: ExperienceMode): List<CameraPreset> {
     val ordered = when (mode) {
+        ExperienceMode.COLOR_SWAP -> AESTHETIC_PRESETS + BUILT_IN_SIGNATURE_PRESETS + IR_LAB_PRESETS
         ExperienceMode.AESTHETIC -> AESTHETIC_PRESETS + BUILT_IN_SIGNATURE_PRESETS + IR_LAB_PRESETS
         ExperienceMode.IR_LAB -> IR_LAB_PRESETS + BUILT_IN_SIGNATURE_PRESETS + AESTHETIC_PRESETS
         ExperienceMode.PRO -> BUILT_IN_SIGNATURE_PRESETS + IR_LAB_PRESETS + AESTHETIC_PRESETS
@@ -3551,6 +3553,7 @@ fun CameraScreen(
     val currentIsStudioMode by rememberUpdatedState(isStudioMode)
     var studioPhotoUri by remember { mutableStateOf<Uri?>(incomingEditUri) }
     var studioPhotoNonce by remember { mutableIntStateOf(incomingEditNonce) }
+    var studioOpenPickerOnStart by remember { mutableStateOf(false) }
     var isAutoMode by remember { mutableStateOf(true) }
     var pendingIrLabAutoSeed by remember { mutableStateOf(experienceMode == ExperienceMode.IR_LAB) }
     var useFrontCamera by remember { mutableStateOf(false) }
@@ -3577,6 +3580,7 @@ fun CameraScreen(
     var colorPanelMode by remember { mutableStateOf(ColorPanelMode.GENEL) }
     var activeColorSubSlider by remember { mutableStateOf(ColorSubSlider.DOYGUNLUK) }
     var activePointColorSubSlider by remember { mutableStateOf(PointColorSubSlider.TON) }
+    var pipetteControlStyle by remember { mutableStateOf(PipetteControlStyle.TABLE) }
     var selectedColorBands by remember { mutableStateOf(setOf(ColorBand.RED)) }
     var isMultiBandMode by remember { mutableStateOf(false) }
     var activeBandSubSlider by remember { mutableStateOf(PointColorSubSlider.TON) }
@@ -3641,8 +3645,11 @@ fun CameraScreen(
     var targetedColorConfig by remember { mutableStateOf(TargetedColorConfig()) }
     var pickedMarkerPos by remember { mutableStateOf<Offset?>(null) }
 
+    var showColorSwapShowcase by remember {
+        mutableStateOf(incomingEditUri == null && !sharedPrefs.getBoolean("color_showcase_seen_v2", false))
+    }
     var showExperienceWelcome by remember {
-        mutableStateOf(!sharedPrefs.getBoolean("experience_mode_chosen_v1", false))
+        mutableStateOf(false)
     }
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
@@ -3748,7 +3755,9 @@ fun CameraScreen(
         holder.currentChannelSwap = channelSwapEnabled
         holder.currentLookGrade = activeLookGrade
         holder.currentExperienceMode = experienceMode
-        val applyShaderInAuto = (experienceMode == ExperienceMode.AESTHETIC) || activeLookGrade.isActive
+        val applyShaderInAuto = (experienceMode == ExperienceMode.AESTHETIC) ||
+            (experienceMode == ExperienceMode.COLOR_SWAP) ||
+            activeLookGrade.isActive
         val bypassShader = isComparingAuto || (isAutoMode && !applyShaderInAuto)
         val livePeaking = manualFocusUiEnabled && supportsManualFocus && manualFocusActive && focusPeakingEnabled
         updateTextureViewShader(
@@ -5004,7 +5013,8 @@ fun CameraScreen(
             val snapChannelSwap = holder.currentChannelSwap
             val snapLookGrade = holder.currentLookGrade
             val snapExpMode = holder.currentExperienceMode
-            val snapApplyColorGrading = !snapAuto || snapLookGrade.isActive || snapExpMode == ExperienceMode.AESTHETIC
+            val snapApplyColorGrading = !snapAuto || snapLookGrade.isActive ||
+                snapExpMode == ExperienceMode.AESTHETIC || snapExpMode == ExperienceMode.COLOR_SWAP
             coroutineScope.launch(Dispatchers.Default) {
                 val hasSelectiveHsl = snapApplyColorGrading && (
                     snapLookGrade.isActive ||
@@ -5555,6 +5565,7 @@ fun CameraScreen(
         val pollMs = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) 750L else 450L
         while (cameraReady && !isStudioMode) {
             val needTelemetryReadback = experienceMode != ExperienceMode.AESTHETIC &&
+                experienceMode != ExperienceMode.COLOR_SWAP &&
                 (histogramDisplayMode != HistogramDisplayMode.ICON || showZebra || meteringMode == ExposureMeteringMode.BOX_SPOT)
             if (needTelemetryReadback && !holder.isTakingPhoto && !isAnySliderDragging) {
                 measureAndApplyExposureMetering(applyEvAdjust = false)
@@ -5722,12 +5733,28 @@ fun CameraScreen(
         sharedPrefs.edit {
             putString("experience_mode", newMode.prefKey)
             putBoolean("experience_mode_chosen_v1", true)
+            putBoolean("color_showcase_seen_v2", true)
         }
         isPickerActive = false
         isColorPipetteActive = false
         isExposureBoxPicking = false
         isDeckCollapsed = false
         when (newMode) {
+            ExperienceMode.COLOR_SWAP -> {
+                pendingIrLabAutoSeed = false
+                showZebra = false
+                aeLockEnabled = false
+                activeLookGrade = LookGradeParams()
+                channelSwapEnabled = false
+                colorBandsConfig = ColorBandsConfig()
+                contrastValue = DEFAULT_CONTRAST
+                saturationValue = DEFAULT_SATURATION
+                isAutoMode = true
+                activeTab = ControlTab.RENK
+                colorPanelMode = ColorPanelMode.PIPET
+                isDeckCollapsed = false
+                updatePreviewSettings()
+            }
             ExperienceMode.AESTHETIC -> {
                 pendingIrLabAutoSeed = false
                 showZebra = false
@@ -5769,6 +5796,7 @@ fun CameraScreen(
         }
         if (announce) {
             val modeTitle = when (newMode) {
+                ExperienceMode.COLOR_SWAP -> context.getString(R.string.exp_color_swap_title)
                 ExperienceMode.AESTHETIC -> context.getString(R.string.exp_aesthetic_title)
                 ExperienceMode.IR_LAB -> context.getString(R.string.exp_ir_title)
                 ExperienceMode.PRO -> context.getString(R.string.exp_pro_title)
@@ -5794,6 +5822,8 @@ fun CameraScreen(
             photoNonce = studioPhotoNonce,
             lastCapturedUri = lastCapturedUri,
             experienceMode = experienceMode,
+            openPickerOnStart = studioOpenPickerOnStart,
+            onPickerStartConsumed = { studioOpenPickerOnStart = false },
             savedPresets = savedPresets.toList(),
             onSaveCustomPreset = { preset ->
                 savedPresets.removeAll { it.name.equals(preset.name, ignoreCase = true) }
@@ -5805,9 +5835,10 @@ fun CameraScreen(
                 savePresetsToStorage()
             },
             onSwitchToCamera = { wantPro ->
-                if (experienceMode != ExperienceMode.AESTHETIC) {
+                if (experienceMode != ExperienceMode.AESTHETIC && experienceMode != ExperienceMode.COLOR_SWAP) {
                     isAutoMode = !wantPro
                 }
+                studioOpenPickerOnStart = false
                 isStudioMode = false
             },
             onPhotoSaved = { savedUri ->
@@ -5822,7 +5853,7 @@ fun CameraScreen(
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .alpha(if (showExperienceWelcome) 0f else 1f)
+            .alpha(if (showExperienceWelcome || showColorSwapShowcase) 0f else 1f)
             .background(IrPalette.VoidBlack)
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -5835,7 +5866,7 @@ fun CameraScreen(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Sol kapsül: Estetik modda [Kamera | Stüdyo], IR Lab'da [Oto | IR Lab | Stüdyo], Pro'da [Oto | Pro | Stüdyo]
+            // Sol kapsül: Renk Değiştir / Estetik modda [Mod | Stüdyo], IR Lab'da [Oto | IR Lab | Stüdyo], Pro'da [Oto | Pro | Stüdyo]
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
@@ -5844,7 +5875,22 @@ fun CameraScreen(
                     .padding(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (experienceMode == ExperienceMode.AESTHETIC) {
+                if (experienceMode == ExperienceMode.COLOR_SWAP) {
+                    ModeSegmentItem(
+                        text = stringResource(R.string.mode_color_swap_short),
+                        selected = true,
+                        activeColor = IrPalette.IrTeal,
+                        enabled = true,
+                        onClick = {}
+                    )
+                    ModeSegmentItem(
+                        text = strModeStudio,
+                        selected = false,
+                        activeColor = IrPalette.IrCyan,
+                        enabled = true,
+                        onClick = { isStudioMode = true }
+                    )
+                } else if (experienceMode == ExperienceMode.AESTHETIC) {
                     ModeSegmentItem(
                         text = strModeCameraShort,
                         selected = true,
@@ -5906,7 +5952,7 @@ fun CameraScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(0.dp)
             ) {
-                if (experienceMode != ExperienceMode.AESTHETIC) {
+                if (experienceMode != ExperienceMode.AESTHETIC && experienceMode != ExperienceMode.COLOR_SWAP) {
                     val activeRes = selectedResolution
                     val resLabel = if (activeRes != null) formatMegapixels(activeRes) else strResFallback
                     TopBadgeButton(
@@ -5960,10 +6006,21 @@ fun CameraScreen(
                     }
                 }
 
-                if (experienceMode == ExperienceMode.AESTHETIC) {
+                if (experienceMode == ExperienceMode.COLOR_SWAP) {
+                    TopIconButton(
+                        active = showColorSwapShowcase,
+                        accentColor = IrPalette.IrTeal,
+                        contentDesc = stringResource(R.string.cd_color_showcase),
+                        onClick = { showColorSwapShowcase = true }
+                    ) { tint ->
+                        SparkleAutoIcon(tint = tint, modifier = Modifier.size(14.dp))
+                    }
+                }
+
+                if (experienceMode == ExperienceMode.AESTHETIC || experienceMode == ExperienceMode.COLOR_SWAP) {
                     TopIconButton(
                         active = gridGuideMode != GridGuideMode.OFF,
-                        accentColor = IrPalette.IrMagenta,
+                        accentColor = if (experienceMode == ExperienceMode.COLOR_SWAP) IrPalette.IrTeal else IrPalette.IrMagenta,
                         contentDesc = strGridCd,
                         onClick = {
                             val next = gridGuideMode.next()
@@ -6010,6 +6067,7 @@ fun CameraScreen(
                 TopIconButton(
                     active = showSettingsDialog,
                     accentColor = when (experienceMode) {
+                        ExperienceMode.COLOR_SWAP -> IrPalette.IrTeal
                         ExperienceMode.AESTHETIC -> IrPalette.IrMagenta
                         ExperienceMode.IR_LAB -> IrPalette.IrCoral
                         ExperienceMode.PRO -> IrPalette.IrAmber
@@ -6067,9 +6125,10 @@ fun CameraScreen(
                         modifier = Modifier
                             .fillMaxSize()
                             // Tek dokunma: Noktasal BD, Renk Pipeti veya Ölçüm Kutusu taşıma
-                            .pointerInput(isPickerActive, isColorPipetteActive, isExposureBoxPicking, meteringMode) {
+                            .pointerInput(isPickerActive, isColorPipetteActive, isExposureBoxPicking, meteringMode, experienceMode, targetedColorConfig.isActive) {
                                 detectTapGestures(onTap = { offset ->
                                     val view = textureViewInstance ?: return@detectTapGestures
+                                    val directColorSwapPick = experienceMode == ExperienceMode.COLOR_SWAP && !targetedColorConfig.isActive
                                     if (isPickerActive) {
                                         val sw = (view.width / 2).coerceIn(180, 480)
                                         val sh = (view.height / 2).coerceIn(180, 480)
@@ -6095,7 +6154,7 @@ fun CameraScreen(
                                                 bitmap.recycle()
                                             }
                                         }
-                                    } else if (isColorPipetteActive) {
+                                    } else if (isColorPipetteActive || directColorSwapPick) {
                                         val sw = (view.width / 2).coerceIn(180, 480)
                                         val sh = (view.height / 2).coerceIn(180, 480)
                                         val bitmap = try { view.getBitmap(sw, sh) } catch (_: Exception) { null }
@@ -6128,7 +6187,7 @@ fun CameraScreen(
                                                     colorBands = colorBandsConfig,
                                                     channelSwap = channelSwapEnabled,
                                                     lookGrade = activeLookGrade,
-                                                    bypass = isComparingAuto || (isAutoMode && experienceMode != ExperienceMode.AESTHETIC && !activeLookGrade.isActive),
+                                                    bypass = isComparingAuto || (isAutoMode && experienceMode != ExperienceMode.AESTHETIC && experienceMode != ExperienceMode.COLOR_SWAP && !activeLookGrade.isActive),
                                                     preTiramisuGlRenderer = preTiramisuGlRenderer
                                                 )
                                                 showStatus(context.getString(R.string.status_color_picked, getHueName(context, hsv[0])))
@@ -6439,7 +6498,7 @@ fun CameraScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
-                    if (experienceMode != ExperienceMode.AESTHETIC) {
+                    if (experienceMode != ExperienceMode.AESTHETIC && experienceMode != ExperienceMode.COLOR_SWAP) {
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         verticalAlignment = Alignment.Top,
@@ -6631,7 +6690,7 @@ fun CameraScreen(
                 }
 
                 // Kamera izni reddedildiğinde siyah ekran yerine açıklayıcı kart göster
-                if (!hasCameraPermission && !showExperienceWelcome) {
+                if (!hasCameraPermission && !showExperienceWelcome && !showColorSwapShowcase) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
@@ -6728,7 +6787,8 @@ fun CameraScreen(
                             modifier = Modifier.weight(1f),
                             contentAlignment = Alignment.CenterStart
                         ) {
-                            val canCompare = !isAutoMode || activeLookGrade.isActive || colorBandsConfig.hasAnyModification || channelSwapEnabled
+                            val canCompare = !isAutoMode || activeLookGrade.isActive || colorBandsConfig.hasAnyModification || channelSwapEnabled ||
+                                (targetedColorConfig.isActive && (abs(targetedColorConfig.deltaHue) > 0.5f || abs(targetedColorConfig.deltaSat) > 0.02f || abs(targetedColorConfig.deltaLum) > 0.02f))
                             if (canCompare) {
                                 Box(
                                     modifier = Modifier
@@ -6828,7 +6888,7 @@ fun CameraScreen(
                             contentAlignment = Alignment.CenterEnd
                         ) {
                             val badgeInfo: Pair<String, Color>? = when {
-                                experienceMode == ExperienceMode.AESTHETIC -> null
+                                experienceMode == ExperienceMode.AESTHETIC || experienceMode == ExperienceMode.COLOR_SWAP -> null
                                 !isAutoMode && channelSwapEnabled -> strBadgeSwap to IrPalette.IrCyan
                                 aeLockEnabled -> strBadgeAeLock to IrPalette.IrAmber
                                 showZebra -> strBadgeZebra to IrPalette.IrCoral
@@ -7007,6 +7067,52 @@ fun CameraScreen(
                             )
                         }
                     }
+                }
+
+                // A0) 4. MOD — CANLI RENK DEĞİŞTİRME PANELİ (Pipet + Kesintisiz 2D Renk Tablosu)
+                AnimatedVisibility(
+                    visible = experienceMode == ExperienceMode.COLOR_SWAP && !isPickerActive && !isColorPipetteActive,
+                    enter = fadeIn(tween(170)) + slideInVertically(tween(190)) { it / 3 },
+                    exit = fadeOut(tween(140)) + slideOutVertically(tween(160)) { it / 3 }
+                ) {
+                    ColorSwapCameraDeck(
+                        targetedColor = targetedColorConfig,
+                        isColorPipetteActive = isColorPipetteActive,
+                        isDeckCollapsed = isDeckCollapsed,
+                        deckBgAlpha = deckBgAlpha,
+                        ghostChromeAlpha = ghostChromeAlpha,
+                        cameraReady = cameraReady,
+                        onToggleCollapse = { isDeckCollapsed = !isDeckCollapsed },
+                        onActivatePipette = {
+                            isColorPipetteActive = !isColorPipetteActive
+                            if (isColorPipetteActive) {
+                                isPickerActive = false
+                                isExposureBoxPicking = false
+                                showStatus(strTapColor)
+                            }
+                        },
+                        onQuickSelectSource = { src ->
+                            targetedColorConfig = TargetedColorConfig(
+                                targetHue = src.hue,
+                                targetSat = 0.85f,
+                                targetLum = 0.50f,
+                                deltaHue = 0f,
+                                deltaSat = 0f,
+                                deltaLum = 0f,
+                                hueWidth = 22f,
+                                hueFeather = 18f,
+                                isActive = true,
+                                previewColorInt = src.previewColorInt
+                            )
+                            isColorPipetteActive = false
+                            isDeckCollapsed = false
+                            showStatus(context.getString(R.string.status_color_picked, context.getString(src.labelRes)))
+                        },
+                        onUpdateTargetedColor = { updated ->
+                            targetedColorConfig = updated
+                        },
+                        onDraggingChange = { isAnySliderDragging = it }
+                    )
                 }
 
                 // A) ESTETİK & FİLTRE MODU PANELİ: Sade canlı filtre şeridi + Filtre Yoğunluğu / Parlaklık
@@ -8058,6 +8164,33 @@ fun CameraScreen(
 
                                                 SegmentedChoiceRow(
                                                     options = listOf(
+                                                        PipetteControlStyle.TABLE to stringResource(R.string.color_table_mode_pad),
+                                                        PipetteControlStyle.SLIDERS to stringResource(R.string.color_table_mode_sliders)
+                                                    ),
+                                                    selected = pipetteControlStyle,
+                                                    enabled = cameraReady,
+                                                    modifier = Modifier.alpha(ghostChromeAlpha),
+                                                    onSelect = { pipetteControlStyle = it }
+                                                )
+
+                                                if (pipetteControlStyle == PipetteControlStyle.TABLE) {
+                                                    ContinuousColorTablePad(
+                                                        targetedColor = targetedColorConfig,
+                                                        enabled = cameraReady,
+                                                        padHeight = 86.dp,
+                                                        showQuickSwatches = true,
+                                                        onDraggingChange = { isAnySliderDragging = it },
+                                                        onColorTransformChange = { dHue, dSat, dLum ->
+                                                            targetedColorConfig = targetedColorConfig.copy(
+                                                                deltaHue = dHue,
+                                                                deltaSat = dSat,
+                                                                deltaLum = dLum
+                                                            )
+                                                        }
+                                                    )
+                                                } else {
+                                                SegmentedChoiceRow(
+                                                    options = listOf(
                                                         PointColorSubSlider.TON to "${stringResource(R.string.sub_tint)} · ${formatSigned(targetedColorConfig.deltaHue)}°",
                                                         PointColorSubSlider.DOYGUNLUK to "${stringResource(R.string.sub_sat_short)} · ${formatSigned(targetedColorConfig.deltaSat * 100f)}%",
                                                         PointColorSubSlider.PARLAKLIK to "${stringResource(R.string.sub_lum_short)} · ${formatSigned(targetedColorConfig.deltaLum * 100f)}%"
@@ -8172,6 +8305,7 @@ fun CameraScreen(
                                                             targetedColorConfig = targetedColorConfig.copy(deltaLum = it)
                                                         }
                                                     )
+                                                }
                                                 }
                                             } else {
                                                 Text(
@@ -8579,18 +8713,47 @@ fun CameraScreen(
         }
     }
 
-    // İLK AÇILIŞ GÖRSEL DENEYİM MODU SEÇİCİSİ (A1 Estetik · B1 IR Lab · C1 Pro Kamera + Dil Seçici)
+    // İLK AÇILIŞ İNTERAKTİF RENK DEĞİŞTİRME TEŞVİK & DEMO SAYFASI
+    AnimatedVisibility(
+        visible = showColorSwapShowcase,
+        enter = fadeIn(tween(240)),
+        exit = fadeOut(tween(220))
+    ) {
+        ColorSwapShowcaseScreen(
+            activeLanguage = activeLanguage,
+            onOpenLanguageDialog = { showLanguageDialog = true },
+            onStartLiveCamera = {
+                showColorSwapShowcase = false
+                showExperienceWelcome = false
+                switchExperienceMode(ExperienceMode.COLOR_SWAP, announce = true)
+            },
+            onStartPickPhoto = {
+                showColorSwapShowcase = false
+                showExperienceWelcome = false
+                switchExperienceMode(ExperienceMode.COLOR_SWAP, announce = false)
+                studioOpenPickerOnStart = true
+                isStudioMode = true
+            },
+            onOpenAllModes = {
+                showColorSwapShowcase = false
+                showExperienceWelcome = true
+            }
+        )
+    }
+
+    // İLK AÇILIŞ GÖRSEL DENEYİM MODU SEÇİCİSİ (Renk Değiştir · Estetik · IR Lab · Pro Kamera + Dil Seçici)
     AnimatedVisibility(
         visible = showExperienceWelcome,
         enter = fadeIn(tween(240)),
         exit = fadeOut(tween(220))
     ) {
         val defaultWelcomeMode = remember {
-            if (sharedPrefs.getBoolean("experience_mode_chosen_v1", false)) experienceMode else ExperienceMode.AESTHETIC
+            if (sharedPrefs.getBoolean("experience_mode_chosen_v1", false)) experienceMode else ExperienceMode.COLOR_SWAP
         }
         var pickedWelcomeMode by remember { mutableStateOf(defaultWelcomeMode) }
         val ctaAccent by animateColorAsState(
             targetValue = when (pickedWelcomeMode) {
+                ExperienceMode.COLOR_SWAP -> IrPalette.IrTeal
                 ExperienceMode.AESTHETIC -> IrPalette.IrMagenta
                 ExperienceMode.IR_LAB -> IrPalette.IrCoral
                 ExperienceMode.PRO -> IrPalette.IrAmber
@@ -8673,6 +8836,14 @@ fun CameraScreen(
                 )
 
                 val modeCards = listOf(
+                    listOf(
+                        ExperienceMode.COLOR_SWAP,
+                        IrPalette.IrTeal,
+                        R.drawable.mode_color_swap,
+                        R.string.exp_color_swap_title,
+                        R.string.exp_color_swap_desc,
+                        R.string.exp_color_swap_tags
+                    ),
                     listOf(
                         ExperienceMode.AESTHETIC,
                         IrPalette.IrMagenta,
@@ -8796,7 +8967,7 @@ fun CameraScreen(
                                     ) {
                                         Text(
                                             text = "✓ ${stringResource(R.string.welcome_selected_badge)}",
-                                            color = if (mode == ExperienceMode.PRO) Color.Black else Color.White,
+                                            color = if (mode == ExperienceMode.PRO || mode == ExperienceMode.COLOR_SWAP) Color.Black else Color.White,
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.ExtraBold,
                                             maxLines = 1
@@ -8844,6 +9015,7 @@ fun CameraScreen(
 
                 // Alt aksiyon düğmesi
                 val pickedTitle = when (pickedWelcomeMode) {
+                    ExperienceMode.COLOR_SWAP -> stringResource(R.string.exp_color_swap_title)
                     ExperienceMode.AESTHETIC -> stringResource(R.string.exp_aesthetic_title)
                     ExperienceMode.IR_LAB -> stringResource(R.string.exp_ir_title)
                     ExperienceMode.PRO -> stringResource(R.string.exp_pro_title)
@@ -8861,7 +9033,7 @@ fun CameraScreen(
                 ) {
                     Text(
                         text = "${stringResource(R.string.welcome_start)} · $pickedTitle",
-                        color = if (pickedWelcomeMode == ExperienceMode.PRO) Color.Black else Color.White,
+                        color = if (pickedWelcomeMode == ExperienceMode.PRO || pickedWelcomeMode == ExperienceMode.COLOR_SWAP) Color.Black else Color.White,
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
@@ -9329,6 +9501,7 @@ fun CameraScreen(
                         )
                     }
                     val expItems = listOf(
+                        Triple(ExperienceMode.COLOR_SWAP, IrPalette.IrTeal, R.string.exp_color_swap_title to R.string.exp_color_swap_tags),
                         Triple(ExperienceMode.AESTHETIC, IrPalette.IrMagenta, R.string.exp_aesthetic_title to R.string.exp_aesthetic_tags),
                         Triple(ExperienceMode.IR_LAB, IrPalette.IrCoral, R.string.exp_ir_title to R.string.exp_ir_tags),
                         Triple(ExperienceMode.PRO, IrPalette.IrAmber, R.string.exp_pro_title to R.string.exp_pro_tags)
@@ -9373,6 +9546,38 @@ fun CameraScreen(
                             if (isSel) {
                                 Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(accent))
                             }
+                        }
+                    }
+
+                    item(key = "open_color_showcase") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .background(IrPalette.IrTeal.copy(alpha = 0.12f))
+                                .border(0.9.dp, IrPalette.IrTeal.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                                .clickable {
+                                    showSettingsDialog = false
+                                    showColorSwapShowcase = true
+                                }
+                                .padding(horizontal = 12.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                SparkleAutoIcon(tint = IrPalette.IrTeal, modifier = Modifier.size(15.dp))
+                                Text(
+                                    text = stringResource(R.string.settings_open_showcase),
+                                    color = IrPalette.IrTeal,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            Text("→", color = IrPalette.IrTeal, fontSize = 13.sp, fontWeight = FontWeight.Bold)
                         }
                     }
 

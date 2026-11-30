@@ -278,4 +278,29 @@
     <string name="settings_about_section">О приложении и конфиденциальность</string>
     <string name="settings_privacy_policy">Политика конфиденциальности</string>
     <string name="settings_version">Версия приложения</string>
+
+    <!-- Живая замена цвета и непрерывная палитра -->
+    <string name="mode_color_swap_short">Цвет</string>
+    <string name="exp_color_swap_title">Живая Замена Цвета</string>
+    <string name="exp_color_swap_desc">Нажмите на любой цвет и меняйте одежду, авто или цветы на непрерывной палитре без искажения кожи</string>
+    <string name="exp_color_swap_tags">Палитра · 1 Нажатие · Live</string>
+    <string name="color_table_mode_pad">Палитра</string>
+    <string name="color_table_mode_sliders">Точно</string>
+    <string name="color_table_desaturate">Ч/Б</string>
+    <string name="color_swap_pick_prompt">Нажмите на объект на экране или выберите цвет ниже</string>
+    <string name="color_swap_quick_source">Быстро:</string>
+    <string name="showcase_badge">НОВОЕ · ЗАМЕНА ЦВЕТА LIVE</string>
+    <string name="showcase_title">Меняйте Любой Цвет в Одно Касание</string>
+    <string name="showcase_subtitle">Превращайте розы, одежду, авто или глаза в любой оттенок на непрерывной палитре, сохраняя тон кожи.</string>
+    <string name="showcase_drag_hint">Проведите пальцем по палитре, чтобы попробовать</string>
+    <string name="showcase_cta_camera">Открыть в Камере</string>
+    <string name="showcase_cta_photo">Выбрать Фото</string>
+    <string name="showcase_cta_modes">Все 4 Режима</string>
+    <string name="showcase_idea_outfit">Одежда</string>
+    <string name="showcase_idea_car">Авто</string>
+    <string name="showcase_idea_flower">Цветы</string>
+    <string name="showcase_idea_eyes">Волосы и Глаза</string>
+    <string name="editor_try_sample">Попробовать на Примере</string>
+    <string name="settings_open_showcase">Интерактивное Демо Цвета</string>
+    <string name="cd_color_showcase">Открыть демо замены цвета</string>
 </resources>

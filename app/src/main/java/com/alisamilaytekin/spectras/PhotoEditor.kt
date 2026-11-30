@@ -410,7 +410,7 @@ private const val EDITOR_FULL_SKSL = """
     }
 """
 
-private fun updateEditorImageViewShader(
+internal fun updateEditorImageViewShader(
     view: ImageView?,
     config: PhotoEditConfig,
     bypass: Boolean
@@ -802,6 +802,8 @@ internal fun PhotoEditorScreen(
     photoNonce: Int,
     lastCapturedUri: Uri?,
     experienceMode: ExperienceMode = ExperienceMode.PRO,
+    openPickerOnStart: Boolean = false,
+    onPickerStartConsumed: () -> Unit = {},
     savedPresets: List<CameraPreset>,
     onSaveCustomPreset: (CameraPreset) -> Unit,
     onDeleteCustomPreset: (CameraPreset) -> Unit,
@@ -814,6 +816,7 @@ internal fun PhotoEditorScreen(
     val appLocale = remember { Locale.getDefault() }
 
     var currentUri by remember { mutableStateOf(initialUri) }
+    var usingSamplePhoto by remember { mutableStateOf(false) }
     var sourcePreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var smallSourceBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var fallbackRenderedBitmap by remember { mutableStateOf<Bitmap?>(null) }
@@ -822,14 +825,19 @@ internal fun PhotoEditorScreen(
     var isLoadingPhoto by remember { mutableStateOf(false) }
     var isSavingPhoto by remember { mutableStateOf(false) }
     var editConfig by remember { mutableStateOf(PhotoEditConfig()) }
-    var activeTab by remember { mutableStateOf(EditorTab.LOOKS) }
+    var activeTab by remember {
+        mutableStateOf(if (experienceMode == ExperienceMode.COLOR_SWAP) EditorTab.COLOR else EditorTab.LOOKS)
+    }
     var activeWbSubSlider by remember { mutableStateOf(WbSubSlider.KELVIN) }
-    var colorPanelMode by remember { mutableStateOf(ColorPanelMode.GENEL) }
+    var colorPanelMode by remember {
+        mutableStateOf(if (experienceMode == ExperienceMode.COLOR_SWAP) ColorPanelMode.PIPET else ColorPanelMode.GENEL)
+    }
     var activeColorSubSlider by remember { mutableStateOf(ColorSubSlider.DOYGUNLUK) }
     var selectedColorBands by remember { mutableStateOf(setOf(ColorBand.RED)) }
     var isMultiBandMode by remember { mutableStateOf(false) }
     var activeBandSubSlider by remember { mutableStateOf(PointColorSubSlider.TON) }
     var activePointSubSlider by remember { mutableStateOf(PointColorSubSlider.TON) }
+    var pipetteControlStyle by remember { mutableStateOf(PipetteControlStyle.TABLE) }
     var isDeckCollapsed by remember { mutableStateOf(false) }
     var isAnySliderDragging by remember { mutableStateOf(false) }
     var isComparingOriginal by remember { mutableStateOf(false) }
@@ -871,15 +879,65 @@ internal fun PhotoEditorScreen(
         contract = ActivityResultContracts.GetContent()
     ) { pickedUri: Uri? ->
         if (pickedUri != null) {
+            usingSamplePhoto = false
             currentUri = pickedUri
             lastExportedUri = null
         }
     }
 
+    LaunchedEffect(openPickerOnStart) {
+        if (openPickerOnStart) {
+            onPickerStartConsumed()
+            activeTab = EditorTab.COLOR
+            colorPanelMode = ColorPanelMode.PIPET
+            pipetteControlStyle = PipetteControlStyle.TABLE
+            photoPickerLauncher.launch("image/*")
+        }
+    }
+
     LaunchedEffect(initialUri, photoNonce) {
         if (initialUri != null && initialUri != currentUri) {
+            usingSamplePhoto = false
             currentUri = initialUri
             lastExportedUri = null
+        }
+    }
+
+    fun loadSampleDemoPhoto() {
+        coroutineScope.launch {
+            isLoadingPhoto = true
+            val loaded = withContext(Dispatchers.IO) {
+                BitmapFactory.decodeResource(context.resources, R.drawable.mode_color_swap)
+            }
+            if (loaded != null) {
+                usingSamplePhoto = true
+                currentUri = null
+                sourcePreviewBitmap = loaded
+                val smallW = 180
+                val smallH = (loaded.height * smallW / loaded.width.coerceAtLeast(1)).coerceIn(60, 260)
+                smallSourceBitmap = Bitmap.createScaledBitmap(loaded, smallW, smallH, true)
+                fallbackRenderedBitmap = null
+                editConfig = PhotoEditConfig(
+                    targetedColor = TargetedColorConfig(
+                        targetHue = 354f,
+                        targetSat = 0.88f,
+                        targetLum = 0.42f,
+                        deltaHue = -74f,
+                        deltaSat = 0.10f,
+                        deltaLum = 0.02f,
+                        hueWidth = 14f,
+                        hueFeather = 12f,
+                        isActive = true,
+                        previewColorInt = 0xFFD90429.toInt()
+                    )
+                )
+                activeTab = EditorTab.COLOR
+                colorPanelMode = ColorPanelMode.PIPET
+                pipetteControlStyle = PipetteControlStyle.TABLE
+                isSpotWbActive = false
+                isPipetteActive = false
+            }
+            isLoadingPhoto = false
         }
     }
 
@@ -887,9 +945,11 @@ internal fun PhotoEditorScreen(
     LaunchedEffect(currentUri) {
         val uri = currentUri
         if (uri == null) {
-            sourcePreviewBitmap = null
-            smallSourceBitmap = null
-            fallbackRenderedBitmap = null
+            if (!usingSamplePhoto) {
+                sourcePreviewBitmap = null
+                smallSourceBitmap = null
+                fallbackRenderedBitmap = null
+            }
             return@LaunchedEffect
         }
         isLoadingPhoto = true
@@ -981,7 +1041,8 @@ internal fun PhotoEditorScreen(
     }
 
     fun exportPhoto(andShare: Boolean) {
-        val uri = currentUri ?: return
+        val uri = currentUri
+        if (uri == null && !usingSamplePhoto) return
         if (isSavingPhoto) return
         isSavingPhoto = true
         coroutineScope.launch {
@@ -991,17 +1052,25 @@ internal fun PhotoEditorScreen(
                 var gradedBmp: Bitmap? = null
                 var framedBmp: Bitmap? = null
                 try {
-                    fullBmp = decodeUprightBitmapFromUri(context, uri, maxEdge = 4096)
+                    fullBmp = if (uri != null) {
+                        decodeUprightBitmapFromUri(context, uri, maxEdge = 4096)
+                    } else {
+                        BitmapFactory.decodeResource(context.resources, R.drawable.mode_color_swap)
+                    }
                     if (fullBmp != null) {
                         gradedBmp = applyFullPhotoEditToBitmap(fullBmp, editConfig)
                         val outputBmp = if (includeFilmFrame) {
-                            val caption = readShortExifCaption(
-                                context = context,
-                                uri = uri,
-                                peakNm = liveHistogram.peakWavelengthNm,
-                                w = gradedBmp.width,
-                                h = gradedBmp.height
-                            )
+                            val caption = if (uri != null) {
+                                readShortExifCaption(
+                                    context = context,
+                                    uri = uri,
+                                    peakNm = liveHistogram.peakWavelengthNm,
+                                    w = gradedBmp.width,
+                                    h = gradedBmp.height
+                                )
+                            } else {
+                                "SpectraS · ${gradedBmp.width}×${gradedBmp.height}"
+                            }
                             framedBmp = applyGalleryFilmFrame(gradedBmp, caption)
                             framedBmp
                         } else {
@@ -1119,7 +1188,15 @@ internal fun PhotoEditorScreen(
                     .padding(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                if (experienceMode == ExperienceMode.AESTHETIC) {
+                if (experienceMode == ExperienceMode.COLOR_SWAP) {
+                    ModeSegmentItem(
+                        text = stringResource(R.string.mode_color_swap_short),
+                        selected = false,
+                        activeColor = IrPalette.IrTeal,
+                        enabled = true,
+                        onClick = { onSwitchToCamera(false) }
+                    )
+                } else if (experienceMode == ExperienceMode.AESTHETIC) {
                     ModeSegmentItem(
                         text = stringResource(R.string.mode_camera_short),
                         selected = false,
@@ -1252,6 +1329,19 @@ internal fun PhotoEditorScreen(
                             fontSize = 14.sp
                         )
                     }
+                    OutlinedButton(
+                        onClick = { loadSampleDemoPhoto() },
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, IrPalette.IrTeal.copy(alpha = 0.75f)),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = stringResource(R.string.editor_try_sample),
+                            color = IrPalette.IrTeal,
+                            fontWeight = FontWeight.Bold,
+                            fontSize = 13.sp
+                        )
+                    }
                     if (lastCapturedUri != null) {
                         OutlinedButton(
                             onClick = { currentUri = lastCapturedUri },
@@ -1281,9 +1371,12 @@ internal fun PhotoEditorScreen(
                         .padding(horizontal = 4.dp, vertical = 4.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .clipToBounds()
-                        .pointerInput(isSpotWbActive, isPipetteActive, previewBmp, editConfig) {
+                        .pointerInput(isSpotWbActive, isPipetteActive, previewBmp, editConfig, activeTab, colorPanelMode) {
                             detectTapGestures { offset ->
-                                if (!isSpotWbActive && !isPipetteActive) return@detectTapGestures
+                                val autoColorPick = activeTab == EditorTab.COLOR &&
+                                    colorPanelMode == ColorPanelMode.PIPET &&
+                                    !editConfig.targetedColor.isActive
+                                if (!isSpotWbActive && !isPipetteActive && !autoColorPick) return@detectTapGestures
                                 val viewW = size.width.toFloat().coerceAtLeast(1f)
                                 val viewH = size.height.toFloat().coerceAtLeast(1f)
                                 val bmpW = previewBmp.width.toFloat().coerceAtLeast(1f)
@@ -1302,7 +1395,7 @@ internal fun PhotoEditorScreen(
                                     pickedMarkerPos = offset
                                     isSpotWbActive = false
                                     showEditorStatus(context.getString(R.string.editor_spot_wb_done))
-                                } else if (isPipetteActive) {
+                                } else if (isPipetteActive || autoColorPick) {
                                     val px = previewBmp[bx, by]
                                     val r = AndroidColor.red(px)
                                     val g = AndroidColor.green(px)
@@ -2347,6 +2440,35 @@ internal fun PhotoEditorScreen(
 
                                                             SegmentedChoiceRow(
                                                                 options = listOf(
+                                                                    PipetteControlStyle.TABLE to stringResource(R.string.color_table_mode_pad),
+                                                                    PipetteControlStyle.SLIDERS to stringResource(R.string.color_table_mode_sliders)
+                                                                ),
+                                                                selected = pipetteControlStyle,
+                                                                enabled = true,
+                                                                modifier = Modifier.alpha(ghostChromeAlpha),
+                                                                onSelect = { pipetteControlStyle = it }
+                                                            )
+
+                                                            if (pipetteControlStyle == PipetteControlStyle.TABLE) {
+                                                                ContinuousColorTablePad(
+                                                                    targetedColor = tc,
+                                                                    enabled = true,
+                                                                    padHeight = 88.dp,
+                                                                    showQuickSwatches = true,
+                                                                    onDraggingChange = { isAnySliderDragging = it },
+                                                                    onColorTransformChange = { dHue, dSat, dLum ->
+                                                                        editConfig = editConfig.copy(
+                                                                            targetedColor = tc.copy(
+                                                                                deltaHue = dHue,
+                                                                                deltaSat = dSat,
+                                                                                deltaLum = dLum
+                                                                            )
+                                                                        )
+                                                                    }
+                                                                )
+                                                            } else {
+                                                            SegmentedChoiceRow(
+                                                                options = listOf(
                                                                     PointColorSubSlider.TON to "${stringResource(R.string.sub_tint)} · ${formatSigned(tc.deltaHue)}°",
                                                                     PointColorSubSlider.DOYGUNLUK to "${stringResource(R.string.sub_sat_short)} · ${formatSigned(tc.deltaSat * 100f)}%",
                                                                     PointColorSubSlider.PARLAKLIK to "${stringResource(R.string.sub_lum_short)} · ${formatSigned(tc.deltaLum * 100f)}%"
@@ -2415,6 +2537,7 @@ internal fun PhotoEditorScreen(
                                                                     onValueChange = { editConfig = editConfig.copy(targetedColor = tc.copy(deltaLum = it)) }
                                                                 )
                                                             }
+                                                            }
                                                         } else {
                                                             Text(
                                                                 text = stringResource(R.string.pipette_empty_hint),
@@ -2433,6 +2556,54 @@ internal fun PhotoEditorScreen(
                                                                     isSpotWbActive = false
                                                                 }
                                                             )
+                                                            LazyRow(
+                                                                modifier = Modifier.fillMaxWidth(),
+                                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                                verticalAlignment = Alignment.CenterVertically
+                                                            ) {
+                                                                items(QUICK_SOURCE_COLORS, key = { "ed_src_${it.hue}" }) { src ->
+                                                                    Row(
+                                                                        modifier = Modifier
+                                                                            .height(26.dp)
+                                                                            .clip(RoundedCornerShape(50))
+                                                                            .background(Color.White.copy(alpha = 0.07f))
+                                                                            .border(0.8.dp, Color(src.previewColorInt).copy(alpha = 0.65f), RoundedCornerShape(50))
+                                                                            .clickable {
+                                                                                editConfig = editConfig.copy(
+                                                                                    targetedColor = TargetedColorConfig(
+                                                                                        targetHue = src.hue,
+                                                                                        targetSat = 0.85f,
+                                                                                        targetLum = 0.50f,
+                                                                                        hueWidth = 22f,
+                                                                                        hueFeather = 18f,
+                                                                                        isActive = true,
+                                                                                        previewColorInt = src.previewColorInt
+                                                                                    )
+                                                                                )
+                                                                                pipetteControlStyle = PipetteControlStyle.TABLE
+                                                                                showEditorStatus(context.getString(R.string.status_color_picked, context.getString(src.labelRes)))
+                                                                            }
+                                                                            .padding(horizontal = 8.dp),
+                                                                        verticalAlignment = Alignment.CenterVertically,
+                                                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                                    ) {
+                                                                        Box(
+                                                                            modifier = Modifier
+                                                                                .size(9.dp)
+                                                                                .clip(CircleShape)
+                                                                                .background(Color(src.previewColorInt))
+                                                                                .border(0.6.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                                                                        )
+                                                                        Text(
+                                                                            text = stringResource(src.labelRes),
+                                                                            color = IrPalette.TextPrimary,
+                                                                            fontSize = 10.sp,
+                                                                            fontWeight = FontWeight.SemiBold,
+                                                                            maxLines = 1
+                                                                        )
+                                                                    }
+                                                                }
+                                                            }
                                                         }
                                                     }
                                                 }

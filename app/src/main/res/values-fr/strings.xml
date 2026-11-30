@@ -278,4 +278,29 @@
     <string name="settings_about_section">À propos &amp; Confidentialité</string>
     <string name="settings_privacy_policy">Politique de confidentialité</string>
     <string name="settings_version">Version de l’application</string>
+
+    <!-- Changement de Couleur en Direct & Palette Continue -->
+    <string name="mode_color_swap_short">Couleur</string>
+    <string name="exp_color_swap_title">Changement de Couleur</string>
+    <string name="exp_color_swap_desc">Touchez une couleur et transformez tenues, voitures ou fleurs via la palette continue sans toucher aux teints</string>
+    <string name="exp_color_swap_tags">Palette Continue · 1 Clic · Direct</string>
+    <string name="color_table_mode_pad">Palette</string>
+    <string name="color_table_mode_sliders">Réglage Fin</string>
+    <string name="color_table_desaturate">N&amp;B</string>
+    <string name="color_swap_pick_prompt">Touchez un objet à l’écran ou choisissez une couleur rapide ci-dessous</string>
+    <string name="color_swap_quick_source">Rapide :</string>
+    <string name="showcase_badge">NOUVEAU · CHANGEUR DE COULEUR</string>
+    <string name="showcase_title">Touchez, Changez Toute Couleur</string>
+    <string name="showcase_subtitle">Transformez roses, vêtements, voitures ou yeux en douceur sur la palette continue sans altérer la peau.</string>
+    <string name="showcase_drag_hint">Glissez sur la palette pour essayer en direct</string>
+    <string name="showcase_cta_camera">Essayer en Caméra Directe</string>
+    <string name="showcase_cta_photo">Choisir une Photo</string>
+    <string name="showcase_cta_modes">Les 4 Modes</string>
+    <string name="showcase_idea_outfit">Tenues</string>
+    <string name="showcase_idea_car">Voitures</string>
+    <string name="showcase_idea_flower">Fleurs</string>
+    <string name="showcase_idea_eyes">Cheveux &amp; Yeux</string>
+    <string name="editor_try_sample">Essayer avec Photo Démo</string>
+    <string name="settings_open_showcase">Démo Interactive de Couleur</string>
+    <string name="cd_color_showcase">Ouvrir la démo couleur</string>
 </resources>

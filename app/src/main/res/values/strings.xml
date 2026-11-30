@@ -278,4 +278,29 @@
     <string name="settings_about_section">About &amp; Privacy</string>
     <string name="settings_privacy_policy">Privacy Policy</string>
     <string name="settings_version">App Version</string>
+
+    <!-- Live Color Swap & Continuous Color Table -->
+    <string name="mode_color_swap_short">Color Swap</string>
+    <string name="exp_color_swap_title">Live Color Swap</string>
+    <string name="exp_color_swap_desc">Tap any color and transform outfits, cars, or flowers smoothly with a continuous color table without affecting skin tones</string>
+    <string name="exp_color_swap_tags">Color Table · 1-Tap · Live</string>
+    <string name="color_table_mode_pad">Color Table</string>
+    <string name="color_table_mode_sliders">Fine Tune</string>
+    <string name="color_table_desaturate">B&amp;W</string>
+    <string name="color_swap_pick_prompt">Tap any object on screen to change its color, or pick a quick color below</string>
+    <string name="color_swap_quick_source">Quick:</string>
+    <string name="showcase_badge">NEW · LIVE COLOR CHANGER</string>
+    <string name="showcase_title">Tap to Change Any Color Live</string>
+    <string name="showcase_subtitle">Transform roses, outfits, cars, or eyes smoothly on the continuous color table without touching skin tones.</string>
+    <string name="showcase_drag_hint">Drag across the color table to try it live</string>
+    <string name="showcase_cta_camera">Try on Live Camera</string>
+    <string name="showcase_cta_photo">Pick a Photo</string>
+    <string name="showcase_cta_modes">All 4 Modes</string>
+    <string name="showcase_idea_outfit">Outfits</string>
+    <string name="showcase_idea_car">Cars</string>
+    <string name="showcase_idea_flower">Flowers</string>
+    <string name="showcase_idea_eyes">Hair &amp; Eyes</string>
+    <string name="editor_try_sample">Try with Sample Photo</string>
+    <string name="settings_open_showcase">Color Swap Interactive Demo</string>
+    <string name="cd_color_showcase">Open Color Swap demo</string>
 </resources>

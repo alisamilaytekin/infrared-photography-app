@@ -278,4 +278,29 @@
     <string name="settings_about_section">Sobre e Privacidade</string>
     <string name="settings_privacy_policy">Política de Privacidade</string>
     <string name="settings_version">Versão do App</string>
+
+    <!-- Troca de Cor ao Vivo e Tabela Contínua -->
+    <string name="mode_color_swap_short">Trocar Cor</string>
+    <string name="exp_color_swap_title">Troca de Cor ao Vivo</string>
+    <string name="exp_color_swap_desc">Toque em qualquer cor e transforme roupas, carros ou flores na tabela contínua sem alterar o tom de pele</string>
+    <string name="exp_color_swap_tags">Tabela de Cor · 1 Toque · Ao Vivo</string>
+    <string name="color_table_mode_pad">Tabela de Cor</string>
+    <string name="color_table_mode_sliders">Ajuste Fino</string>
+    <string name="color_table_desaturate">P&amp;B</string>
+    <string name="color_swap_pick_prompt">Toque em qualquer objeto na tela ou escolha uma cor rápida abaixo</string>
+    <string name="color_swap_quick_source">Rápido:</string>
+    <string name="showcase_badge">NOVO · TROCADOR DE COR AO VIVO</string>
+    <string name="showcase_title">Toque e Mude Qualquer Cor</string>
+    <string name="showcase_subtitle">Transforme rosas, roupas, carros ou olhos na tabela contínua preservando os tons de pele naturais.</string>
+    <string name="showcase_drag_hint">Arraste o dedo na tabela de cores para testar</string>
+    <string name="showcase_cta_camera">Testar na Câmera ao Vivo</string>
+    <string name="showcase_cta_photo">Escolher Foto</string>
+    <string name="showcase_cta_modes">Todos os 4 Modos</string>
+    <string name="showcase_idea_outfit">Roupas</string>
+    <string name="showcase_idea_car">Carros</string>
+    <string name="showcase_idea_flower">Flores</string>
+    <string name="showcase_idea_eyes">Cabelo e Olhos</string>
+    <string name="editor_try_sample">Testar com Foto de Exemplo</string>
+    <string name="settings_open_showcase">Demo Interativa de Cor</string>
+    <string name="cd_color_showcase">Abrir demo de troca de cor</string>
 </resources>

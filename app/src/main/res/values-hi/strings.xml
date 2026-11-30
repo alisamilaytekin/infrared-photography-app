@@ -278,4 +278,29 @@
     <string name="settings_about_section">जानकारी और गोपनीयता</string>
     <string name="settings_privacy_policy">गोपनीयता नीति</string>
     <string name="settings_version">ऐप संस्करण</string>
+
+    <!-- लाइव कलर स्वैप और कंटीन्यूअस कलर टेबल -->
+    <string name="mode_color_swap_short">रंग बदलें</string>
+    <string name="exp_color_swap_title">लाइव रंग बदलें</string>
+    <string name="exp_color_swap_desc">किसी भी रंग पर टैप करें और कंटीन्यूअस कलर टेबल से कपड़ों, कार या फूलों का रंग बदलें, त्वचा प्राकृतिक रहेगी</string>
+    <string name="exp_color_swap_tags">कलर टेबल · 1-टैप · लाइव</string>
+    <string name="color_table_mode_pad">कलर टेबल</string>
+    <string name="color_table_mode_sliders">फाइन ट्यून</string>
+    <string name="color_table_desaturate">B&amp;W</string>
+    <string name="color_swap_pick_prompt">रंग बदलने के लिए स्क्रीन पर टैप करें या नीचे से रंग चुनें</string>
+    <string name="color_swap_quick_source">त्वरित:</string>
+    <string name="showcase_badge">नया · लाइव कलर चेंजर</string>
+    <string name="showcase_title">टैप करें, कोई भी रंग लाइव बदलें</string>
+    <string name="showcase_subtitle">कंटीन्यूअस कलर टेबल पर गुलाब, कपड़े, कार या आँखों का रंग बदलें—त्वचा का रंग बिल्कुल नहीं बदलेगा।</string>
+    <string name="showcase_drag_hint">लाइव आज़माने के लिए कलर टेबल पर उंगली घुमाएँ</string>
+    <string name="showcase_cta_camera">लाइव कैमरे में आज़माएँ</string>
+    <string name="showcase_cta_photo">फ़ोटो चुनें</string>
+    <string name="showcase_cta_modes">सभी 4 मोड</string>
+    <string name="showcase_idea_outfit">कपड़े</string>
+    <string name="showcase_idea_car">कार</string>
+    <string name="showcase_idea_flower">फूल</string>
+    <string name="showcase_idea_eyes">बाल व आँखें</string>
+    <string name="editor_try_sample">सैंपल फ़ोटो से आज़माएँ</string>
+    <string name="settings_open_showcase">रंग बदलें इंटरैक्टिव डेमो</string>
+    <string name="cd_color_showcase">रंग बदलें डेमो खोलें</string>
 </resources>

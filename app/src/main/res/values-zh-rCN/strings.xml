@@ -278,4 +278,29 @@
     <string name="settings_about_section">关于与隐私</string>
     <string name="settings_privacy_policy">隐私政策</string>
     <string name="settings_version">应用版本</string>
+
+    <!-- 实时换色与连续色板 -->
+    <string name="mode_color_swap_short">实时换色</string>
+    <string name="exp_color_swap_title">实时换色</string>
+    <string name="exp_color_swap_desc">轻点任意颜色，通过连续色板即时改变服装、汽车或花朵颜色，同时保持肤色自然</string>
+    <string name="exp_color_swap_tags">连续色板 · 一键 · 实时</string>
+    <string name="color_table_mode_pad">连续色板</string>
+    <string name="color_table_mode_sliders">精细调节</string>
+    <string name="color_table_desaturate">黑白</string>
+    <string name="color_swap_pick_prompt">点击画面中任意物体换色，或在下方快速选色</string>
+    <string name="color_swap_quick_source">快捷:</string>
+    <string name="showcase_badge">新功能 · 实时换色相机</string>
+    <string name="showcase_title">轻点即换，随心变色</string>
+    <string name="showcase_subtitle">在不影响肤色的前提下，用连续色板实时变换玫瑰、服饰、汽车或眼瞳颜色。</string>
+    <string name="showcase_drag_hint">在下方连续色板上滑动手指，立即体验</string>
+    <string name="showcase_cta_camera">进入实时换色相机</string>
+    <string name="showcase_cta_photo">选择照片</string>
+    <string name="showcase_cta_modes">查看全部 4 种模式</string>
+    <string name="showcase_idea_outfit">服饰穿搭</string>
+    <string name="showcase_idea_car">汽车改色</string>
+    <string name="showcase_idea_flower">鲜花风景</string>
+    <string name="showcase_idea_eyes">发色瞳色</string>
+    <string name="editor_try_sample">用示例照片立即体验</string>
+    <string name="settings_open_showcase">实时换色互动演示</string>
+    <string name="cd_color_showcase">打开实时换色演示</string>
 </resources>

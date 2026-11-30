@@ -278,4 +278,29 @@
     <string name="settings_about_section">Tentang &amp; Privasi</string>
     <string name="settings_privacy_policy">Kebijakan Privasi</string>
     <string name="settings_version">Versi Aplikasi</string>
+
+    <!-- Ubah Warna Langsung & Tabel Warna Kontinu -->
+    <string name="mode_color_swap_short">Ubah Warna</string>
+    <string name="exp_color_swap_title">Ubah Warna Langsung</string>
+    <string name="exp_color_swap_desc">Ketuk warna apa saja untuk mengubah baju, mobil, atau bunga dengan tabel warna kontinu tanpa mengubah warna kulit</string>
+    <string name="exp_color_swap_tags">Tabel Warna · 1-Ketuk · Live</string>
+    <string name="color_table_mode_pad">Tabel Warna</string>
+    <string name="color_table_mode_sliders">Atur Halus</string>
+    <string name="color_table_desaturate">H/P</string>
+    <string name="color_swap_pick_prompt">Ketuk objek di layar untuk ubah warnanya atau pilih cepat di bawah</string>
+    <string name="color_swap_quick_source">Cepat:</string>
+    <string name="showcase_badge">BARU · PENGUBAH WARNA LIVE</string>
+    <string name="showcase_title">Ketuk, Ubah Warna Apa Saja</string>
+    <string name="showcase_subtitle">Ubah warna mawar, pakaian, mobil, atau mata mulus di tabel warna kontinu tanpa merusak warna kulit.</string>
+    <string name="showcase_drag_hint">Geser jari di tabel warna untuk coba langsung</string>
+    <string name="showcase_cta_camera">Coba di Kamera Live</string>
+    <string name="showcase_cta_photo">Pilih Foto</string>
+    <string name="showcase_cta_modes">Semua 4 Mode</string>
+    <string name="showcase_idea_outfit">Pakaian</string>
+    <string name="showcase_idea_car">Mobil</string>
+    <string name="showcase_idea_flower">Bunga</string>
+    <string name="showcase_idea_eyes">Rambut &amp; Mata</string>
+    <string name="editor_try_sample">Coba Foto Contoh</string>
+    <string name="settings_open_showcase">Demo Interaktif Ubah Warna</string>
+    <string name="cd_color_showcase">Buka demo ubah warna</string>
 </resources>

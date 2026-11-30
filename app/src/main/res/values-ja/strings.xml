@@ -278,4 +278,29 @@
     <string name="settings_about_section">アプリ情報とプライバシー</string>
     <string name="settings_privacy_policy">プライバシーポリシー</string>
     <string name="settings_version">アプリバージョン</string>
+
+    <!-- ライブ色変更＆連続カラーパレット -->
+    <string name="mode_color_swap_short">色変更</string>
+    <string name="exp_color_swap_title">ライブ色変更</string>
+    <string name="exp_color_swap_desc">任意の色をタップし、肌の色を保ったまま連続カラーテーブルで服・車・花の色を自在に変換</string>
+    <string name="exp_color_swap_tags">カラーテーブル · ワンタップ · ライブ</string>
+    <string name="color_table_mode_pad">カラーテーブル</string>
+    <string name="color_table_mode_sliders">微調整</string>
+    <string name="color_table_desaturate">白黒</string>
+    <string name="color_swap_pick_prompt">画面の被写体をタップするか、下のクイック色を選択</string>
+    <string name="color_swap_quick_source">クイック:</string>
+    <string name="showcase_badge">新機能 · ライブカラーチェンジャー</string>
+    <string name="showcase_title">タップして色を自在に変更</string>
+    <string name="showcase_subtitle">肌色を崩さず、バラ・服・車・瞳の色を連続カラーテーブルでリアルタイム変換できます。</string>
+    <string name="showcase_drag_hint">カラーテーブルをなぞって体験しよう</string>
+    <string name="showcase_cta_camera">ライブカメラで試す</string>
+    <string name="showcase_cta_photo">写真を選ぶ</string>
+    <string name="showcase_cta_modes">全4モードを見る</string>
+    <string name="showcase_idea_outfit">ファッション</string>
+    <string name="showcase_idea_car">車</string>
+    <string name="showcase_idea_flower">花・自然</string>
+    <string name="showcase_idea_eyes">髪・瞳</string>
+    <string name="editor_try_sample">サンプル写真で試す</string>
+    <string name="settings_open_showcase">ライブ色変更デモを開く</string>
+    <string name="cd_color_showcase">色変更デモを開く</string>
 </resources>

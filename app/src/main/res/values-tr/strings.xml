@@ -278,4 +278,29 @@
     <string name="settings_about_section">Hakkında &amp; Gizlilik</string>
     <string name="settings_privacy_policy">Gizlilik Politikası</string>
     <string name="settings_version">Uygulama Sürümü</string>
+
+    <!-- Canlı Renk Değiştir & Kesintisiz Renk Tablosu -->
+    <string name="mode_color_swap_short">Renk Değiştir</string>
+    <string name="exp_color_swap_title">Canlı Renk Değiştir</string>
+    <string name="exp_color_swap_desc">Herhangi bir renge dokun; kıyafet, araba veya çiçeğin rengini kesintisiz renk tablosuyla ten rengini bozmadan değiştir</string>
+    <string name="exp_color_swap_tags">Renk Tablosu · Tek Dokunuş · Canlı</string>
+    <string name="color_table_mode_pad">Renk Tablosu</string>
+    <string name="color_table_mode_sliders">İnce Ayar</string>
+    <string name="color_table_desaturate">S&amp;B</string>
+    <string name="color_swap_pick_prompt">Ekrandaki bir objeye dokunarak rengini değiştir veya aşağıdan hızlı renk seç</string>
+    <string name="color_swap_quick_source">Hızlı:</string>
+    <string name="showcase_badge">YENİ · CANLI RENK DEĞİŞTİRİCİ</string>
+    <string name="showcase_title">Dokun, İstediğin Rengi Değiştir</string>
+    <string name="showcase_subtitle">Ten rengini bozmadan gül, elbise, araba veya göz rengini kesintisiz renk tablosuyla anında dönüştür.</string>
+    <string name="showcase_drag_hint">Denemek için renk tablosunda parmağını gezdir</string>
+    <string name="showcase_cta_camera">Canlı Kamerada Değiştir</string>
+    <string name="showcase_cta_photo">Fotoğraf Seç</string>
+    <string name="showcase_cta_modes">Tüm 4 Mod</string>
+    <string name="showcase_idea_outfit">Elbise &amp; Kıyafet</string>
+    <string name="showcase_idea_car">Araba Rengi</string>
+    <string name="showcase_idea_flower">Çiçek &amp; Doğa</string>
+    <string name="showcase_idea_eyes">Saç &amp; Göz</string>
+    <string name="editor_try_sample">Örnek Fotoğrafla Hemen Dene</string>
+    <string name="settings_open_showcase">Renk Değiştir İnteraktif Demo</string>
+    <string name="cd_color_showcase">Renk değiştirme demosunu aç</string>
 </resources>

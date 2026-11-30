@@ -278,4 +278,29 @@
     <string name="settings_about_section">Info &amp; Datenschutz</string>
     <string name="settings_privacy_policy">Datenschutzerklärung</string>
     <string name="settings_version">App-Version</string>
+
+    <!-- Live-Farbwechsel & Stufenlose Farbtabelle -->
+    <string name="mode_color_swap_short">Farbwechsel</string>
+    <string name="exp_color_swap_title">Live-Farbwechsel</string>
+    <string name="exp_color_swap_desc">Tippe auf eine Farbe und ändere Outfits, Autos oder Blumen stufenlos per Farbtabelle – Hauttöne bleiben natürlich</string>
+    <string name="exp_color_swap_tags">Farbtabelle · 1-Tippen · Live</string>
+    <string name="color_table_mode_pad">Farbtabelle</string>
+    <string name="color_table_mode_sliders">Feinregler</string>
+    <string name="color_table_desaturate">S/W</string>
+    <string name="color_swap_pick_prompt">Tippe auf ein Objekt im Bild oder wähle unten eine Schnellfarbe</string>
+    <string name="color_swap_quick_source">Schnell:</string>
+    <string name="showcase_badge">NEU · LIVE-FARBWECHSLER</string>
+    <string name="showcase_title">Tippen &amp; Jede Farbe Live Ändern</string>
+    <string name="showcase_subtitle">Verwandle Rosen, Kleidung, Autos oder Augen nahtlos auf der Farbtabelle ohne Hauttöne zu verändern.</string>
+    <string name="showcase_drag_hint">Fahre über die Farbtabelle zum Ausprobieren</string>
+    <string name="showcase_cta_camera">In Live-Kamera testen</string>
+    <string name="showcase_cta_photo">Foto wählen</string>
+    <string name="showcase_cta_modes">Alle 4 Modi</string>
+    <string name="showcase_idea_outfit">Outfits</string>
+    <string name="showcase_idea_car">Autos</string>
+    <string name="showcase_idea_flower">Blumen</string>
+    <string name="showcase_idea_eyes">Haare &amp; Augen</string>
+    <string name="editor_try_sample">Mit Beispielfoto testen</string>
+    <string name="settings_open_showcase">Interaktive Farbwechsel-Demo</string>
+    <string name="cd_color_showcase">Farbwechsel-Demo öffnen</string>
 </resources>

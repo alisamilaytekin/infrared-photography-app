@@ -1,97 +1,85 @@
-# SpectraS — Google Play Store Yayınlama Rehberi
+# SpectraS — Google Play Store Yayınlama & ASO Rehberi
 
-Bu klasördeki tüm dosyalar **Google Play Console** yüklemesi için eksiksiz olarak hazırlanmıştır.
+Bu klasördeki tüm dosyalar **Google Play Console** yüklemesi için yüksek dönüşüm odaklı (ASO + yerelleştirilmiş vitrin görselleri) eksiksiz olarak hazırlanmıştır.
 
 ---
 
-## 1. Hazır Teknik Dosyalar
+## 1. Hazır Teknik & Görsel Dosyalar
 - **Paket Adı (`applicationId`):** `com.alisamilaytekin.spectras`
 - **Hedef Android Sürümü:** `targetSdk = 36` (Android 16 — Google Play 2026 zorunluluğu karşılandı)
 - **Play Store Paketi (`.aab`):** GitHub Releases (`v5.0`) sayfasındaki **`SpectraS-playstore.aab`** dosyası
 - **Uygulama İkonu (`512 × 512 px`):** `play-store/icon-512x512.png`
 - **Özellik Grafiği (`1024 × 500 px`):** `play-store/feature-graphic-1024x500.png`
+- **İngilizce Ekran Görüntüleri (`1080 × 1920 px`, 6 kart):** `play-store/screenshots/en/01..06.png`
+- **Türkçe Ekran Görüntüleri (`1080 × 1920 px`, 6 kart):** `play-store/screenshots/tr/01..06.png`
 - **Gizlilik Politikası Sayfası:** `docs/privacy-policy.html`
 
----
-
-## 2. Gizlilik Politikası Linkini Aktifleştirme (Ücretsiz — 30 sn)
-1. GitHub reponuzda **Settings → Pages** menüsüne girin.
-2. **Source:** `Deploy from a branch` · **Branch:** `main` · **Folder:** `/docs` seçip **Save** deyin.
-3. 1 dakika sonra gizlilik politikanız şu adreste yayında olur:
-   `https://alisamilaytekin.github.io/infrared-photography-app/privacy-policy.html`
-4. Bu linki Google Play Console → **App content → Privacy policy** alanına yapıştırın.
-
----
-
-## 3. Özel Yayın İmza Anahtarı (Upload Keystore) Oluşturma *(Şiddetle Önerilir)*
-Repodaki eski `kameras-release.jks` herkese açık olduğu için Google Play'e yüklemeden önce **yalnızca sizde duracak** yeni bir anahtar üretin:
-
-```powershell
-keytool -genkeypair -v -keystore spectras-upload.jks -alias spectras -keyalg RSA -keysize 2048 -validity 10000
-```
-
-Ardından GitHub reponuzda **Settings → Secrets and variables → Actions → New repository secret** kısmına şu 4 sırrı ekleyin (GitHub Actions otomatik algılayıp `.aab` dosyasını sizin özel anahtarınızla imzalar):
-- `PLAY_KEYSTORE_BASE64`: PowerShell'de `[Convert]::ToBase64String([IO.File]::ReadAllBytes("spectras-upload.jks")) | Set-Clipboard` çıktısı
-- `PLAY_KEYSTORE_PASSWORD`: Anahtar deposu şifreniz
-- `PLAY_KEY_ALIAS`: `spectras`
-- `PLAY_KEY_PASSWORD`: Anahtar şifreniz
-
-> **Önemli:** `spectras-upload.jks` dosyasını Google Drive / USB gibi güvenli bir yerde yedekleyin, asla GitHub'a yüklemeyin.
+### 6 Kartlık Ekran Görüntüsü Sıralaması (Play Console'a Sırayla Yükleyin)
+1. **`01-hero-color-swap.png`** — Öncesi/Sonrası Kırmızı Gül → Mor Gül (*"Dokun, İstediğin Rengi Değiştir · Ten Rengi Bozulmaz"*)
+2. **`02-continuous-color-table.png`** — Kesintisiz 2D Renk Tablosu ile 360° Canlı Renk Geçişi
+3. **`03-real-world-uses.png`** — Günlük Kullanım: Elbise & Kıyafet, Araba Rengi, Çiçek & Doğa
+4. **`04-photo-studio-mixer.png`** — Dahili Fotoğraf Stüdyosu & 12 Bantlı Renk Mikseri
+5. **`05-film-looks-4-modes.png`** — 26 Hazır Film Filtresi (Portra 400, Kodak Gold) & 4 Çekim Modu
+6. **`06-ir-lab-pro-raw.png`** — Kızılötesi (IR Lab), Canlı R↔B Takas, Pro RAW DNG & %100 Gizlilik
 
 ---
 
-## 4. Mağaza Metinleri (Kopyala-Yapıştır)
+## 2. Mağaza Metinleri (ASO Optimize — Kopyala-Yapıştır)
 
 ### İngilizce (Varsayılan — Global)
-- **App Name (29/30 karakter):**
-  `SpectraS: Pro Color & RAW Cam`
-- **Short Description (79/80 karakter):**
-  `Live 12-band HSL, 360° color pipette, R↔B infrared swap, RAW DNG & photo studio`
+- **App Name (`29/30` karakter):**
+  `SpectraS: Color Changer & Cam`
+- **Short Description (`79/80` karakter):**
+  `Tap any color to change it live! 2D color table, photo studio, 26 film & IR RAW`
 - **Full Description:**
-  > Shoot and grade colors live in the viewfinder—or edit any photo from your gallery with the exact same pro color engine.
+  > **Tap any color in real life—or in any photo—and transform it smoothly into any shade you imagine, while keeping skin tones 100% natural.**
   >
-  > **SpectraS** combines a precision Camera2 RAW (DNG) camera with a real-time Darkroom / Lightroom-style color grading studio built for **Infrared / Aerochrome photographers**, film lovers, and everyday creative shooters.
+  > **SpectraS** is a real-time **Live Color Changer Camera & Photo Editor Studio** powered by a precision GPU color engine. Change the color of **outfits, dresses, cars, flowers, eyes, hair, or landscapes** live in your camera viewfinder or on any gallery photo—with zero edge halos, zero subscriptions, and zero cloud uploads.
   >
-  > **KEY FEATURES**
-  > • **3 Dedicated Shooting Modes:** Switch effortlessly between **Aesthetic & Filters** (crisp Auto-HDR film & portrait looks), **Infrared (IR Lab)** (590nm–850nm profiles & 1-tap R↔B swap), and **Pro Camera** (full manual & RAW studio).
-  > • **26 Built-in Film & Infrared Presets:** Instant Portra 400, Kodak Gold, Classic Cuban, Aerochrome IR, IR 590nm Gold (R↔B), 665nm False Color, 720nm/850nm B&W IR, Teal & Orange, Cyberpunk Neon, and more.
-  > • **Real-Time R↔B Channel Swap:** Live red-blue channel swap in the viewfinder and photo editor—essential for 590nm/665nm/720nm infrared filters.
-  > • **Live 12-Band Color Mixer & Histogram:** Tap or select multiple color bands to shift Hue (-180° to +180°), Saturation, and Luminance in real time.
-  > • **360° Point Color Pipette:** Tap any color in the scene and transform it smoothly without edge halos.
-  > • **Built-in Photo Editor Studio:** Edit your captured shots or any gallery photo with the exact same GPU/CPU grading engine, before/after compare, and full-res export.
-  > • **True Pro Camera Controls:** Spot White Balance, Kelvin & Tint, Exposure EV, AE-L Lock, Spot Metering Box, 5-zone RGB + Luma Histogram, Highlight Zebra, Horizon Level, Flash/Torch, Front & Rear Cameras, and universal RAW (DNG) + JPEG capture.
-  > • **Ghost Mode Floating HUD & 13 Languages:** Translucent controls automatically fade out while dragging sliders, with full localization in 13 global languages.
-  > • **100% Private & Offline:** Zero accounts, zero tracking, zero cloud uploads.
+  > **WHY USERS LOVE SPECTRAS**
+  > • **Live Color Swap Mode (Tap & Recolor):** Point your camera, tap any object, and glide your finger across the **Continuous 2D Color Table** to shift its hue and tone smoothly in real time—or turn just that object black & white with 1 tap.
+  > • **Skin Tones Stay Natural:** Precision narrow/balanced/wide hue isolation replaces only the exact color you pick without turning hands or faces unnatural.
+  > • **Built-in Photo Editor Studio:** Edit any photo from your gallery with the exact same live GPU engine, press-and-hold Original compare, 12-band HSL Color Mixer, and full-resolution export.
+  > • **4 Dedicated Shooting Modes:** Switch effortlessly between **Live Color Swap**, **Aesthetic & Filters** (crisp portraits & film looks), **Infrared (IR Lab)** (590nm–850nm & 1-tap R↔B swap), and **Pro Camera** (full manual & RAW DNG).
+  > • **26 Built-in Film & Creative Presets:** Instant Portra 400, Kodak Gold, Rose Gold, Classic Cuban, Aerochrome IR, IR 590nm Gold (R↔B), 665nm False Color, 720nm/850nm B&W IR, Teal & Orange, and Cyberpunk Neon.
+  > • **True Pro Camera Controls:** Universal RAW (DNG) + JPEG capture, Spot White Balance, Kelvin & Tint, Exposure EV, AE-L Lock, 5-mode Live RGB & Spectrum Histogram, Highlight Zebra, Focus Peaking, Horizon Level, Flash/Torch, and Front/Rear Cameras.
+  > • **100% Private, Offline & Ad-Free:** No accounts, no tracking, no watermarks, no cloud uploads. Full support in 13 global languages.
 
 ### Türkçe (Türkçe Mağaza Kaydı)
-- **Uygulama Adı (29/30 karakter):**
-  `SpectraS: Pro Renk & RAW Kam.`
-- **Kısa Açıklama (77/80 karakter):**
-  `Canlı 12 bant HSL, 360° pipet, R↔B kızılötesi takas, RAW DNG ve foto stüdyosu`
+- **Uygulama Adı (`29/30` karakter):**
+  `SpectraS: Renk Değiştir & Kam`
+- **Kısa Açıklama (`79/80` karakter):**
+  `Dokun, canlı renk değiştir! Kesintisiz renk tablosu, foto stüdyo, film & IR RAW`
 - **Tam Açıklama:**
-  > Çekim anında canlı renk düzenleyin ya da galerinizdeki fotoğrafları aynı profesyonel renk motoruyla anında dönüştürün.
+  > **Kameradaki veya galerindeki herhangi bir renge dokun; ten rengini hiç bozmadan saniyeler içinde hayalindeki renge dönüştür!**
   >
-  > **SpectraS**, profesyonel Camera2 RAW (DNG) kamerasını Lightroom / Darkroom tarzı canlı renk derecelendirme stüdyosuyla birleştirir. **Kızılötesi (Infrared / Aerochrome)** fotoğrafçıları, film severler ve yaratıcı mobil fotoğrafçılar için tasarlanmıştır.
+  > **SpectraS**, profesyonel GPU renk motoruyla çalışan **Canlı Renk Değiştirme Kamerası ve Fotoğraf Stüdyosu**dur. **Elbise ve kıyafet rengi, araba rengi, çiçek, doğa, saç veya göz rengini** ister çekim anında canlı kamerada, ister galerindeki fotoğraflarda kenar halesi olmadan anında değiştirebilirsin.
   >
   > **ÖNE ÇIKAN ÖZELLİKLER**
-  > • **3 Özel Çekim Modu:** **Estetik & Filtreler** (canlı film ve portre görünümleri), **Kızılötesi (IR Lab)** (590nm–850nm profilleri ve tek dokunuş R↔B takas) ve **Pro Kamera** (tam manuel & RAW kontrol) arasında anında geçiş yapın.
-  > • **26 Hazır Film & Kızılötesi Ön Ayarı:** Portra 400, Kodak Gold, Classic Cuban, Aerochrome IR, IR 590nm Altın (R↔B), 665nm Yapay Renk, 720nm/850nm S&B IR, Teal & Orange, Cyberpunk Neon ve daha fazlası tek dokunuşla hazır.
-  > • **Canlı R↔B Kanal Takası:** 590nm / 665nm / 720nm kızılötesi filtreler için gerçek zamanlı Kırmızı ↔ Mavi kanal değişimi.
-  > • **Canlı 12 Bantlı Renk Mikseri:** Histogram üzerinden tekil veya çoklu renk bandı seçip Ton (-180°..+180°), Doygunluk ve Parlaklığı canlı ayarlayın.
-  > • **360° Noktasal Renk Pipeti:** Görüntüdeki herhangi bir renge dokunun ve kenar halesi olmadan başka bir renge çevirin.
-  > • **Dahili Fotoğraf Düzenleme Stüdyosu:** Yeni çektiğiniz veya galerinizdeki herhangi bir fotoğrafı aynı Pro motorla düzenleyin, öncesi/sonrası karşılaştırın ve tam çözünürlükte kaydedin/paylaşın.
-  > • **Gerçek Pro Kamera Araçları:** Noktasal Beyaz Dengesi, Kelvin & Ton, Pozlama (EV), AE-L Işık Kilidi, Taşınabilir Ölçüm Kutusu, 5-Bölge RGB + Parlaklık Histogramı, Zebra, Su Terazisi, Flaş/Fener, Ön/Arka Kamera ve Evrensel RAW (DNG) + JPEG desteği.
-  > • **Hayalet Mod (Ghost Mode) & 13 Dil:** Kaydırıcıları sürüklerken panel şeffaflaşır, vizör asla küçülmez; 13 küresel dil desteği sunar.
-  > • **%100 Çevrimdışı ve Gizli:** Hesap yok, veri toplama yok, reklam takibi yok.
+  > • **Canlı Renk Değiştir Modu & Kesintisiz 2D Renk Tablosu:** Kamerayı tut, objeye tek dokunuşla kilitlen ve parmağını **kesintisiz renk tablosunda** gezdirerek 360° tüm renkler ile açık/koyu tonlar arasında akıcı geçiş yap; istersen tek dokunuşla sadece o objeyi Siyah-Beyaz yap.
+  > • **Ten Rengi Doğal Kalır:** Dar / Dengeli / Geniş hassas renk izolasyonu sayesinde gülün veya elbisenin rengi değişirken eller ve yüz tamamen doğal kalır.
+  > • **Dahili Fotoğraf Düzenleme Stüdyosu:** Galerindeki tüm fotoğrafları aynı canlı motorla düzenle, 12 bantlı Renk Mikseri ve 360° pipetle ince ayar yap, basılı tutarak Orijinal ile karşılaştır ve tam çözünürlükte kaydet/paylaş.
+  > • **4 Özel Çekim Modu:** **Canlı Renk Değiştir**, **Estetik & Filtre** (net portre ve film görünümleri), **Kızılötesi (IR Lab)** (590nm–850nm & tek tuş R↔B takas) ve **Pro Kamera** (tam manuel & RAW DNG) arasında tek tıkla geç.
+  > • **26 Hazır Film & Kızılötesi Filtresi:** Portra 400, Kodak Gold, Rose Gold, Classic Cuban, Aerochrome IR, IR 590nm Altın (R↔B), 665nm Yapay Renk, 720nm/850nm S&B IR, Teal & Orange ve Cyberpunk Neon.
+  > • **Gerçek Pro Kamera Araçları:** Evrensel RAW (DNG) + JPEG çekim, Noktasal Beyaz Dengesi, Kelvin & Ton, Pozlama (EV), Işık Kilidi (AE-L), 5 modlu canlı RGB & Spektrum Histogramı, Zebra, Odak Vurgulama, Su Terazisi ve Ön/Arka Kamera.
+  > • **%100 Çevrimdışı, Gizli ve Ücretsiz:** Hesap yok, filigran yok, veri toplama yok, bulut yüklemesi yok. 13 küresel dil desteği sunar.
 
 ---
 
-## 5. Veri Güvenliği (Data Safety) Formu Yanıtları
+## 3. Gizlilik Politikası Linki
+- Yayında olan adres:
+  `https://alisamilaytekin.github.io/infrared-photography-app/privacy-policy.html`
+- Google Play Console → **App content → Privacy policy** alanına yapıştırın.
+
+---
+
+## 4. Veri Güvenliği (Data Safety) Formu Yanıtları
 - **"Does your app collect or share any of the required user data types?"** → **No (Hayır)**
 - **Category:** Photography (Fotoğrafçılık)
 - **Content Rating (IARC):** Tüm yaş grupları (PEGI 3 / Everyone)
 
-## 6. Kapalı Test & Yayınlama Adımları (Bireysel Hesap)
+## 5. Kapalı Test & Yayınlama Adımları (Bireysel Hesap)
 1. **Testing → Closed testing** bölümünden yeni sürüm oluşturup `SpectraS-playstore.aab` dosyasını yükleyin.
-2. En az **12 test kullanıcısının** Gmail adresini listeye ekleyip davet linkini paylaşın.
-3. 12 kişinin uygulamayı **14 gün boyunca aralıksız** yüklü tutması sonrası **Production (Üretim)** başvurusu açılır ve inceleme ardından Google Play'de yayınlanır.
+2. **Main store listing** bölümüne İngilizce (Default) metinleri, `feature-graphic-1024x500.png` ve `screenshots/en/01..06.png` görsellerini yükleyin.
+3. **Manage translations → Turkish (tr-TR)** ekleyip Türkçe metinleri ve `screenshots/tr/01..06.png` görsellerini yükleyin.
+4. En az **12 test kullanıcısının** 14 gün kesintisiz testi sonrası **Production** başvurusunu gönderin.

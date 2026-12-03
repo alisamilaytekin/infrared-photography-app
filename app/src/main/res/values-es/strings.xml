@@ -320,4 +320,31 @@
     <string name="export_badge_after">DESPUÉS</string>
     <string name="export_style_save_share">Guardar y compartir</string>
     <string name="settings_rate_app">Calificar SpectraS en Google Play</string>
+
+    <!-- Live Filtered Video Recording & Studio Reels MP4 -->
+    <string name="capture_mode_photo">Foto</string>
+    <string name="capture_mode_video">Video</string>
+    <string name="status_mode_photo">Modo Foto</string>
+    <string name="status_mode_video">Modo Video en vivo — ¡cambia colores al grabar!</string>
+    <string name="video_mic_on">Mic ON</string>
+    <string name="video_mic_off">Mudo</string>
+    <string name="status_video_mic_on">Audio de video activado</string>
+    <string name="status_video_mic_off">Audio de video silenciado</string>
+    <string name="status_video_rec_started">Grabando video en vivo…</string>
+    <string name="status_video_saved">Video guardado en la galería</string>
+    <string name="status_video_rec_failed">Error al grabar video</string>
+    <string name="export_tab_photo_card">Tarjeta Foto</string>
+    <string name="export_tab_reel_mp4">Reels MP4</string>
+    <string name="reel_btn_short">Reels</string>
+    <string name="reel_style_wipe">Barrido Antes → Después</string>
+    <string name="reel_style_wipe_desc">Video de 4s revelando tu edición</string>
+    <string name="reel_style_cycle">Ciclo de color 360°</string>
+    <string name="reel_style_cycle_desc">4.5s de transición arcoíris en tu color</string>
+    <string name="reel_style_pop">Revelado Color Pop</string>
+    <string name="reel_style_pop_desc">El fondo pasa a B/N y tu color resalta</string>
+    <string name="reel_exporting_label">Creando MP4 a 30fps…</string>
+    <string name="reel_save_mp4">Guardar MP4</string>
+    <string name="reel_share_mp4">Compartir MP4</string>
+    <string name="status_reel_saved">Reels MP4 guardado en la galería</string>
+    <string name="status_reel_failed">No se pudo crear el video Reels</string>
 </resources>

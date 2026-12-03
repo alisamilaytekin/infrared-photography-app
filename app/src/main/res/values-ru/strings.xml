@@ -320,4 +320,31 @@
     <string name="export_badge_after">ПОСЛЕ</string>
     <string name="export_style_save_share">Сохранить и поделиться</string>
     <string name="settings_rate_app">Оценить SpectraS в Google Play</string>
+
+    <!-- Live Filtered Video Recording & Studio Reels MP4 -->
+    <string name="capture_mode_photo">Фото</string>
+    <string name="capture_mode_video">Видео</string>
+    <string name="status_mode_photo">Режим фото</string>
+    <string name="status_mode_video">Режим видео — меняйте цвета прямо во время съёмки!</string>
+    <string name="video_mic_on">Звук ВКЛ</string>
+    <string name="video_mic_off">Без звука</string>
+    <string name="status_video_mic_on">Звук видео включён</string>
+    <string name="status_video_mic_off">Звук видео выключен</string>
+    <string name="status_video_rec_started">Идёт запись видео…</string>
+    <string name="status_video_saved">Видео сохранено в галерею</string>
+    <string name="status_video_rec_failed">Ошибка записи видео</string>
+    <string name="export_tab_photo_card">Фото-карта</string>
+    <string name="export_tab_reel_mp4">Reels MP4</string>
+    <string name="reel_btn_short">Reels</string>
+    <string name="reel_style_wipe">Шторка До → После</string>
+    <string name="reel_style_wipe_desc">4с плавное раскрытие вашей обработки</string>
+    <string name="reel_style_cycle">Радужный цикл 360°</string>
+    <string name="reel_style_cycle_desc">4,5с перелив оттенков выбранного цвета</string>
+    <string name="reel_style_pop">Эффект Color Pop</string>
+    <string name="reel_style_pop_desc">Фон становится Ч/Б, а ваш цвет выделяется</string>
+    <string name="reel_exporting_label">Создание MP4 30fps…</string>
+    <string name="reel_save_mp4">Сохранить MP4</string>
+    <string name="reel_share_mp4">Поделиться MP4</string>
+    <string name="status_reel_saved">Reels MP4 сохранено в галерею</string>
+    <string name="status_reel_failed">Не удалось создать видео Reels</string>
 </resources>

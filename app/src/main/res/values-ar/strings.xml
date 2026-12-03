@@ -320,4 +320,31 @@
     <string name="export_badge_after">بعد</string>
     <string name="export_style_save_share">حفظ ومشاركة</string>
     <string name="settings_rate_app">قيّم SpectraS على Google Play</string>
+
+    <!-- Live Filtered Video Recording & Studio Reels MP4 -->
+    <string name="capture_mode_photo">صورة</string>
+    <string name="capture_mode_video">فيديو</string>
+    <string name="status_mode_photo">وضع الصورة</string>
+    <string name="status_mode_video">وضع الفيديو المباشر — غيّر الألوان أثناء التسجيل!</string>
+    <string name="video_mic_on">صوت</string>
+    <string name="video_mic_off">صامت</string>
+    <string name="status_video_mic_on">تم تفعيل صوت الفيديو</string>
+    <string name="status_video_mic_off">تم كتم صوت الفيديو</string>
+    <string name="status_video_rec_started">بدأ تسجيل الفيديو المباشر…</string>
+    <string name="status_video_saved">تم حفظ الفيديو في المعرض</string>
+    <string name="status_video_rec_failed">فشل تسجيل الفيديو</string>
+    <string name="export_tab_photo_card">بطاقة صورة</string>
+    <string name="export_tab_reel_mp4">فيديو MP4</string>
+    <string name="reel_btn_short">Reels</string>
+    <string name="reel_style_wipe">مسح قبل ← بعد</string>
+    <string name="reel_style_wipe_desc">فيديو 4 ثوانٍ يكشف التعديل بانسيابية</string>
+    <string name="reel_style_cycle">دورة ألوان 360°</string>
+    <string name="reel_style_cycle_desc">انتقال سلس للألوان على العنصر المحدد</string>
+    <string name="reel_style_pop">إبراز لون واحد</string>
+    <string name="reel_style_pop_desc">تتحول الخلفية للأبيض والأسود ويبقى اللون</string>
+    <string name="reel_exporting_label">جارٍ إنشاء فيديو MP4…</string>
+    <string name="reel_save_mp4">حفظ MP4</string>
+    <string name="reel_share_mp4">مشاركة MP4</string>
+    <string name="status_reel_saved">تم حفظ فيديو Reels في المعرض</string>
+    <string name="status_reel_failed">تعذر إنشاء فيديو Reels</string>
 </resources>

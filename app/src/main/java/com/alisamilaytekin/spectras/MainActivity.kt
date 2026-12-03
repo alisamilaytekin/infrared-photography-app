@@ -613,6 +613,7 @@ private class CameraHolder {
     @Volatile var maxAeRegions: Int = 0
     @Volatile var previewFallbackLevel: Int = 0
     @Volatile var isTakingPhoto: Boolean = false
+    @Volatile var isVideoMode: Boolean = false
     @Volatile var isClosingDevice: Boolean = false
     var pendingReopenSurfaceTexture: SurfaceTexture? = null
     var cameraGeneration: Int = 0
@@ -2644,10 +2645,11 @@ private fun updateTextureViewShader(
     lookGrade: LookGradeParams = LookGradeParams(),
     bypass: Boolean = false,
     preTiramisuGlRenderer: PreTiramisuGlPreviewRenderer? = null,
-    focusPeaking: Boolean = false
+    focusPeaking: Boolean = false,
+    forceGlPipeline: Boolean = false
 ) {
     if (view == null) return
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !forceGlPipeline) {
         try {
             val hasPoint = !bypass && config.hasEffect
             val hasBands = !bypass && colorBands.hasAnyModification
@@ -2710,6 +2712,9 @@ private fun updateTextureViewShader(
             Log.e("CameraScreen", "RenderEffect not supported on this GPU/HAL", e)
         }
     } else {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            try { view.setRenderEffect(null) } catch (_: Throwable) {}
+        }
         preTiramisuGlRenderer?.updateUniforms(
             config = config,
             colorBands = colorBands,
@@ -3496,11 +3501,16 @@ private fun decodeThumbnailFromBytes(bytes: ByteArray, cacheDir: File): Bitmap? 
 
 // Tüm üreticilerin (Samsung, Xiaomi, Pixel, OnePlus/OPPO, Huawei vb.) Galeri uygulamalarını 4 kademeli yedekle açar
 internal fun openGallerySafely(context: Context, lastUri: Uri?): Boolean {
+    val isVideoUri = lastUri != null && (
+        lastUri.toString().contains("/video", ignoreCase = true) ||
+            lastUri.toString().endsWith(".mp4", ignoreCase = true) ||
+            (try { context.contentResolver.getType(lastUri)?.startsWith("video/") == true } catch (_: Throwable) { false })
+        )
     val candidates = buildList<Intent> {
         if (lastUri != null) {
             add(
                 Intent(Intent.ACTION_VIEW).apply {
-                    setDataAndType(lastUri, "image/*")
+                    setDataAndType(lastUri, if (isVideoUri) "video/*" else "image/*")
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 }
             )
@@ -3727,9 +3737,14 @@ fun CameraScreen(
         }
     }
     var textureViewInstance by remember { mutableStateOf<TextureView?>(null) }
-    val preTiramisuGlRenderer = remember {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) PreTiramisuGlPreviewRenderer() else null
-    }
+    val preTiramisuGlRenderer = remember { PreTiramisuGlPreviewRenderer() }
+    val liveVideoRecorder = remember(preTiramisuGlRenderer) { LiveVideoRecorder(context, preTiramisuGlRenderer) }
+    var isVideoMode by remember { mutableStateOf(false) }
+    var isRecordingVideo by remember { mutableStateOf(false) }
+    var isFinalizingVideo by remember { mutableStateOf(false) }
+    var videoRecordSeconds by remember { mutableIntStateOf(0) }
+    var videoMicEnabled by remember { mutableStateOf(true) }
+    var lastCapturedIsVideo by remember { mutableStateOf(false) }
     var previewAspectRatio by remember { mutableFloatStateOf(initialRatio) }
     var surfaceGeneration by remember { mutableIntStateOf(0) }
 
@@ -3758,6 +3773,18 @@ fun CameraScreen(
         }
     }
 
+    LaunchedEffect(isRecordingVideo) {
+        if (!isRecordingVideo) {
+            videoRecordSeconds = 0
+            return@LaunchedEffect
+        }
+        videoRecordSeconds = 0
+        while (isRecordingVideo) {
+            delay(1000L)
+            if (isRecordingVideo) videoRecordSeconds++
+        }
+    }
+
     LaunchedEffect(incomingEditNonce) {
         if (incomingEditUri != null) {
             studioPhotoUri = incomingEditUri
@@ -3778,13 +3805,15 @@ fun CameraScreen(
         manualFocusUiEnabled,
         supportsManualFocus,
         manualFocusActive,
-        focusPeakingEnabled
+        focusPeakingEnabled,
+        isVideoMode
     ) {
         holder.currentTargetedColor = targetedColorConfig
         holder.currentColorBands = colorBandsConfig
         holder.currentChannelSwap = channelSwapEnabled
         holder.currentLookGrade = activeLookGrade
         holder.currentExperienceMode = experienceMode
+        holder.isVideoMode = isVideoMode
         val applyShaderInAuto = (experienceMode == ExperienceMode.AESTHETIC) ||
             (experienceMode == ExperienceMode.COLOR_SWAP) ||
             activeLookGrade.isActive
@@ -3798,9 +3827,10 @@ fun CameraScreen(
             lookGrade = activeLookGrade,
             bypass = bypassShader,
             preTiramisuGlRenderer = preTiramisuGlRenderer,
-            focusPeaking = livePeaking
+            focusPeaking = livePeaking,
+            forceGlPipeline = isVideoMode
         )
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && (preTiramisuGlRenderer == null || preTiramisuGlRenderer.isFailed) && !shownPreTiramisuHslNotice && (!isAutoMode || applyShaderInAuto)) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && preTiramisuGlRenderer.isFailed && !shownPreTiramisuHslNotice && (!isAutoMode || applyShaderInAuto)) {
             val hasGrading = activeLookGrade.isActive || channelSwapEnabled || colorBandsConfig.hasAnyModification ||
                 targetedColorConfig.hasEffect
             if (hasGrading) {
@@ -4632,10 +4662,13 @@ fun CameraScreen(
                     hwLevel == CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_EXTERNAL
                 ) "EXTERNAL" else "LVL_$hwLevel"
             }
-            val renderLabel = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            val useGlPipeline = (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) || holder.isVideoMode
+            val renderLabel = if (!useGlPipeline) {
                 "AGSL"
-            } else if (preTiramisuGlRenderer?.isFailed == true) {
+            } else if (preTiramisuGlRenderer.isFailed) {
                 "CPU-fallback"
+            } else if (holder.isVideoMode) {
+                "GLES2-VID"
             } else {
                 "GLES2"
             }
@@ -4668,7 +4701,11 @@ fun CameraScreen(
                 }
             }
 
-            val surfaceTargetSt = preTiramisuGlRenderer?.getOrAttachInputSurface(surfaceTexture) ?: surfaceTexture
+            val surfaceTargetSt = if (useGlPipeline) {
+                preTiramisuGlRenderer.getOrAttachInputSurface(surfaceTexture) ?: surfaceTexture
+            } else {
+                surfaceTexture
+            }
             surfaceTargetSt.setDefaultBufferSize(chosenPreview.width, chosenPreview.height)
             val surface = Surface(surfaceTargetSt)
 
@@ -4795,7 +4832,16 @@ fun CameraScreen(
                         return
                     }
                     try {
-                        val builder = camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW).apply {
+                        val reqTemplate = if (holder.isVideoMode) {
+                            CameraDevice.TEMPLATE_RECORD
+                        } else {
+                            CameraDevice.TEMPLATE_PREVIEW
+                        }
+                        val builder = try {
+                            camera.createCaptureRequest(reqTemplate)
+                        } catch (_: Exception) {
+                            camera.createCaptureRequest(CameraDevice.TEMPLATE_PREVIEW)
+                        }.apply {
                             addTarget(surface)
                             applyCamera2Settings(
                                 builder = this,
@@ -5054,7 +5100,10 @@ fun CameraScreen(
                     )
 
                 val onSaved: (Uri) -> Unit = { savedUri ->
-                    mainHandler.post { lastCapturedUri = savedUri }
+                    mainHandler.post {
+                        lastCapturedUri = savedUri
+                        lastCapturedIsVideo = false
+                    }
                 }
                 val thumbBmp = decodeThumbnailFromBytes(bytes, context.cacheDir)
                 if (thumbBmp != null) {
@@ -5408,6 +5457,10 @@ fun CameraScreen(
 
     LaunchedEffect(isStudioMode) {
         if (isStudioMode) {
+            if (liveVideoRecorder.isRecording) {
+                isRecordingVideo = false
+                withContext(Dispatchers.IO) { liveVideoRecorder.stopAndSave() }
+            }
             prevStudioMode = true
             isPickerActive = false
             isColorPipetteActive = false
@@ -5529,6 +5582,18 @@ fun CameraScreen(
                     }
                 }
             } else if (event == Lifecycle.Event.ON_PAUSE) {
+                if (liveVideoRecorder.isRecording) {
+                    isRecordingVideo = false
+                    coroutineScope.launch(Dispatchers.IO) {
+                        val saved = liveVideoRecorder.stopAndSave()
+                        if (saved != null) {
+                            withContext(Dispatchers.Main) {
+                                lastCapturedUri = saved
+                                lastCapturedIsVideo = true
+                            }
+                        }
+                    }
+                }
                 cameraHandler.post {
                     synchronized(holder) { holder.pendingReopenSurfaceTexture = null }
                     closeCameraInternal(releaseReader = true)
@@ -5539,9 +5604,12 @@ fun CameraScreen(
         onDispose {
             holder.isDisposed = true
             lifecycleOwner.lifecycle.removeObserver(observer)
+            if (liveVideoRecorder.isRecording) {
+                try { liveVideoRecorder.abortAndCleanup() } catch (_: Throwable) {}
+            }
             cameraHandler.post {
                 closeCameraInternal(releaseReader = true)
-                preTiramisuGlRenderer?.release()
+                preTiramisuGlRenderer.release()
                 cameraThread.quitSafely()
             }
             try { shutterSound?.release() } catch (_: Throwable) {}
@@ -5666,7 +5734,117 @@ fun CameraScreen(
     val strBadgeBox = stringResource(R.string.badge_box)
     val strBadgeSwap = stringResource(R.string.badge_channel_swap)
 
+    fun startVideoRecordingInternal(withAudio: Boolean) {
+        if (!cameraReady || isRecordingVideo || isFinalizingVideo || liveVideoRecorder.isRecording) return
+        val preview = holder.activePreviewSize ?: Size(1280, 960)
+        val sensorOri = holder.activeSensorOrientation
+        val swapped = sensorOri == 90 || sensorOri == 270
+        val uprightW = if (swapped) preview.height else preview.width
+        val uprightH = if (swapped) preview.width else preview.height
+        val orientationHint = holder.deviceOrientationDegrees.takeIf { it >= 0 } ?: 0
+
+        coroutineScope.launch {
+            val started = withContext(Dispatchers.IO) {
+                liveVideoRecorder.start(
+                    desiredWidth = uprightW,
+                    desiredHeight = uprightH,
+                    orientationHintDegrees = orientationHint,
+                    recordAudio = withAudio
+                )
+            }
+            if (started) {
+                try { shutterSound?.play(MediaActionSound.START_VIDEO_RECORDING) } catch (_: Throwable) {}
+                isRecordingVideo = true
+                showStatus(context.getString(R.string.status_video_rec_started))
+            } else {
+                showStatus(context.getString(R.string.status_video_rec_failed))
+            }
+        }
+    }
+
+    fun stopVideoRecordingAndSave() {
+        if (!isRecordingVideo || isFinalizingVideo) return
+        isRecordingVideo = false
+        isFinalizingVideo = true
+        try { shutterSound?.play(MediaActionSound.STOP_VIDEO_RECORDING) } catch (_: Throwable) {}
+        val quickThumb = try {
+            textureViewInstance?.getBitmap(160, 160)?.asImageBitmap()
+        } catch (_: Throwable) {
+            null
+        }
+        coroutineScope.launch {
+            val savedUri = withContext(Dispatchers.IO) {
+                liveVideoRecorder.stopAndSave()
+            }
+            isFinalizingVideo = false
+            if (savedUri != null) {
+                lastCapturedUri = savedUri
+                lastCapturedIsVideo = true
+                if (quickThumb != null) lastCapturedThumb = quickThumb
+                showStatus(context.getString(R.string.status_video_saved))
+                InAppReviewHelper.recordSuccessfulSave(context, launchedShareSheet = false)
+            } else {
+                showStatus(context.getString(R.string.status_video_rec_failed))
+            }
+        }
+    }
+
+    val audioPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (!granted) {
+            videoMicEnabled = false
+        }
+        startVideoRecordingInternal(withAudio = granted && videoMicEnabled)
+    }
+
+    fun toggleVideoRecording() {
+        if (isFinalizingVideo) return
+        if (isRecordingVideo) {
+            stopVideoRecordingAndSave()
+            return
+        }
+        if (videoMicEnabled) {
+            val hasMic = ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.RECORD_AUDIO
+            ) == PackageManager.PERMISSION_GRANTED
+            if (hasMic) {
+                startVideoRecordingInternal(withAudio = true)
+            } else {
+                audioPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
+        } else {
+            startVideoRecordingInternal(withAudio = false)
+        }
+    }
+
+    fun switchCaptureMode(wantVideo: Boolean) {
+        if (wantVideo == isVideoMode || isRecordingVideo || isFinalizingVideo) return
+        isVideoMode = wantVideo
+        holder.isVideoMode = wantVideo
+        if (wantVideo && timerCountdown > 0) {
+            timerJob?.cancel()
+            timerJob = null
+            timerCountdown = 0
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            // Android 13+: cleanly switch between AGSL (Photo) and GLES2 dual-surface (Video)
+            cameraHandler.post { closeCameraInternal(releaseReader = true) }
+            surfaceGeneration += 1
+        }
+        showStatus(
+            context.getString(
+                if (wantVideo) R.string.status_mode_video else R.string.status_mode_photo
+            )
+        )
+    }
+
     fun triggerCaptureWithTimer() {
+        if (isVideoMode) {
+            toggleVideoRecording()
+            return
+        }
         if (timerCountdown > 0) {
             timerJob?.cancel()
             timerJob = null
@@ -5688,7 +5866,7 @@ fun CameraScreen(
         }
     }
 
-    DisposableEffect(cameraReady, isStudioMode) {
+    DisposableEffect(cameraReady, isStudioMode, isVideoMode, isRecordingVideo) {
         onRegisterVolumeShutter(if (cameraReady && !isStudioMode) { { triggerCaptureWithTimer() } } else null)
         onDispose { onRegisterVolumeShutter(null) }
     }
@@ -6208,7 +6386,8 @@ fun CameraScreen(
                                                     channelSwap = channelSwapEnabled,
                                                     lookGrade = activeLookGrade,
                                                     bypass = isComparingAuto || (isAutoMode && experienceMode != ExperienceMode.AESTHETIC && experienceMode != ExperienceMode.COLOR_SWAP && !activeLookGrade.isActive),
-                                                    preTiramisuGlRenderer = preTiramisuGlRenderer
+                                                    preTiramisuGlRenderer = preTiramisuGlRenderer,
+                                                    forceGlPipeline = isVideoMode
                                                 )
                                                 showStatus(context.getString(R.string.status_color_picked, getHueName(context, hsv[0])))
                                             } finally {
@@ -6300,7 +6479,7 @@ fun CameraScreen(
                                     }
 
                                     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                                        preTiramisuGlRenderer?.detachOutputSurface(st)
+                                        preTiramisuGlRenderer.detachOutputSurface(st)
                                         if (textureViewInstance?.surfaceTexture === st) {
                                             textureViewInstance = null
                                         }
@@ -6590,6 +6769,42 @@ fun CameraScreen(
                             )
                         }
                     }
+                    }
+
+                    // Canlı Video Kayıt Sayacı (● 00:05 · REC)
+                    AnimatedVisibility(
+                        visible = isRecordingVideo || isFinalizingVideo,
+                        enter = fadeIn(tween(140)),
+                        exit = fadeOut(tween(180))
+                    ) {
+                        val recMin = videoRecordSeconds / 60
+                        val recSec = videoRecordSeconds % 60
+                        val recClock = String.format(Locale.US, "%02d:%02d", recMin, recSec)
+                        val dotAlpha = if (videoRecordSeconds % 2 == 0) 1f else 0.35f
+                        Row(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xDD1A080C))
+                                .border(1.1.dp, Color(0xFFEF4444).copy(alpha = 0.85f), RoundedCornerShape(50))
+                                .padding(horizontal = 12.dp, vertical = 5.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(9.dp)
+                                    .alpha(if (isFinalizingVideo) 0.5f else dotAlpha)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFEF4444))
+                            )
+                            Text(
+                                text = if (isFinalizingVideo) stringResource(R.string.editor_saving) else recClock,
+                                color = Color.White,
+                                fontSize = 12.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
                     }
 
                     // Aktif seçici (Noktasal BD / Renk Pipeti) yönlendirme şeridi + tek dokunuşla İptal
@@ -8549,16 +8764,108 @@ fun CameraScreen(
         }
         }
 
-        // 3) KOMPAKT ALT DEKLANŞÖR ÇUBUĞU: Tam genişlikli vizörün altında sade, dengeli çekim şeridi
-        Row(
+        // 3) KOMPAKT ALT DEKLANŞÖR ÇUBUĞU: Foto | Video seçici + dengeli çekim şeridi
+        Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(IrPalette.VoidBlack)
-                .padding(horizontal = 14.dp, vertical = 6.dp),
+                .padding(top = 4.dp, bottom = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            // İnce Foto | Video geçiş çubuğu (+ Video modunda ses açık/kapalı düğmesi)
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(IrPalette.HudCard)
+                        .border(0.8.dp, IrPalette.BorderSubtle, RoundedCornerShape(50))
+                        .padding(2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
+                    val photoSel = !isVideoMode
+                    val videoSel = isVideoMode
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (photoSel) Color.White else Color.Transparent)
+                            .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
+                                switchCaptureMode(wantVideo = false)
+                            }
+                            .padding(horizontal = 13.dp, vertical = 3.5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.capture_mode_photo),
+                            color = if (photoSel) Color.Black else IrPalette.TextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (videoSel) Color(0xFFEF4444) else Color.Transparent)
+                            .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
+                                switchCaptureMode(wantVideo = true)
+                            }
+                            .padding(horizontal = 13.dp, vertical = 3.5.dp),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = stringResource(R.string.capture_mode_video),
+                            color = if (videoSel) Color.White else IrPalette.TextSecondary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
+                }
+
+                if (isVideoMode) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.CenterEnd)
+                            .clip(RoundedCornerShape(50))
+                            .background(if (videoMicEnabled) IrPalette.IrTeal.copy(alpha = 0.16f) else IrPalette.HudCard)
+                            .border(
+                                0.8.dp,
+                                if (videoMicEnabled) IrPalette.IrTeal.copy(alpha = 0.65f) else IrPalette.BorderSubtle,
+                                RoundedCornerShape(50)
+                            )
+                            .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
+                                videoMicEnabled = !videoMicEnabled
+                                showStatus(
+                                    context.getString(
+                                        if (videoMicEnabled) R.string.status_video_mic_on else R.string.status_video_mic_off
+                                    )
+                                )
+                            }
+                            .padding(horizontal = 9.dp, vertical = 3.5.dp)
+                    ) {
+                        Text(
+                            text = stringResource(if (videoMicEnabled) R.string.video_mic_on else R.string.video_mic_off),
+                            color = if (videoMicEnabled) IrPalette.IrTeal else IrPalette.TextSecondary,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+            }
+
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-                // Sol bölge: 46dp Galeri (dokun: Stüdyoda düzenle, uzun bas: Galeri) + 36dp Ön/Arka Kamera
+                // Sol bölge: 46dp Galeri (dokun: Stüdyo / Video oynat, uzun bas: Galeri) + 36dp Ön/Arka Kamera
                 Row(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
@@ -8572,10 +8879,17 @@ fun CameraScreen(
                             .background(IrPalette.HudCard)
                             .border(1.3.dp, Color.White.copy(alpha = 0.34f), CircleShape)
                             .combinedClickable(
+                                enabled = !isRecordingVideo && !isFinalizingVideo,
                                 onClick = {
-                                    studioPhotoUri = lastCapturedUri
-                                    studioPhotoNonce++
-                                    isStudioMode = true
+                                    if (lastCapturedIsVideo && lastCapturedUri != null) {
+                                        if (!openGallerySafely(context, lastCapturedUri)) {
+                                            showStatus(context.getString(R.string.status_gallery_open_failed))
+                                        }
+                                    } else {
+                                        studioPhotoUri = lastCapturedUri
+                                        studioPhotoNonce++
+                                        isStudioMode = true
+                                    }
                                 },
                                 onLongClick = {
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -8594,6 +8908,17 @@ fun CameraScreen(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize().clip(CircleShape)
                             )
+                            if (lastCapturedIsVideo) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(20.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0xAA000000)),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text("▶", color = Color.White, fontSize = 10.sp)
+                                }
+                            }
                         } else {
                             GalleryIcon(tint = IrPalette.TextSecondary, modifier = Modifier.size(18.dp))
                         }
@@ -8605,7 +8930,7 @@ fun CameraScreen(
                                 .size(40.dp)
                                 .semantics { contentDescription = strFlipCameraCd }
                                 .clip(CircleShape)
-                                .clickable(enabled = cameraReady) {
+                                .clickable(enabled = cameraReady && !isRecordingVideo && !isFinalizingVideo) {
                                     useFrontCamera = !useFrontCamera
                                     holder.useFrontCamera = useFrontCamera
                                     holder.hasRealAutoTransform = false
@@ -8658,15 +8983,25 @@ fun CameraScreen(
                     }
                 }
 
-                // Orta: Kompakt profesyonel çift halkalı deklanşör (68dp)
+                // Orta: Kompakt profesyonel çift halkalı deklanşör / Kırmızı Video Kayıt düğmesi (68dp)
                 val innerSize by animateDpAsState(
-                    targetValue = if (isShutterPressed) 46.dp else 54.dp,
-                    animationSpec = tween(90),
+                    targetValue = when {
+                        isRecordingVideo -> 26.dp
+                        isShutterPressed -> 46.dp
+                        else -> 54.dp
+                    },
+                    animationSpec = tween(140),
                     label = "shutterSize"
+                )
+                val innerCorner by animateDpAsState(
+                    targetValue = if (isRecordingVideo) 7.dp else 28.dp,
+                    animationSpec = tween(140),
+                    label = "shutterCorner"
                 )
                 val shutterInnerColor by animateColorAsState(
                     targetValue = when {
-                        !cameraReady -> Color(0xFF525866)
+                        !cameraReady || isFinalizingVideo -> Color(0xFF525866)
+                        isVideoMode -> Color(0xFFEF4444)
                         timerCountdown > 0 -> IrPalette.IrCoral
                         else -> Color.White
                     },
@@ -8675,6 +9010,7 @@ fun CameraScreen(
                 )
                 val shutterBorderColor = when {
                     !cameraReady -> Color.White.copy(alpha = 0.28f)
+                    isRecordingVideo -> Color(0xFFEF4444)
                     timerCountdown > 0 -> IrPalette.IrCoral.copy(alpha = 0.90f)
                     else -> Color.White.copy(alpha = 0.95f)
                 }
@@ -8685,7 +9021,7 @@ fun CameraScreen(
                         .clip(CircleShape)
                         .border(2.5.dp, shutterBorderColor, CircleShape)
                         .clickable(
-                            enabled = cameraReady,
+                            enabled = cameraReady && !isFinalizingVideo,
                             interactionSource = remember { MutableInteractionSource() },
                             indication = null
                         ) {
@@ -8696,11 +9032,11 @@ fun CameraScreen(
                     Box(
                         modifier = Modifier
                             .size(innerSize)
-                            .clip(CircleShape)
+                            .clip(RoundedCornerShape(innerCorner))
                             .background(shutterInnerColor),
                         contentAlignment = Alignment.Center
                     ) {
-                        if (timerCountdown > 0) {
+                        if (timerCountdown > 0 && !isVideoMode) {
                             Text(
                                 text = "✕",
                                 color = Color.White,
@@ -8758,6 +9094,7 @@ fun CameraScreen(
                         onClick = { showPresetsListDialog = true }
                     )
                 }
+        }
         }
     }
 

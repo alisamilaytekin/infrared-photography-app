@@ -320,4 +320,31 @@
     <string name="export_badge_after">बाद में</string>
     <string name="export_style_save_share">सेव और शेयर करें</string>
     <string name="settings_rate_app">Google Play पर SpectraS को रेट करें</string>
+
+    <!-- Live Filtered Video Recording & Studio Reels MP4 -->
+    <string name="capture_mode_photo">फ़ोटो</string>
+    <string name="capture_mode_video">वीडियो</string>
+    <string name="status_mode_photo">फ़ोटो मोड</string>
+    <string name="status_mode_video">लाइव वीडियो मोड — रिकॉर्ड करते हुए रंग बदलें!</string>
+    <string name="video_mic_on">माइक चालू</string>
+    <string name="video_mic_off">म्यूट</string>
+    <string name="status_video_mic_on">वीडियो ऑडियो चालू</string>
+    <string name="status_video_mic_off">वीडियो ऑडियो बंद</string>
+    <string name="status_video_rec_started">लाइव वीडियो रिकॉर्डिंग शुरू…</string>
+    <string name="status_video_saved">वीडियो गैलरी में सेव हुआ</string>
+    <string name="status_video_rec_failed">वीडियो रिकॉर्डिंग विफल</string>
+    <string name="export_tab_photo_card">फ़ोटो कार्ड</string>
+    <string name="export_tab_reel_mp4">Reels MP4</string>
+    <string name="reel_btn_short">Reels</string>
+    <string name="reel_style_wipe">पहले → बाद वाइप</string>
+    <string name="reel_style_wipe_desc">4 सेकंड में शानदार बदलाव दिखाने वाला वीडियो</string>
+    <string name="reel_style_cycle">360° रंग चक्र</string>
+    <string name="reel_style_cycle_desc">चुने गए रंग पर 4.5s स्मूद रेनबो बदलाव</string>
+    <string name="reel_style_pop">कलर पॉप रिवील</string>
+    <string name="reel_style_pop_desc">बैकग्राउंड B&amp;W होगा, आपका रंग चमकेगा</string>
+    <string name="reel_exporting_label">30fps MP4 बन रहा है…</string>
+    <string name="reel_save_mp4">MP4 सेव करें</string>
+    <string name="reel_share_mp4">MP4 शेयर करें</string>
+    <string name="status_reel_saved">Reels MP4 गैलरी में सेव हुआ</string>
+    <string name="status_reel_failed">Reels वीडियो नहीं बन सका</string>
 </resources>

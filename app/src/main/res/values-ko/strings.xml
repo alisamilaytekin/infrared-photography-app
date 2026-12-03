@@ -320,4 +320,31 @@
     <string name="export_badge_after">AFTER</string>
     <string name="export_style_save_share">저장 및 공유</string>
     <string name="settings_rate_app">Google Play에서 SpectraS 평가하기</string>
+
+    <!-- Live Filtered Video Recording & Studio Reels MP4 -->
+    <string name="capture_mode_photo">사진</string>
+    <string name="capture_mode_video">동영상</string>
+    <string name="status_mode_photo">사진 모드</string>
+    <string name="status_mode_video">라이브 동영상 모드 — 녹화 중 실시간 색 변경!</string>
+    <string name="video_mic_on">마이크 켜짐</string>
+    <string name="video_mic_off">음소거</string>
+    <string name="status_video_mic_on">동영상 소리 켜짐</string>
+    <string name="status_video_mic_off">동영상 소리 꺼짐</string>
+    <string name="status_video_rec_started">라이브 동영상 녹화 중…</string>
+    <string name="status_video_saved">동영상이 갤러리에 저장되었습니다</string>
+    <string name="status_video_rec_failed">동영상 녹화에 실패했습니다</string>
+    <string name="export_tab_photo_card">포토 카드</string>
+    <string name="export_tab_reel_mp4">릴스 MP4</string>
+    <string name="reel_btn_short">Reels</string>
+    <string name="reel_style_wipe">전 → 후 와이프</string>
+    <string name="reel_style_wipe_desc">4초간 편집 전후를 부드럽게 공개</string>
+    <string name="reel_style_cycle">360° 컬러 사이클</string>
+    <string name="reel_style_cycle_desc">선택한 색상이 무지개빛으로 변하는 4.5초 영상</string>
+    <string name="reel_style_pop">컬러 팝 리빌</string>
+    <string name="reel_style_pop_desc">배경은 흑백으로, 선택한 색만 선명하게</string>
+    <string name="reel_exporting_label">30fps MP4 생성 중…</string>
+    <string name="reel_save_mp4">MP4 저장</string>
+    <string name="reel_share_mp4">MP4 공유</string>
+    <string name="status_reel_saved">릴스 MP4가 갤러리에 저장되었습니다</string>
+    <string name="status_reel_failed">릴스 동영상을 만들지 못했습니다</string>
 </resources>

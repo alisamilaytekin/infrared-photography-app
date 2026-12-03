@@ -320,4 +320,31 @@
     <string name="export_badge_after">修图后</string>
     <string name="export_style_save_share">保存并分享</string>
     <string name="settings_rate_app">在 Google Play 为 SpectraS 评分</string>
+
+    <!-- Live Filtered Video Recording & Studio Reels MP4 -->
+    <string name="capture_mode_photo">拍照</string>
+    <string name="capture_mode_video">视频</string>
+    <string name="status_mode_photo">拍照模式</string>
+    <string name="status_mode_video">实时视频模式 — 录制时也能实时换色！</string>
+    <string name="video_mic_on">声音开</string>
+    <string name="video_mic_off">静音</string>
+    <string name="status_video_mic_on">视频录音已开启</string>
+    <string name="status_video_mic_off">视频录音已静音</string>
+    <string name="status_video_rec_started">正在录制实时滤镜视频…</string>
+    <string name="status_video_saved">视频已保存到相册</string>
+    <string name="status_video_rec_failed">视频录制失败</string>
+    <string name="export_tab_photo_card">照片卡片</string>
+    <string name="export_tab_reel_mp4">短视频 MP4</string>
+    <string name="reel_btn_short">短视频</string>
+    <string name="reel_style_wipe">前后扫屏对比</string>
+    <string name="reel_style_wipe_desc">4秒流畅扫屏展示调色前后变化</string>
+    <string name="reel_style_cycle">360° 炫彩变色</string>
+    <string name="reel_style_cycle_desc">4.5秒丝滑循环变换所选目标颜色</string>
+    <string name="reel_style_pop">留色大片揭示</string>
+    <string name="reel_style_pop_desc">背景渐变为黑白，目标色彩惊艳凸显</string>
+    <string name="reel_exporting_label">正在生成 30fps MP4…</string>
+    <string name="reel_save_mp4">保存 MP4</string>
+    <string name="reel_share_mp4">分享 MP4</string>
+    <string name="status_reel_saved">转换短视频 MP4 已保存到相册</string>
+    <string name="status_reel_failed">生成转换短视频失败</string>
 </resources>

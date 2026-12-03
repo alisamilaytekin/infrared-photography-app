@@ -320,4 +320,31 @@
     <string name="export_badge_after">NACHHER</string>
     <string name="export_style_save_share">Speichern &amp; Teilen</string>
     <string name="settings_rate_app">SpectraS bei Google Play bewerten</string>
+
+    <!-- Live Filtered Video Recording & Studio Reels MP4 -->
+    <string name="capture_mode_photo">Foto</string>
+    <string name="capture_mode_video">Video</string>
+    <string name="status_mode_photo">Fotomodus</string>
+    <string name="status_mode_video">Live-Videomodus — Farben beim Filmen ändern!</string>
+    <string name="video_mic_on">Ton EIN</string>
+    <string name="video_mic_off">Stumm</string>
+    <string name="status_video_mic_on">Video-Ton aktiviert</string>
+    <string name="status_video_mic_off">Video-Ton stumm</string>
+    <string name="status_video_rec_started">Live-Videoaufnahme läuft…</string>
+    <string name="status_video_saved">Video in Galerie gespeichert</string>
+    <string name="status_video_rec_failed">Videoaufnahme fehlgeschlagen</string>
+    <string name="export_tab_photo_card">Fotokarte</string>
+    <string name="export_tab_reel_mp4">Reels MP4</string>
+    <string name="reel_btn_short">Reels</string>
+    <string name="reel_style_wipe">Vorher → Nachher Wisch</string>
+    <string name="reel_style_wipe_desc">4s Übergang zeigt deine Bearbeitung</string>
+    <string name="reel_style_cycle">360°-Farbzyklus</string>
+    <string name="reel_style_cycle_desc">4,5s fließender Farbwechsel am Objekt</string>
+    <string name="reel_style_pop">Color-Pop-Effekt</string>
+    <string name="reel_style_pop_desc">Hintergrund wird S/W, deine Farbe leuchtet</string>
+    <string name="reel_exporting_label">30fps MP4 wird erstellt…</string>
+    <string name="reel_save_mp4">MP4 speichern</string>
+    <string name="reel_share_mp4">MP4 teilen</string>
+    <string name="status_reel_saved">Reels MP4 in Galerie gespeichert</string>
+    <string name="status_reel_failed">Reels-Video konnte nicht erstellt werden</string>
 </resources>

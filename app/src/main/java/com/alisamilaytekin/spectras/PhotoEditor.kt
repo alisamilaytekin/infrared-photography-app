@@ -506,7 +506,7 @@ internal fun updateEditorImageViewShader(
     }
 }
 
-private fun applyFullPhotoEditToBitmap(source: Bitmap, config: PhotoEditConfig): Bitmap {
+internal fun applyFullPhotoEditToBitmap(source: Bitmap, config: PhotoEditConfig): Bitmap {
     val work = source.copy(Bitmap.Config.ARGB_8888, true)
     if (!config.hasAnyEdit) return work
 
@@ -1354,6 +1354,10 @@ internal fun PhotoEditorScreen(
     }
     var exportStyle by remember { mutableStateOf(ExportLayoutStyle.ORIGINAL) }
     var showExportStyleDialog by remember { mutableStateOf(false) }
+    var exportDialogIsVideo by remember { mutableStateOf(false) }
+    var selectedReelStyle by remember { mutableStateOf(StudioReelStyle.WIPE_REVEAL) }
+    var isExportingReel by remember { mutableStateOf(false) }
+    var reelExportProgress by remember { mutableFloatStateOf(0f) }
     var activePresetName by remember { mutableStateOf<String?>(null) }
     var statusText by remember { mutableStateOf<String?>(null) }
     var statusNonce by remember { mutableIntStateOf(0) }
@@ -1642,6 +1646,68 @@ internal fun PhotoEditorScreen(
         }
     }
 
+    fun exportReelVideo(andShare: Boolean, style: StudioReelStyle) {
+        val uri = currentUri
+        if (uri == null && !usingSamplePhoto) return
+        if (isSavingPhoto || isExportingReel) return
+        isExportingReel = true
+        reelExportProgress = 0.02f
+        coroutineScope.launch {
+            val savedVideoUri = withContext(Dispatchers.Default) {
+                var srcBmp: Bitmap? = null
+                try {
+                    srcBmp = if (uri != null) {
+                        decodeUprightBitmapFromUri(context, uri, maxEdge = 1440)
+                    } else {
+                        BitmapFactory.decodeResource(context.resources, R.drawable.mode_color_swap)
+                    }
+                    if (srcBmp != null) {
+                        StudioReelVideoExporter.exportReelMp4(
+                            context = context,
+                            sourceBitmap = srcBmp,
+                            config = editConfig,
+                            style = style,
+                            activePresetName = activePresetName,
+                            onProgress = { p ->
+                                coroutineScope.launch {
+                                    reelExportProgress = p.coerceIn(0f, 1f)
+                                }
+                            }
+                        )
+                    } else {
+                        null
+                    }
+                } catch (e: Throwable) {
+                    Log.e("PhotoEditor", "Reel MP4 export failed", e)
+                    null
+                } finally {
+                    srcBmp?.recycle()
+                }
+            }
+            isExportingReel = false
+            reelExportProgress = 0f
+            if (savedVideoUri != null) {
+                showExportStyleDialog = false
+                showEditorStatus(context.getString(R.string.status_reel_saved))
+                InAppReviewHelper.recordSuccessfulSave(context, launchedShareSheet = andShare)
+                if (andShare) {
+                    try {
+                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                            type = "video/mp4"
+                            putExtra(Intent.EXTRA_STREAM, savedVideoUri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                        }
+                        context.startActivity(
+                            Intent.createChooser(shareIntent, context.getString(R.string.editor_share_chooser))
+                        )
+                    } catch (_: Exception) {}
+                }
+            } else {
+                showEditorStatus(context.getString(R.string.status_reel_failed))
+            }
+        }
+    }
+
     fun applyPresetToEditor(preset: CameraPreset) {
         isSpotWbActive = false
         isPipetteActive = false
@@ -1775,6 +1841,7 @@ internal fun PhotoEditorScreen(
                         enabled = !isSavingPhoto,
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            exportDialogIsVideo = false
                             showExportStyleDialog = true
                         }
                     )
@@ -3408,6 +3475,17 @@ internal fun PhotoEditorScreen(
                     )
 
                     QuickPillAction(
+                        text = stringResource(R.string.reel_btn_short),
+                        highlighted = false,
+                        compact = true,
+                        enabled = !isSavingPhoto && !isExportingReel,
+                        onClick = {
+                            exportDialogIsVideo = true
+                            showExportStyleDialog = true
+                        }
+                    )
+
+                    QuickPillAction(
                         text = stringResource(R.string.dialog_confirm),
                         highlighted = editConfig.hasAnyEdit,
                         compact = true,
@@ -3427,7 +3505,7 @@ internal fun PhotoEditorScreen(
                     text = if (isSavingPhoto) stringResource(R.string.editor_saving) else stringResource(R.string.editor_save),
                     highlighted = true,
                     compact = true,
-                    enabled = !isSavingPhoto,
+                    enabled = !isSavingPhoto && !isExportingReel,
                     leadingIcon = { tint -> SaveIcon(tint = tint, modifier = Modifier.size(13.dp)) },
                     onClick = { exportPhoto(andShare = false) }
                 )
@@ -3435,12 +3513,21 @@ internal fun PhotoEditorScreen(
         }
     }
 
-    // Canlı Önizlemeli Kaydetme & Paylaşım Stili Diyaloğu (Sade / Film Çerçevesi / Öncesi-Sonrası Bölünmüş / İkili Kolaj)
+    // Canlı Önizlemeli Kaydetme & Paylaşım Stili Diyaloğu (Fotoğraf Kartları + Tek Tuş Reels MP4 Videosu)
     if (showExportStyleDialog && hasPhoto) {
         var previewCardBmp by remember { mutableStateOf<Bitmap?>(null) }
 
-        LaunchedEffect(exportStyle, editConfig, sourcePreviewBitmap, activePresetName) {
+        LaunchedEffect(exportStyle, exportDialogIsVideo, selectedReelStyle, editConfig, sourcePreviewBitmap, activePresetName) {
             val baseSrc = sourcePreviewBitmap ?: return@LaunchedEffect
+            val previewLayoutStyle = if (exportDialogIsVideo) {
+                when (selectedReelStyle) {
+                    StudioReelStyle.WIPE_REVEAL -> ExportLayoutStyle.BEFORE_AFTER
+                    StudioReelStyle.COLOR_CYCLE -> ExportLayoutStyle.FILM_FRAME
+                    StudioReelStyle.COLOR_POP_REVEAL -> ExportLayoutStyle.BEFORE_AFTER
+                }
+            } else {
+                exportStyle
+            }
             val rendered = withContext(Dispatchers.Default) {
                 var scaledOrig: Bitmap? = null
                 var gradedPrev: Bitmap? = null
@@ -3450,14 +3537,19 @@ internal fun PhotoEditorScreen(
                     val pw = (baseSrc.width * scale).roundToInt().coerceAtLeast(64)
                     val ph = (baseSrc.height * scale).roundToInt().coerceAtLeast(64)
                     scaledOrig = Bitmap.createScaledBitmap(baseSrc, pw, ph, true)
-                    gradedPrev = applyFullPhotoEditToBitmap(scaledOrig, editConfig)
+                    val previewConfig = if (exportDialogIsVideo && selectedReelStyle == StudioReelStyle.COLOR_POP_REVEAL && editConfig.targetedColor.isActive) {
+                        editConfig.copy(targetedColor = editConfig.targetedColor.copy(colorPop = true))
+                    } else {
+                        editConfig
+                    }
+                    gradedPrev = applyFullPhotoEditToBitmap(scaledOrig, previewConfig)
                     val caption = "${baseSrc.width}×${baseSrc.height}  ·  λ ${liveHistogram.peakWavelengthNm}nm"
                     val out = buildExportStyleBitmap(
                         context = context,
                         original = scaledOrig,
                         graded = gradedPrev,
-                        style = exportStyle,
-                        config = editConfig,
+                        style = previewLayoutStyle,
+                        config = previewConfig,
                         activePresetName = activePresetName,
                         metaCaption = caption
                     )
@@ -3472,7 +3564,7 @@ internal fun PhotoEditorScreen(
             previewCardBmp = rendered
         }
 
-        Dialog(onDismissRequest = { showExportStyleDialog = false }) {
+        Dialog(onDismissRequest = { if (!isExportingReel) showExportStyleDialog = false }) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -3490,26 +3582,39 @@ internal fun PhotoEditorScreen(
                     Text(
                         text = stringResource(R.string.export_style_title),
                         color = IrPalette.TextPrimary,
-                        fontSize = 16.sp,
+                        fontSize = 15.5.sp,
                         fontWeight = FontWeight.ExtraBold
                     )
-                    Text(
-                        text = "✕",
-                        color = IrPalette.TextSecondary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clip(CircleShape)
-                            .clickable { showExportStyleDialog = false }
-                            .padding(horizontal = 8.dp, vertical = 4.dp)
-                    )
+                    if (!isExportingReel) {
+                        Text(
+                            text = "✕",
+                            color = IrPalette.TextSecondary,
+                            fontSize = 15.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { showExportStyleDialog = false }
+                                .padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
                 }
+
+                // Üst Sekme: Fotoğraf Kartı | Reels Videosu (MP4)
+                SegmentedChoiceRow(
+                    options = listOf(
+                        false to stringResource(R.string.export_tab_photo_card),
+                        true to stringResource(R.string.export_tab_reel_mp4)
+                    ),
+                    selected = exportDialogIsVideo,
+                    enabled = !isExportingReel && !isSavingPhoto,
+                    onSelect = { exportDialogIsVideo = it }
+                )
 
                 // Canlı kart önizlemesi
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(210.dp)
+                        .height(190.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .background(Color(0xFF06080D))
                         .border(0.9.dp, IrPalette.BorderSubtle, RoundedCornerShape(14.dp))
@@ -3531,38 +3636,171 @@ internal fun PhotoEditorScreen(
                             modifier = Modifier.size(24.dp)
                         )
                     }
+                    if (exportDialogIsVideo) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(4.dp)
+                                .clip(RoundedCornerShape(50))
+                                .background(Color(0xD9EF4444))
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                        ) {
+                            Text(
+                                text = "▶ MP4 · 30fps",
+                                color = Color.White,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
                 }
 
-                // 4 Stil Seçeneği (2×2 ızgara)
-                val styleItems = listOf(
-                    Triple(ExportLayoutStyle.ORIGINAL, R.string.export_style_clean, R.string.export_style_clean_desc),
-                    Triple(ExportLayoutStyle.FILM_FRAME, R.string.export_style_film, R.string.export_style_film_desc),
-                    Triple(ExportLayoutStyle.BEFORE_AFTER, R.string.export_style_split, R.string.export_style_split_desc),
-                    Triple(ExportLayoutStyle.SIDE_BY_SIDE, R.string.export_style_collage, R.string.export_style_collage_desc)
-                )
-                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    styleItems.chunked(2).forEach { pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
-                        ) {
-                            pair.forEach { (style, titleRes, descRes) ->
-                                val selected = exportStyle == style
-                                Column(
-                                    modifier = Modifier
-                                        .weight(1f)
-                                        .clip(RoundedCornerShape(12.dp))
-                                        .background(if (selected) IrPalette.IrTeal.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f))
-                                        .border(
-                                            width = if (selected) 1.4.dp else 0.8.dp,
-                                            color = if (selected) IrPalette.IrTeal else IrPalette.BorderSubtle,
-                                            shape = RoundedCornerShape(12.dp)
+                if (!exportDialogIsVideo) {
+                    // 4 Fotoğraf Kartı Stili (2×2 ızgara)
+                    val styleItems = listOf(
+                        Triple(ExportLayoutStyle.ORIGINAL, R.string.export_style_clean, R.string.export_style_clean_desc),
+                        Triple(ExportLayoutStyle.FILM_FRAME, R.string.export_style_film, R.string.export_style_film_desc),
+                        Triple(ExportLayoutStyle.BEFORE_AFTER, R.string.export_style_split, R.string.export_style_split_desc),
+                        Triple(ExportLayoutStyle.SIDE_BY_SIDE, R.string.export_style_collage, R.string.export_style_collage_desc)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                        styleItems.chunked(2).forEach { pair ->
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                            ) {
+                                pair.forEach { (style, titleRes, descRes) ->
+                                    val selected = exportStyle == style
+                                    Column(
+                                        modifier = Modifier
+                                            .weight(1f)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(if (selected) IrPalette.IrTeal.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f))
+                                            .border(
+                                                width = if (selected) 1.4.dp else 0.8.dp,
+                                                color = if (selected) IrPalette.IrTeal else IrPalette.BorderSubtle,
+                                                shape = RoundedCornerShape(12.dp)
+                                            )
+                                            .clickable {
+                                                exportStyle = style
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            }
+                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(titleRes),
+                                            color = if (selected) IrPalette.IrTeal else IrPalette.TextPrimary,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis
                                         )
-                                        .clickable {
-                                            exportStyle = style
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        }
-                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                        Text(
+                                            text = stringResource(descRes),
+                                            color = IrPalette.TextSecondary,
+                                            fontSize = 10.sp,
+                                            lineHeight = 12.sp,
+                                            maxLines = 2,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Fotoğraf Kartı Alt Aksiyonları
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = {
+                                val chosen = exportStyle
+                                showExportStyleDialog = false
+                                exportPhoto(andShare = false, styleOverride = chosen)
+                            },
+                            enabled = !isSavingPhoto,
+                            shape = RoundedCornerShape(12.dp),
+                            border = androidx.compose.foundation.BorderStroke(1.dp, IrPalette.IrAmber.copy(alpha = 0.75f)),
+                            modifier = Modifier.weight(1f).height(42.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                SaveIcon(tint = IrPalette.IrAmber, modifier = Modifier.size(14.dp))
+                                Text(
+                                    text = stringResource(R.string.editor_save),
+                                    color = IrPalette.IrAmber,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+
+                        Button(
+                            onClick = {
+                                val chosen = exportStyle
+                                showExportStyleDialog = false
+                                exportPhoto(andShare = true, styleOverride = chosen)
+                            },
+                            enabled = !isSavingPhoto,
+                            colors = ButtonDefaults.buttonColors(containerColor = IrPalette.IrTeal),
+                            shape = RoundedCornerShape(12.dp),
+                            modifier = Modifier.weight(1.25f).height(42.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                ShareIcon(tint = Color.Black, modifier = Modifier.size(14.dp))
+                                Text(
+                                    text = stringResource(R.string.export_style_save_share),
+                                    color = Color.Black,
+                                    fontSize = 12.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    // 3 Reels Dönüşüm Videosu Stili (MP4)
+                    val reelItems = listOf(
+                        Triple(StudioReelStyle.WIPE_REVEAL, R.string.reel_style_wipe, R.string.reel_style_wipe_desc),
+                        Triple(StudioReelStyle.COLOR_CYCLE, R.string.reel_style_cycle, R.string.reel_style_cycle_desc),
+                        Triple(StudioReelStyle.COLOR_POP_REVEAL, R.string.reel_style_pop, R.string.reel_style_pop_desc)
+                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        reelItems.forEach { (rStyle, titleRes, descRes) ->
+                            val selected = selectedReelStyle == rStyle
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(if (selected) IrPalette.IrTeal.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f))
+                                    .border(
+                                        width = if (selected) 1.4.dp else 0.8.dp,
+                                        color = if (selected) IrPalette.IrTeal else IrPalette.BorderSubtle,
+                                        shape = RoundedCornerShape(12.dp)
+                                    )
+                                    .clickable(enabled = !isExportingReel) {
+                                        selectedReelStyle = rStyle
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    .padding(horizontal = 11.dp, vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Column(
+                                    modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(2.dp)
                                 ) {
                                     Text(
@@ -3582,69 +3820,94 @@ internal fun PhotoEditorScreen(
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
+                                Text(
+                                    text = if (selected) "●" else "○",
+                                    color = if (selected) IrPalette.IrTeal else IrPalette.TextTertiary,
+                                    fontSize = 14.sp,
+                                    modifier = Modifier.padding(start = 8.dp)
+                                )
                             }
                         }
                     }
-                }
 
-                // Alt Aksiyonlar: Kaydet ve Kaydet & Paylaş
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    OutlinedButton(
-                        onClick = {
-                            val chosen = exportStyle
-                            showExportStyleDialog = false
-                            exportPhoto(andShare = false, styleOverride = chosen)
-                        },
-                        enabled = !isSavingPhoto,
-                        shape = RoundedCornerShape(12.dp),
-                        border = androidx.compose.foundation.BorderStroke(1.dp, IrPalette.IrAmber.copy(alpha = 0.75f)),
-                        modifier = Modifier.weight(1f).height(42.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp)
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    if (isExportingReel) {
+                        Column(
+                            modifier = Modifier.fillMaxWidth(),
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            SaveIcon(tint = IrPalette.IrAmber, modifier = Modifier.size(14.dp))
-                            Text(
-                                text = stringResource(R.string.editor_save),
-                                color = IrPalette.IrAmber,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.reel_exporting_label),
+                                    color = IrPalette.IrTeal,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${(reelExportProgress * 100f).roundToInt()}%",
+                                    color = IrPalette.TextPrimary,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.Bold
+                                )
+                            }
+                            LinearProgressIndicator(
+                                progress = { reelExportProgress.coerceIn(0f, 1f) },
+                                color = IrPalette.IrTeal,
+                                trackColor = Color.White.copy(alpha = 0.12f),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .height(6.dp)
+                                    .clip(RoundedCornerShape(50))
                             )
                         }
-                    }
-
-                    Button(
-                        onClick = {
-                            val chosen = exportStyle
-                            showExportStyleDialog = false
-                            exportPhoto(andShare = true, styleOverride = chosen)
-                        },
-                        enabled = !isSavingPhoto,
-                        colors = ButtonDefaults.buttonColors(containerColor = IrPalette.IrTeal),
-                        shape = RoundedCornerShape(12.dp),
-                        modifier = Modifier.weight(1.25f).height(42.dp),
-                        contentPadding = PaddingValues(horizontal = 8.dp)
-                    ) {
+                    } else {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            ShareIcon(tint = Color.Black, modifier = Modifier.size(14.dp))
-                            Text(
-                                text = stringResource(R.string.export_style_save_share),
-                                color = Color.Black,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
+                            OutlinedButton(
+                                onClick = { exportReelVideo(andShare = false, style = selectedReelStyle) },
+                                enabled = !isSavingPhoto && !isExportingReel,
+                                shape = RoundedCornerShape(12.dp),
+                                border = androidx.compose.foundation.BorderStroke(1.dp, IrPalette.IrAmber.copy(alpha = 0.75f)),
+                                modifier = Modifier.weight(1f).height(42.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp)
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.reel_save_mp4),
+                                    color = IrPalette.IrAmber,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            Button(
+                                onClick = { exportReelVideo(andShare = true, style = selectedReelStyle) },
+                                enabled = !isSavingPhoto && !isExportingReel,
+                                colors = ButtonDefaults.buttonColors(containerColor = IrPalette.IrTeal),
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1.25f).height(42.dp),
+                                contentPadding = PaddingValues(horizontal = 8.dp)
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                ) {
+                                    ShareIcon(tint = Color.Black, modifier = Modifier.size(14.dp))
+                                    Text(
+                                        text = stringResource(R.string.reel_share_mp4),
+                                        color = Color.Black,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.ExtraBold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
                         }
                     }
                 }

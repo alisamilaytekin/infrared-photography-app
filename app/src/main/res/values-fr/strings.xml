@@ -320,4 +320,31 @@
     <string name="export_badge_after">APRÈS</string>
     <string name="export_style_save_share">Enregistrer &amp; Partager</string>
     <string name="settings_rate_app">Noter SpectraS sur Google Play</string>
+
+    <!-- Live Filtered Video Recording & Studio Reels MP4 -->
+    <string name="capture_mode_photo">Photo</string>
+    <string name="capture_mode_video">Vidéo</string>
+    <string name="status_mode_photo">Mode Photo</string>
+    <string name="status_mode_video">Mode Vidéo Live — changez les couleurs en filmant !</string>
+    <string name="video_mic_on">Mic ON</string>
+    <string name="video_mic_off">Muet</string>
+    <string name="status_video_mic_on">Audio vidéo activé</string>
+    <string name="status_video_mic_off">Audio vidéo coupé</string>
+    <string name="status_video_rec_started">Enregistrement vidéo en cours…</string>
+    <string name="status_video_saved">Vidéo enregistrée dans la galerie</string>
+    <string name="status_video_rec_failed">Échec de l\'enregistrement vidéo</string>
+    <string name="export_tab_photo_card">Carte Photo</string>
+    <string name="export_tab_reel_mp4">Reels MP4</string>
+    <string name="reel_btn_short">Reels</string>
+    <string name="reel_style_wipe">Balayage Avant → Après</string>
+    <string name="reel_style_wipe_desc">4s de révélation fluide de votre retouche</string>
+    <string name="reel_style_cycle">Cycle couleur 360°</string>
+    <string name="reel_style_cycle_desc">4,5s de dégradé arc-en-ciel sur la cible</string>
+    <string name="reel_style_pop">Révélation Color Pop</string>
+    <string name="reel_style_pop_desc">Le fond passe en N&amp;B, la couleur ressort</string>
+    <string name="reel_exporting_label">Création du MP4 30fps…</string>
+    <string name="reel_save_mp4">Sauver MP4</string>
+    <string name="reel_share_mp4">Partager MP4</string>
+    <string name="status_reel_saved">Reels MP4 enregistré dans la galerie</string>
+    <string name="status_reel_failed">Impossible de créer la vidéo Reels</string>
 </resources>

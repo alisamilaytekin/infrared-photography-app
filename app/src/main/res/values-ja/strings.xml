@@ -320,4 +320,31 @@
     <string name="export_badge_after">AFTER</string>
     <string name="export_style_save_share">保存して共有</string>
     <string name="settings_rate_app">Google PlayでSpectraSを評価</string>
+
+    <!-- Live Filtered Video Recording & Studio Reels MP4 -->
+    <string name="capture_mode_photo">写真</string>
+    <string name="capture_mode_video">動画</string>
+    <string name="status_mode_photo">写真モード</string>
+    <string name="status_mode_video">ライブ動画モード — 録画しながら色を変更！</string>
+    <string name="video_mic_on">音声ON</string>
+    <string name="video_mic_off">ミュート</string>
+    <string name="status_video_mic_on">動画の音声をオンにしました</string>
+    <string name="status_video_mic_off">動画の音声をオフにしました</string>
+    <string name="status_video_rec_started">ライブ動画を録画中…</string>
+    <string name="status_video_saved">動画をギャラリーに保存しました</string>
+    <string name="status_video_rec_failed">動画の録画に失敗しました</string>
+    <string name="export_tab_photo_card">写真カード</string>
+    <string name="export_tab_reel_mp4">Reels MP4</string>
+    <string name="reel_btn_short">Reels</string>
+    <string name="reel_style_wipe">ビフォー→アフター</string>
+    <string name="reel_style_wipe_desc">4秒の滑らかなワイプ比較動画</string>
+    <string name="reel_style_cycle">360°カラーサイクル</string>
+    <string name="reel_style_cycle_desc">選択色が虹色に変化する4.5秒動画</string>
+    <string name="reel_style_pop">カラーポップ演出</string>
+    <string name="reel_style_pop_desc">背景がモノクロになり選択色が際立つ</string>
+    <string name="reel_exporting_label">30fps MP4を生成中…</string>
+    <string name="reel_save_mp4">MP4保存</string>
+    <string name="reel_share_mp4">MP4共有</string>
+    <string name="status_reel_saved">Reels MP4を保存しました</string>
+    <string name="status_reel_failed">Reels動画を作成できませんでした</string>
 </resources>

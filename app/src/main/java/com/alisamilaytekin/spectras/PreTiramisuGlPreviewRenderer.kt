@@ -5,6 +5,7 @@ import android.opengl.EGL14
 import android.opengl.EGLConfig
 import android.opengl.EGLContext
 import android.opengl.EGLDisplay
+import android.opengl.EGLExt
 import android.opengl.EGLSurface
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
@@ -13,6 +14,7 @@ import android.os.Build
 import android.os.Handler
 import android.os.HandlerThread
 import android.util.Log
+import android.view.Surface
 import java.nio.ByteBuffer
 import java.nio.ByteOrder
 import java.nio.FloatBuffer
@@ -93,6 +95,11 @@ internal class PreTiramisuGlPreviewRenderer {
     private var eglConfig: EGLConfig? = null
     private var eglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
     private var attachedOutputSt: SurfaceTexture? = null
+    private var recordingEglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
+    private var recordingWidth: Int = 0
+    private var recordingHeight: Int = 0
+    private var recordingStartNs: Long = -1L
+    private var recordingFrameCallback: ((Long) -> Unit)? = null
 
     private var program: Int = 0
     private var passthroughProgram: Int = 0
@@ -298,6 +305,81 @@ internal class PreTiramisuGlPreviewRenderer {
         }
     }
 
+    fun attachRecordingSurface(
+        surface: Surface,
+        width: Int,
+        height: Int,
+        onFrameEncoded: (Long) -> Unit
+    ): Boolean {
+        if (isReleased || isFailed) return false
+        val latch = CountDownLatch(1)
+        var attached = false
+        val posted = glHandler.post {
+            try {
+                if (eglDisplay != EGL14.EGL_NO_DISPLAY && eglConfig != null) {
+                    detachRecordingSurfaceOnGlThread()
+                    val attribs = intArrayOf(EGL14.EGL_NONE)
+                    val recSurface = EGL14.eglCreateWindowSurface(eglDisplay, eglConfig, surface, attribs, 0)
+                    if (recSurface != null && recSurface != EGL14.EGL_NO_SURFACE) {
+                        recordingEglSurface = recSurface
+                        recordingWidth = width.coerceAtLeast(16)
+                        recordingHeight = height.coerceAtLeast(16)
+                        recordingStartNs = -1L
+                        recordingFrameCallback = onFrameEncoded
+                        attached = true
+                    } else {
+                        Log.e(TAG, "Failed to create recording EGLSurface: 0x${Integer.toHexString(EGL14.eglGetError())}")
+                    }
+                }
+            } catch (t: Throwable) {
+                Log.e(TAG, "attachRecordingSurface error", t)
+                detachRecordingSurfaceOnGlThread()
+            } finally {
+                latch.countDown()
+            }
+        }
+        if (!posted) return false
+        try {
+            latch.await(1000, TimeUnit.MILLISECONDS)
+        } catch (_: InterruptedException) {
+            return false
+        }
+        return attached
+    }
+
+    fun detachRecordingSurface() {
+        if (isReleased) return
+        val latch = CountDownLatch(1)
+        val posted = glHandler.post {
+            try {
+                detachRecordingSurfaceOnGlThread()
+            } finally {
+                latch.countDown()
+            }
+        }
+        if (posted) {
+            try {
+                latch.await(1000, TimeUnit.MILLISECONDS)
+            } catch (_: InterruptedException) {}
+        }
+    }
+
+    private fun detachRecordingSurfaceOnGlThread() {
+        recordingFrameCallback = null
+        recordingStartNs = -1L
+        recordingWidth = 0
+        recordingHeight = 0
+        if (eglDisplay != EGL14.EGL_NO_DISPLAY && recordingEglSurface != EGL14.EGL_NO_SURFACE) {
+            if (eglSurface != EGL14.EGL_NO_SURFACE) {
+                EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)
+            } else {
+                EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
+            }
+            EGL14.eglDestroySurface(eglDisplay, recordingEglSurface)
+            recordingEglSurface = EGL14.EGL_NO_SURFACE
+        }
+    }
+
     fun release() {
         if (isReleased) return
         isReleased = true
@@ -382,7 +464,16 @@ internal class PreTiramisuGlPreviewRenderer {
         if (!EGL14.eglInitialize(display, version, 0, version, 1)) {
             throw IllegalStateException("eglInitialize failed")
         }
-        val configAttribs = intArrayOf(
+        val recordableConfigAttribs = intArrayOf(
+            EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
+            EGL14.EGL_RED_SIZE, 8,
+            EGL14.EGL_GREEN_SIZE, 8,
+            EGL14.EGL_BLUE_SIZE, 8,
+            EGL14.EGL_ALPHA_SIZE, 8,
+            EGL_RECORDABLE_ANDROID, 1,
+            EGL14.EGL_NONE
+        )
+        val fallbackConfigAttribs = intArrayOf(
             EGL14.EGL_RENDERABLE_TYPE, EGL14.EGL_OPENGL_ES2_BIT,
             EGL14.EGL_RED_SIZE, 8,
             EGL14.EGL_GREEN_SIZE, 8,
@@ -392,8 +483,11 @@ internal class PreTiramisuGlPreviewRenderer {
         )
         val configs = arrayOfNulls<EGLConfig>(1)
         val numConfigs = IntArray(1)
-        if (!EGL14.eglChooseConfig(display, configAttribs, 0, configs, 0, 1, numConfigs, 0) || numConfigs[0] <= 0) {
-            throw IllegalStateException("eglChooseConfig failed")
+        val chosen = EGL14.eglChooseConfig(display, recordableConfigAttribs, 0, configs, 0, 1, numConfigs, 0) && numConfigs[0] > 0
+        if (!chosen) {
+            if (!EGL14.eglChooseConfig(display, fallbackConfigAttribs, 0, configs, 0, 1, numConfigs, 0) || numConfigs[0] <= 0) {
+                throw IllegalStateException("eglChooseConfig failed")
+            }
         }
         val contextAttribs = intArrayOf(
             EGL14.EGL_CONTEXT_CLIENT_VERSION, 2,
@@ -510,6 +604,109 @@ internal class PreTiramisuGlPreviewRenderer {
         return shader
     }
 
+    private fun renderPass(w: Int, h: Int, s: UniformSnapshot, allowFocusPeaking: Boolean) {
+        GLES20.glViewport(0, 0, w, h)
+        val activeLook = !s.bypass && s.hasLook
+        val activeSwap = !s.bypass && s.channelSwap
+        val activePoint = !s.bypass && s.hasPoint
+        val activeBands = !s.bypass && s.hasBands
+        val activePeaking = allowFocusPeaking && s.focusPeaking
+        val needsGrading = activeLook || activeSwap || activePoint || activeBands || activePeaking
+
+        if (!needsGrading && passthroughProgram != 0) {
+            if (lastUsedProgram != passthroughProgram) {
+                GLES20.glUseProgram(passthroughProgram)
+                lastUsedProgram = passthroughProgram
+            }
+            quadVertices.position(0)
+            GLES20.glEnableVertexAttribArray(pPositionLoc)
+            GLES20.glVertexAttribPointer(pPositionLoc, 2, GLES20.GL_FLOAT, false, 16, quadVertices)
+
+            quadVertices.position(2)
+            GLES20.glEnableVertexAttribArray(pTexCoordLoc)
+            GLES20.glVertexAttribPointer(pTexCoordLoc, 2, GLES20.GL_FLOAT, false, 16, quadVertices)
+
+            GLES20.glUniformMatrix4fv(pTexMatrixLoc, 1, false, texMatrix, 0)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTextureId)
+            GLES20.glUniform1i(pContentLoc, 0)
+
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+
+            GLES20.glDisableVertexAttribArray(pPositionLoc)
+            GLES20.glDisableVertexAttribArray(pTexCoordLoc)
+        } else {
+            val switchedProgram = lastUsedProgram != program
+            if (switchedProgram) {
+                GLES20.glUseProgram(program)
+                lastUsedProgram = program
+            }
+
+            quadVertices.position(0)
+            GLES20.glEnableVertexAttribArray(aPositionLoc)
+            GLES20.glVertexAttribPointer(aPositionLoc, 2, GLES20.GL_FLOAT, false, 16, quadVertices)
+
+            quadVertices.position(2)
+            GLES20.glEnableVertexAttribArray(aTexCoordLoc)
+            GLES20.glVertexAttribPointer(aTexCoordLoc, 2, GLES20.GL_FLOAT, false, 16, quadVertices)
+
+            GLES20.glUniformMatrix4fv(uTexMatrixLoc, 1, false, texMatrix, 0)
+            GLES20.glUniform2f(uTexelSizeLoc, 1.0f / w.toFloat(), 1.0f / h.toFloat())
+
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTextureId)
+            GLES20.glUniform1i(uContentLoc, 0)
+
+            if (switchedProgram || lastUploadedSnapshot !== s) {
+                lastUploadedSnapshot = s
+                GLES20.glUniform1f(uLookActiveLoc, if (activeLook) 1f else 0f)
+                GLES20.glUniform1f(uLookSharpnessLoc, if (activeLook) s.sharpness else 0f)
+                GLES20.glUniform3f(uLookWbGainsLoc, s.wbR, s.wbG, s.wbB)
+                GLES20.glUniform1f(uLookExpScaleLoc, if (activeLook) s.expScale else 1f)
+                GLES20.glUniform1f(uLookContrastLoc, if (activeLook) s.contrast else 0f)
+                GLES20.glUniform1f(uLookHighlightsLoc, if (activeLook) s.highlights else 0f)
+                GLES20.glUniform1f(uLookShadowsLoc, if (activeLook) s.shadows else 0f)
+                GLES20.glUniform1f(uLookWhitesLoc, if (activeLook) s.whites else 0f)
+                GLES20.glUniform1f(uLookBlacksLoc, if (activeLook) s.blacks else 0f)
+                GLES20.glUniform1f(uLookVibranceLoc, if (activeLook) s.vibrance else 0f)
+                GLES20.glUniform1f(uLookSatLoc, if (activeLook) s.saturation else 0f)
+                GLES20.glUniform1f(uSplitActiveLoc, if (activeLook && s.hasSplit) 1f else 0f)
+                GLES20.glUniform3f(uSplitShadowLoc, s.shR, s.shG, s.shB)
+                GLES20.glUniform3f(uSplitMidLoc, s.midR, s.midG, s.midB)
+                GLES20.glUniform3f(uSplitHighLoc, s.hiR, s.hiG, s.hiB)
+                GLES20.glUniform1f(uMonoMixLoc, if (activeLook) s.monoMix else 0f)
+                GLES20.glUniform3f(uBwWeightsLoc, s.bwR, s.bwG, s.bwB)
+                GLES20.glUniform1f(uChannelSwapLoc, if (activeSwap) 1f else 0f)
+                GLES20.glUniform1f(uTargetHueLoc, s.targetHue)
+                GLES20.glUniform1f(uHueWidthLoc, s.hueWidth)
+                GLES20.glUniform1f(uHueFeatherLoc, s.hueFeather)
+                GLES20.glUniform1f(uDeltaHueLoc, s.deltaHue)
+                GLES20.glUniform1f(uDeltaSatLoc, s.deltaSat)
+                GLES20.glUniform1f(uDeltaLumLoc, s.deltaLum)
+                GLES20.glUniform1f(uColorPopLoc, if (s.colorPop) 1f else 0f)
+                GLES20.glUniform1f(uActiveLoc, if (activePoint) 1f else 0f)
+                GLES20.glUniform1f(uBandsActiveLoc, if (activeBands) 1f else 0f)
+
+                GLES20.glUniform4f(uBandHueALoc, s.bandHue[0], s.bandHue[1], s.bandHue[2], s.bandHue[3])
+                GLES20.glUniform4f(uBandHueBLoc, s.bandHue[4], s.bandHue[5], s.bandHue[6], s.bandHue[7])
+                GLES20.glUniform4f(uBandHueCLoc, s.bandHue[8], s.bandHue[9], s.bandHue[10], s.bandHue[11])
+                GLES20.glUniform4f(uBandSatALoc, s.bandSat[0], s.bandSat[1], s.bandSat[2], s.bandSat[3])
+                GLES20.glUniform4f(uBandSatBLoc, s.bandSat[4], s.bandSat[5], s.bandSat[6], s.bandSat[7])
+                GLES20.glUniform4f(uBandSatCLoc, s.bandSat[8], s.bandSat[9], s.bandSat[10], s.bandSat[11])
+                GLES20.glUniform4f(uBandLumALoc, s.bandLum[0], s.bandLum[1], s.bandLum[2], s.bandLum[3])
+                GLES20.glUniform4f(uBandLumBLoc, s.bandLum[4], s.bandLum[5], s.bandLum[6], s.bandLum[7])
+                GLES20.glUniform4f(uBandLumCLoc, s.bandLum[8], s.bandLum[9], s.bandLum[10], s.bandLum[11])
+            }
+            // Always update peaking per pass so live viewfinder gets peaking while recorded video stays clean
+            GLES20.glUniform1f(uFocusPeakingLoc, if (activePeaking) 1f else 0f)
+
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+
+            GLES20.glDisableVertexAttribArray(aPositionLoc)
+            GLES20.glDisableVertexAttribArray(aTexCoordLoc)
+        }
+    }
+
     private fun drawCurrentFrame(updateTexture: Boolean) {
         val st = inputSurfaceTexture ?: return
         if (eglDisplay == EGL14.EGL_NO_DISPLAY || eglSurface == EGL14.EGL_NO_SURFACE || program == 0) return
@@ -530,114 +727,32 @@ internal class PreTiramisuGlPreviewRenderer {
             EGL14.eglQuerySurface(eglDisplay, eglSurface, EGL14.EGL_HEIGHT, surfaceDim, 1)
             val w = surfaceDim[0].coerceAtLeast(1)
             val h = surfaceDim[1].coerceAtLeast(1)
-            GLES20.glViewport(0, 0, w, h)
 
             val s = snapshot
-            val activeLook = !s.bypass && s.hasLook
-            val activeSwap = !s.bypass && s.channelSwap
-            val activePoint = !s.bypass && s.hasPoint
-            val activeBands = !s.bypass && s.hasBands
-            val needsGrading = activeLook || activeSwap || activePoint || activeBands || s.focusPeaking
-
-            if (!needsGrading && passthroughProgram != 0) {
-                if (lastUsedProgram != passthroughProgram) {
-                    GLES20.glUseProgram(passthroughProgram)
-                    lastUsedProgram = passthroughProgram
-                }
-                quadVertices.position(0)
-                GLES20.glEnableVertexAttribArray(pPositionLoc)
-                GLES20.glVertexAttribPointer(pPositionLoc, 2, GLES20.GL_FLOAT, false, 16, quadVertices)
-
-                quadVertices.position(2)
-                GLES20.glEnableVertexAttribArray(pTexCoordLoc)
-                GLES20.glVertexAttribPointer(pTexCoordLoc, 2, GLES20.GL_FLOAT, false, 16, quadVertices)
-
-                GLES20.glUniformMatrix4fv(pTexMatrixLoc, 1, false, texMatrix, 0)
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-                GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTextureId)
-                GLES20.glUniform1i(pContentLoc, 0)
-
-                GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-
-                GLES20.glDisableVertexAttribArray(pPositionLoc)
-                GLES20.glDisableVertexAttribArray(pTexCoordLoc)
-            } else {
-                val switchedProgram = lastUsedProgram != program
-                if (switchedProgram) {
-                    GLES20.glUseProgram(program)
-                    lastUsedProgram = program
-                }
-
-                quadVertices.position(0)
-                GLES20.glEnableVertexAttribArray(aPositionLoc)
-                GLES20.glVertexAttribPointer(aPositionLoc, 2, GLES20.GL_FLOAT, false, 16, quadVertices)
-
-                quadVertices.position(2)
-                GLES20.glEnableVertexAttribArray(aTexCoordLoc)
-                GLES20.glVertexAttribPointer(aTexCoordLoc, 2, GLES20.GL_FLOAT, false, 16, quadVertices)
-
-                GLES20.glUniformMatrix4fv(uTexMatrixLoc, 1, false, texMatrix, 0)
-                GLES20.glUniform2f(uTexelSizeLoc, 1.0f / w.toFloat(), 1.0f / h.toFloat())
-
-                GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-                GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTextureId)
-                GLES20.glUniform1i(uContentLoc, 0)
-
-                if (switchedProgram || lastUploadedSnapshot !== s) {
-                    lastUploadedSnapshot = s
-                    GLES20.glUniform1f(uLookActiveLoc, if (activeLook) 1f else 0f)
-                    GLES20.glUniform1f(uLookSharpnessLoc, if (activeLook) s.sharpness else 0f)
-                    GLES20.glUniform3f(uLookWbGainsLoc, s.wbR, s.wbG, s.wbB)
-                    GLES20.glUniform1f(uLookExpScaleLoc, if (activeLook) s.expScale else 1f)
-                    GLES20.glUniform1f(uLookContrastLoc, if (activeLook) s.contrast else 0f)
-                    GLES20.glUniform1f(uLookHighlightsLoc, if (activeLook) s.highlights else 0f)
-                    GLES20.glUniform1f(uLookShadowsLoc, if (activeLook) s.shadows else 0f)
-                    GLES20.glUniform1f(uLookWhitesLoc, if (activeLook) s.whites else 0f)
-                    GLES20.glUniform1f(uLookBlacksLoc, if (activeLook) s.blacks else 0f)
-                    GLES20.glUniform1f(uLookVibranceLoc, if (activeLook) s.vibrance else 0f)
-                    GLES20.glUniform1f(uLookSatLoc, if (activeLook) s.saturation else 0f)
-                    GLES20.glUniform1f(uSplitActiveLoc, if (activeLook && s.hasSplit) 1f else 0f)
-                    GLES20.glUniform3f(uSplitShadowLoc, s.shR, s.shG, s.shB)
-                    GLES20.glUniform3f(uSplitMidLoc, s.midR, s.midG, s.midB)
-                    GLES20.glUniform3f(uSplitHighLoc, s.hiR, s.hiG, s.hiB)
-                    GLES20.glUniform1f(uMonoMixLoc, if (activeLook) s.monoMix else 0f)
-                    GLES20.glUniform3f(uBwWeightsLoc, s.bwR, s.bwG, s.bwB)
-                    GLES20.glUniform1f(uChannelSwapLoc, if (activeSwap) 1f else 0f)
-                    GLES20.glUniform1f(uTargetHueLoc, s.targetHue)
-                    GLES20.glUniform1f(uHueWidthLoc, s.hueWidth)
-                    GLES20.glUniform1f(uHueFeatherLoc, s.hueFeather)
-                    GLES20.glUniform1f(uDeltaHueLoc, s.deltaHue)
-                    GLES20.glUniform1f(uDeltaSatLoc, s.deltaSat)
-                    GLES20.glUniform1f(uDeltaLumLoc, s.deltaLum)
-                    GLES20.glUniform1f(uColorPopLoc, if (s.colorPop) 1f else 0f)
-                    GLES20.glUniform1f(uActiveLoc, if (activePoint) 1f else 0f)
-                    GLES20.glUniform1f(uBandsActiveLoc, if (activeBands) 1f else 0f)
-
-                    GLES20.glUniform4f(uBandHueALoc, s.bandHue[0], s.bandHue[1], s.bandHue[2], s.bandHue[3])
-                    GLES20.glUniform4f(uBandHueBLoc, s.bandHue[4], s.bandHue[5], s.bandHue[6], s.bandHue[7])
-                    GLES20.glUniform4f(uBandHueCLoc, s.bandHue[8], s.bandHue[9], s.bandHue[10], s.bandHue[11])
-                    GLES20.glUniform4f(uBandSatALoc, s.bandSat[0], s.bandSat[1], s.bandSat[2], s.bandSat[3])
-                    GLES20.glUniform4f(uBandSatBLoc, s.bandSat[4], s.bandSat[5], s.bandSat[6], s.bandSat[7])
-                    GLES20.glUniform4f(uBandSatCLoc, s.bandSat[8], s.bandSat[9], s.bandSat[10], s.bandSat[11])
-                    GLES20.glUniform4f(uBandLumALoc, s.bandLum[0], s.bandLum[1], s.bandLum[2], s.bandLum[3])
-                    GLES20.glUniform4f(uBandLumBLoc, s.bandLum[4], s.bandLum[5], s.bandLum[6], s.bandLum[7])
-                    GLES20.glUniform4f(uBandLumCLoc, s.bandLum[8], s.bandLum[9], s.bandLum[10], s.bandLum[11])
-                    GLES20.glUniform1f(uFocusPeakingLoc, if (s.focusPeaking) 1f else 0f)
-                }
-
-                GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-
-                GLES20.glDisableVertexAttribArray(aPositionLoc)
-                GLES20.glDisableVertexAttribArray(aTexCoordLoc)
-            }
-
+            renderPass(w, h, s, allowFocusPeaking = true)
             EGL14.eglSwapBuffers(eglDisplay, eglSurface)
+
+            // Secondary GPU pass directly into MediaCodec's EGLSurface while recording live video
+            val recSurface = recordingEglSurface
+            if (updateTexture && recSurface != EGL14.EGL_NO_SURFACE && recordingWidth > 0 && recordingHeight > 0) {
+                if (EGL14.eglMakeCurrent(eglDisplay, recSurface, recSurface, eglContext)) {
+                    val nowNs = System.nanoTime()
+                    if (recordingStartNs < 0L) recordingStartNs = nowNs
+                    val relPtsNs = (nowNs - recordingStartNs).coerceAtLeast(0L)
+                    renderPass(recordingWidth, recordingHeight, s, allowFocusPeaking = false)
+                    EGLExt.eglPresentationTimeANDROID(eglDisplay, recSurface, relPtsNs)
+                    EGL14.eglSwapBuffers(eglDisplay, recSurface)
+                    EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)
+                    recordingFrameCallback?.invoke(relPtsNs / 1000L)
+                }
+            }
         } catch (t: Throwable) {
             Log.w(TAG, "drawCurrentFrame error", t)
         }
     }
 
     private fun cleanupSurfaceOnGlThread() {
+        detachRecordingSurfaceOnGlThread()
         hasFirstFrame = false
         attachedOutputSt = null
         lastUsedProgram = 0
@@ -664,6 +779,7 @@ internal class PreTiramisuGlPreviewRenderer {
     }
 
     private fun cleanupContextOnGlThread() {
+        detachRecordingSurfaceOnGlThread()
         lastUsedProgram = 0
         lastUploadedSnapshot = null
         if (program != 0) {
@@ -687,6 +803,7 @@ internal class PreTiramisuGlPreviewRenderer {
 
     companion object {
         private const val TAG = "PreTiramisuGlPreview"
+        private const val EGL_RECORDABLE_ANDROID = 0x3142
 
         private const val VERTEX_SHADER = """
             attribute vec4 aPosition;

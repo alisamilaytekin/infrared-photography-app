@@ -320,4 +320,31 @@
     <string name="export_badge_after">SESUDAH</string>
     <string name="export_style_save_share">Simpan &amp; Bagikan</string>
     <string name="settings_rate_app">Beri Rating SpectraS di Google Play</string>
+
+    <!-- Live Filtered Video Recording & Studio Reels MP4 -->
+    <string name="capture_mode_photo">Foto</string>
+    <string name="capture_mode_video">Video</string>
+    <string name="status_mode_photo">Mode Foto</string>
+    <string name="status_mode_video">Mode Video Live — ubah warna saat merekam!</string>
+    <string name="video_mic_on">Mic ON</string>
+    <string name="video_mic_off">Bisu</string>
+    <string name="status_video_mic_on">Audio video aktif</string>
+    <string name="status_video_mic_off">Audio video dibisukan</string>
+    <string name="status_video_rec_started">Merekam video langsung…</string>
+    <string name="status_video_saved">Video tersimpan di galeri</string>
+    <string name="status_video_rec_failed">Gagal merekam video</string>
+    <string name="export_tab_photo_card">Kartu Foto</string>
+    <string name="export_tab_reel_mp4">Reels MP4</string>
+    <string name="reel_btn_short">Reels</string>
+    <string name="reel_style_wipe">Sapuan Sebelum → Sesudah</string>
+    <string name="reel_style_wipe_desc">Video 4d menampilkan hasil edit Anda</string>
+    <string name="reel_style_cycle">Siklus Warna 360°</string>
+    <string name="reel_style_cycle_desc">4,5d transisi pelangi halus pada warna pilihan</string>
+    <string name="reel_style_pop">Efek Color Pop</string>
+    <string name="reel_style_pop_desc">Latar jadi H&amp;P sementara warna Anda menonjol</string>
+    <string name="reel_exporting_label">Membuat MP4 30fps…</string>
+    <string name="reel_save_mp4">Simpan MP4</string>
+    <string name="reel_share_mp4">Bagikan MP4</string>
+    <string name="status_reel_saved">Reels MP4 tersimpan di galeri</string>
+    <string name="status_reel_failed">Gagal membuat video Reels</string>
 </resources>

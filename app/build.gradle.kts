@@ -119,5 +119,6 @@ dependencies {
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
+    implementation("androidx.fragment:fragment:1.8.5")
     implementation("com.google.android.play:review-ktx:2.0.2")
 }

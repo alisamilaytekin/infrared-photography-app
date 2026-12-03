@@ -298,4 +298,26 @@
     <string name="editor_try_sample">Mit Beispielfoto testen</string>
     <string name="settings_open_showcase">Interaktive Farbwechsel-Demo</string>
     <string name="cd_color_showcase">Farbwechsel-Demo öffnen</string>
+
+    <!-- Color Pop, Export Collage Styles & In-App Review -->
+    <string name="color_pop_label">Color Pop</string>
+    <string name="status_color_pop_on">Color Pop EIN — Hintergrund in S/W</string>
+    <string name="status_color_pop_off">Color Pop AUS</string>
+    <string name="export_style_btn">Rahmen</string>
+    <string name="export_style_film_short">Film</string>
+    <string name="export_style_split_short">V/N</string>
+    <string name="export_style_collage_short">Collage</string>
+    <string name="export_style_title">Export- &amp; Teilen-Stil</string>
+    <string name="export_style_clean">Reines Foto</string>
+    <string name="export_style_clean_desc">Volle Auflösung, ohne Rahmen</string>
+    <string name="export_style_film">Filmrahmen</string>
+    <string name="export_style_film_desc">Galerierahmen, SpectraS &amp; EXIF</string>
+    <string name="export_style_split">Vorher / Nachher</string>
+    <string name="export_style_split_desc">50/50-Vergleichskarte</string>
+    <string name="export_style_collage">Doppel-Collage</string>
+    <string name="export_style_collage_desc">Vorher &amp; Nachher nebeneinander</string>
+    <string name="export_badge_before">VORHER</string>
+    <string name="export_badge_after">NACHHER</string>
+    <string name="export_style_save_share">Speichern &amp; Teilen</string>
+    <string name="settings_rate_app">SpectraS bei Google Play bewerten</string>
 </resources>

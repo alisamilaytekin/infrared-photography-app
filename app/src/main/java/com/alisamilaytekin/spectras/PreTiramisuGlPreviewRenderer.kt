@@ -67,6 +67,7 @@ internal class PreTiramisuGlPreviewRenderer {
         val deltaHue: Float = 0f,
         val deltaSat: Float = 0f,
         val deltaLum: Float = 0f,
+        val colorPop: Boolean = false,
         val hasBands: Boolean = false,
         val bandHue: FloatArray = FloatArray(12),
         val bandSat: FloatArray = FloatArray(12),
@@ -160,6 +161,7 @@ internal class PreTiramisuGlPreviewRenderer {
     private var uDeltaHueLoc = -1
     private var uDeltaSatLoc = -1
     private var uDeltaLumLoc = -1
+    private var uColorPopLoc = -1
     private var uActiveLoc = -1
     private var uBandsActiveLoc = -1
     private var uBandHueALoc = -1
@@ -182,7 +184,7 @@ internal class PreTiramisuGlPreviewRenderer {
         focusPeaking: Boolean = false
     ) {
         if (isReleased || isFailed) return
-        val hasPoint = config.isActive && (config.deltaHue != 0f || config.deltaSat != 0f || config.deltaLum != 0f)
+        val hasPoint = config.hasEffect
         val hasBands = colorBands.hasAnyModification
         val hasLook = lookGrade.isActive
         val (wbR, wbG, wbB) = if (hasLook) computeLookWbGains(lookGrade.tempShift, lookGrade.tintShift) else Triple(1f, 1f, 1f)
@@ -233,6 +235,7 @@ internal class PreTiramisuGlPreviewRenderer {
             deltaHue = config.deltaHue,
             deltaSat = config.deltaSat,
             deltaLum = config.deltaLum,
+            colorPop = config.colorPop,
             hasBands = hasBands,
             bandHue = bh,
             bandSat = bs,
@@ -453,6 +456,7 @@ internal class PreTiramisuGlPreviewRenderer {
         uDeltaHueLoc = GLES20.glGetUniformLocation(prog, "uDeltaHue")
         uDeltaSatLoc = GLES20.glGetUniformLocation(prog, "uDeltaSat")
         uDeltaLumLoc = GLES20.glGetUniformLocation(prog, "uDeltaLum")
+        uColorPopLoc = GLES20.glGetUniformLocation(prog, "uColorPop")
         uActiveLoc = GLES20.glGetUniformLocation(prog, "uActive")
         uBandsActiveLoc = GLES20.glGetUniformLocation(prog, "uBandsActive")
         uBandHueALoc = GLES20.glGetUniformLocation(prog, "uBandHueA")
@@ -605,6 +609,7 @@ internal class PreTiramisuGlPreviewRenderer {
                     GLES20.glUniform1f(uDeltaHueLoc, s.deltaHue)
                     GLES20.glUniform1f(uDeltaSatLoc, s.deltaSat)
                     GLES20.glUniform1f(uDeltaLumLoc, s.deltaLum)
+                    GLES20.glUniform1f(uColorPopLoc, if (s.colorPop) 1f else 0f)
                     GLES20.glUniform1f(uActiveLoc, if (activePoint) 1f else 0f)
                     GLES20.glUniform1f(uBandsActiveLoc, if (activeBands) 1f else 0f)
 
@@ -736,6 +741,7 @@ internal class PreTiramisuGlPreviewRenderer {
             uniform float uDeltaHue;
             uniform float uDeltaSat;
             uniform float uDeltaLum;
+            uniform float uColorPop;
             uniform float uActive;
             uniform float uBandsActive;
             uniform vec4 uBandHueA;
@@ -948,6 +954,7 @@ internal class PreTiramisuGlPreviewRenderer {
                     float wL = lumLow * lumHigh;
 
                     float weight = wH * wS * wL;
+                    vec3 origRgb = rgb;
                     if (weight > 0.001) {
                         float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
                         vec3 shifted = hsl;
@@ -955,6 +962,10 @@ internal class PreTiramisuGlPreviewRenderer {
                         shifted.y = clamp(hsl.y * (1.0 + uDeltaSat), 0.0, 1.0);
                         shifted.z = clamp(hsl.z + uDeltaLum * 0.42 * lumBell, 0.0, 1.0);
                         rgb = mix(rgb, hsl2rgb(shifted), weight);
+                    }
+                    if (uColorPop > 0.5) {
+                        float popLuma = dot(origRgb, vec3(0.2126, 0.7152, 0.0722));
+                        rgb = mix(vec3(popLuma), rgb, weight);
                     }
                 }
 

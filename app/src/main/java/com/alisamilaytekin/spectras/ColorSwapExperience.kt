@@ -116,7 +116,7 @@ internal fun shortestHueDelta(fromHue: Float, toHue: Float): Float {
 
 internal fun normalizedHue(hue: Float): Float = ((hue % 360f) + 360f) % 360f
 
-private fun hslToArgbInt(hDeg: Float, s: Float, l: Float): Int {
+internal fun hslToArgbInt(hDeg: Float, s: Float, l: Float): Int {
     val h = normalizedHue(hDeg) / 360f
     val c = (1f - abs(2f * l - 1f)) * s
     val x = c * (1f - abs((h * 6f) % 2f - 1f))
@@ -172,6 +172,8 @@ internal fun ContinuousColorTablePad(
     showQuickSwatches: Boolean = true,
     onDraggingChange: (Boolean) -> Unit = {},
     onUserInteract: () -> Unit = {},
+    onToggleColorPop: (() -> Unit)? = null,
+    onResetAll: (() -> Unit)? = null,
     onColorTransformChange: (deltaHue: Float, deltaSat: Float, deltaLum: Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -190,6 +192,7 @@ internal fun ContinuousColorTablePad(
     val thumbXNorm = (currentTargetHue / 360f).coerceIn(0f, 1f)
     val thumbYNorm = (0.5f - (targetedColor.deltaLum / 1.0f)).coerceIn(0.04f, 0.96f)
     val isDesaturated = targetedColor.deltaSat <= -0.85f
+    val isColorPop = targetedColor.colorPop
 
     val thumbColor = remember(currentTargetHue, targetedColor.deltaLum, targetedColor.deltaSat) {
         if (targetedColor.deltaSat <= -0.85f) {
@@ -322,6 +325,48 @@ internal fun ContinuousColorTablePad(
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Tek tık Color Pop / Tek Renk (seçili renk canlı kalır, arka plan dramatik S&B olur!)
+                    if (onToggleColorPop != null) {
+                        item(key = "sw_color_pop") {
+                            Row(
+                                modifier = Modifier
+                                    .height(23.dp)
+                                    .clip(RoundedCornerShape(50))
+                                    .background(
+                                        if (isColorPop) IrPalette.IrTeal else Color.White.copy(alpha = 0.12f)
+                                    )
+                                    .border(
+                                        width = if (isColorPop) 1.2.dp else 1.dp,
+                                        color = if (isColorPop) Color.White else IrPalette.IrTeal.copy(alpha = 0.72f),
+                                        shape = RoundedCornerShape(50)
+                                    )
+                                    .clickable(enabled = enabled) {
+                                        onUserInteract()
+                                        onToggleColorPop()
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    .padding(horizontal = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Box(
+                                    modifier = Modifier
+                                        .size(8.dp)
+                                        .clip(CircleShape)
+                                        .background(if (isColorPop) Color.Black else thumbColor)
+                                        .border(0.8.dp, if (isColorPop) Color.White else Color.White.copy(alpha = 0.85f), CircleShape)
+                                )
+                                Text(
+                                    text = stringResource(R.string.color_pop_label),
+                                    color = if (isColorPop) Color.Black else IrPalette.IrTeal,
+                                    fontSize = 9.5.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1
+                                )
+                            }
+                        }
+                    }
+
                     items(QUICK_TARGET_SWATCHES, key = { "sw_${it.targetHue}" }) { swatch ->
                         val dist = abs(shortestHueDelta(currentTargetHue, swatch.targetHue))
                         val isSelected = !isDesaturated && dist < 14f && abs(targetedColor.deltaHue) > 2f
@@ -380,7 +425,7 @@ internal fun ContinuousColorTablePad(
                 }
 
                 // Hızlı sıfırlama (orijinal renge dön)
-                val isChanged = abs(targetedColor.deltaHue) > 1f || abs(targetedColor.deltaSat) > 0.02f || abs(targetedColor.deltaLum) > 0.02f
+                val isChanged = isColorPop || abs(targetedColor.deltaHue) > 1f || abs(targetedColor.deltaSat) > 0.02f || abs(targetedColor.deltaLum) > 0.02f
                 if (isChanged) {
                     Box(
                         modifier = Modifier
@@ -390,7 +435,11 @@ internal fun ContinuousColorTablePad(
                             .border(0.8.dp, IrPalette.IrCoral.copy(alpha = 0.65f), RoundedCornerShape(50))
                             .clickable(enabled = enabled) {
                                 onUserInteract()
-                                onColorTransformChange(0f, 0f, 0f)
+                                if (onResetAll != null) {
+                                    onResetAll()
+                                } else {
+                                    onColorTransformChange(0f, 0f, 0f)
+                                }
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             }
                             .padding(horizontal = 8.dp),
@@ -561,12 +610,17 @@ internal fun ColorSwapCameraDeck(
                         )
                     }
                     Text(
-                        text = if (targetedColor.deltaSat <= -0.85f) {
-                            stringResource(R.string.color_table_desaturate)
-                        } else if (hasShift) {
-                            getHueName(context, shiftedHue)
-                        } else {
-                            getHueName(context, targetedColor.targetHue)
+                        text = when {
+                            targetedColor.colorPop && hasShift && targetedColor.deltaSat > -0.85f ->
+                                "${stringResource(R.string.color_pop_label)} · ${getHueName(context, shiftedHue)}"
+                            targetedColor.colorPop ->
+                                "${stringResource(R.string.color_pop_label)} · ${getHueName(context, targetedColor.targetHue)}"
+                            targetedColor.deltaSat <= -0.85f ->
+                                stringResource(R.string.color_table_desaturate)
+                            hasShift ->
+                                getHueName(context, shiftedHue)
+                            else ->
+                                getHueName(context, targetedColor.targetHue)
                         },
                         color = IrPalette.IrTeal,
                         fontSize = 11.5.sp,
@@ -672,12 +726,34 @@ internal fun ColorSwapCameraDeck(
                             padHeight = 88.dp,
                             showQuickSwatches = true,
                             onDraggingChange = onDraggingChange,
+                            onToggleColorPop = {
+                                val nextPop = !targetedColor.colorPop
+                                val nextSat = if (nextPop && targetedColor.deltaSat <= -0.80f) 0f else targetedColor.deltaSat
+                                onUpdateTargetedColor(
+                                    targetedColor.copy(
+                                        colorPop = nextPop,
+                                        deltaSat = nextSat
+                                    )
+                                )
+                            },
+                            onResetAll = {
+                                onUpdateTargetedColor(
+                                    targetedColor.copy(
+                                        deltaHue = 0f,
+                                        deltaSat = 0f,
+                                        deltaLum = 0f,
+                                        colorPop = false
+                                    )
+                                )
+                            },
                             onColorTransformChange = { dHue, dSat, dLum ->
+                                val clearPop = dSat <= -0.85f && targetedColor.colorPop
                                 onUpdateTargetedColor(
                                     targetedColor.copy(
                                         deltaHue = dHue,
                                         deltaSat = dSat,
-                                        deltaLum = dLum
+                                        deltaLum = dLum,
+                                        colorPop = if (clearPop) false else targetedColor.colorPop
                                     )
                                 )
                             }
@@ -1071,6 +1147,7 @@ internal fun ColorSwapShowcaseScreen(
                         Text(
                             text = when {
                                 isComparingOriginal -> stringResource(R.string.action_compare)
+                                demoTargetedColor.colorPop -> "${stringResource(R.string.color_pop_label)} · ${getHueName(context, liveTargetHue)}"
                                 demoTargetedColor.deltaSat <= -0.85f -> stringResource(R.string.color_table_desaturate)
                                 else -> getHueName(context, liveTargetHue)
                             },
@@ -1143,11 +1220,29 @@ internal fun ColorSwapShowcaseScreen(
                     padHeight = 96.dp,
                     showQuickSwatches = true,
                     onUserInteract = { userInteracted = true },
-                    onColorTransformChange = { dHue, dSat, dLum ->
+                    onToggleColorPop = {
+                        val nextPop = !demoTargetedColor.colorPop
+                        val nextSat = if (nextPop && demoTargetedColor.deltaSat <= -0.80f) 0.08f else demoTargetedColor.deltaSat
+                        demoTargetedColor = demoTargetedColor.copy(
+                            colorPop = nextPop,
+                            deltaSat = nextSat
+                        )
+                    },
+                    onResetAll = {
                         demoTargetedColor = baseRedTarget.copy(
+                            deltaHue = 0f,
+                            deltaSat = 0f,
+                            deltaLum = 0f,
+                            colorPop = false
+                        )
+                    },
+                    onColorTransformChange = { dHue, dSat, dLum ->
+                        val clearPop = dSat <= -0.85f && demoTargetedColor.colorPop
+                        demoTargetedColor = demoTargetedColor.copy(
                             deltaHue = dHue,
                             deltaSat = dSat,
-                            deltaLum = dLum
+                            deltaLum = dLum,
+                            colorPop = if (clearPop) false else demoTargetedColor.colorPop
                         )
                     }
                 )

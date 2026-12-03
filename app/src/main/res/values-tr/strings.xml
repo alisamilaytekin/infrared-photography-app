@@ -298,4 +298,26 @@
     <string name="editor_try_sample">Örnek Fotoğrafla Hemen Dene</string>
     <string name="settings_open_showcase">Renk Değiştir İnteraktif Demo</string>
     <string name="cd_color_showcase">Renk değiştirme demosunu aç</string>
+
+    <!-- Color Pop, Export Collage Styles & In-App Review -->
+    <string name="color_pop_label">Tek Renk</string>
+    <string name="status_color_pop_on">Tek Renk AÇIK — arka plan S&amp;B oldu</string>
+    <string name="status_color_pop_off">Tek Renk KAPALI</string>
+    <string name="export_style_btn">Çerçeve</string>
+    <string name="export_style_film_short">Film</string>
+    <string name="export_style_split_short">Ö/S</string>
+    <string name="export_style_collage_short">Kolaj</string>
+    <string name="export_style_title">Kaydetme &amp; Paylaşım Stili</string>
+    <string name="export_style_clean">Sade Fotoğraf</string>
+    <string name="export_style_clean_desc">Tam çözünürlük, çerçevesiz</string>
+    <string name="export_style_film">Film Çerçevesi</string>
+    <string name="export_style_film_desc">Galeri çerçevesi, SpectraS &amp; EXIF</string>
+    <string name="export_style_split">Öncesi / Sonrası</string>
+    <string name="export_style_split_desc">Yarı yarıya karşılaştırma kartı</string>
+    <string name="export_style_collage">İkili Kolaj</string>
+    <string name="export_style_collage_desc">Yan yana öncesi ve sonrası</string>
+    <string name="export_badge_before">ÖNCESİ</string>
+    <string name="export_badge_after">SONRASI</string>
+    <string name="export_style_save_share">Kaydet &amp; Paylaş</string>
+    <string name="settings_rate_app">SpectraS\'ı Google Play\'de Puanla</string>
 </resources>

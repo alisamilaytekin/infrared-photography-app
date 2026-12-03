@@ -317,6 +317,7 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         hasCameraPermission =
             ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        InAppReviewHelper.maybePromptPendingReview(this)
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -1876,8 +1877,17 @@ data class TargetedColorConfig(
     val hueWidth: Float = 22f,
     val hueFeather: Float = 24f,
     val isActive: Boolean = false,
-    val previewColorInt: Int = 0
-)
+    val previewColorInt: Int = 0,
+    val colorPop: Boolean = false
+) {
+    val hasEffect: Boolean
+        get() = isActive && (
+            colorPop ||
+                deltaHue != 0f ||
+                deltaSat != 0f ||
+                deltaLum != 0f
+            )
+}
 
 internal fun getHueName(context: Context, hue: Float): String {
     val h = (hue % 360f + 360f) % 360f
@@ -1960,7 +1970,8 @@ internal fun applyTargetedHslToBitmap(
     channelSwap: Boolean = false,
     lookGrade: LookGradeParams = LookGradeParams()
 ): Bitmap {
-    val hasPoint = config.isActive && (config.deltaHue != 0f || config.deltaSat != 0f || config.deltaLum != 0f)
+    val hasPoint = config.hasEffect
+    val isColorPop = config.colorPop
     val hasBands = colorBands.hasAnyModification
     val hasLook = lookGrade.isActive
     if (!hasLook && !channelSwap && !hasPoint && !hasBands) {
@@ -2199,7 +2210,7 @@ internal fun applyTargetedHslToBitmap(
                     }
                 }
 
-                // 2) Noktasal Renk Pipeti (isteğe bağlı ek katman)
+                // 2) Noktasal Renk Pipeti (isteğe bağlı ek katman + Color Pop Tek Renk modu)
                 if (hasPoint) {
                     rgbToHsl01(rf, gf, bf, hsl)
                     val hVal = hsl[0]
@@ -2218,6 +2229,11 @@ internal fun applyTargetedHslToBitmap(
                         else -> 0.0f
                     }
 
+                    val origR = rf
+                    val origG = gf
+                    val origB = bf
+                    var weight = 0.0f
+
                     if (wH > 0.001f) {
                         val satWeight = ((sVal - 0.06f) / 0.14f).coerceIn(0f, 1f)
                         val wS = satWeight * satWeight * (3f - 2f * satWeight)
@@ -2225,8 +2241,8 @@ internal fun applyTargetedHslToBitmap(
                         val lumHigh = 1.0f - ((lVal - 0.92f) / 0.07f).coerceIn(0f, 1f)
                         val wL = lumLow * lumHigh
 
-                        val weight = wH * wS * wL
-                        if (weight > 0.001f) {
+                        weight = wH * wS * wL
+                        if (weight > 0.001f && (dH != 0f || dS != 0f || dL != 0f)) {
                             var newH = (hVal + dH) % 360f
                             if (newH < 0f) newH += 360f
                             val newS = (sVal * (1.0f + dS)).coerceIn(0f, 1f)
@@ -2237,6 +2253,13 @@ internal fun applyTargetedHslToBitmap(
                             gf = (gf + (rgbTmp[1] - gf) * weight).coerceIn(0f, 1f)
                             bf = (bf + (rgbTmp[2] - bf) * weight).coerceIn(0f, 1f)
                         }
+                    }
+
+                    if (isColorPop) {
+                        val popLuma = (0.2126f * origR + 0.7152f * origG + 0.0722f * origB).coerceIn(0f, 1f)
+                        rf = (popLuma + (rf - popLuma) * weight).coerceIn(0f, 1f)
+                        gf = (popLuma + (gf - popLuma) * weight).coerceIn(0f, 1f)
+                        bf = (popLuma + (bf - popLuma) * weight).coerceIn(0f, 1f)
                     }
                 }
 
@@ -2359,6 +2382,7 @@ private const val HSL_SKSL = """
     uniform float uDeltaHue;
     uniform float uDeltaSat;
     uniform float uDeltaLum;
+    uniform float uColorPop;
     uniform float uActive;
     uniform float uBandsActive;
     uniform vec4 uBandHueA;
@@ -2576,6 +2600,7 @@ private const val HSL_SKSL = """
             float wL = lumLow * lumHigh;
 
             float weight = wH * wS * wL;
+            vec3 origRgb = rgb;
             if (weight > 0.001) {
                 float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
                 vec3 shifted = hsl;
@@ -2583,6 +2608,10 @@ private const val HSL_SKSL = """
                 shifted.y = clamp(hsl.y * (1.0 + uDeltaSat), 0.0, 1.0);
                 shifted.z = clamp(hsl.z + uDeltaLum * 0.42 * lumBell, 0.0, 1.0);
                 rgb = mix(rgb, hsl2rgb(shifted), weight);
+            }
+            if (uColorPop > 0.5) {
+                float popLuma = dot(origRgb, vec3(0.2126, 0.7152, 0.0722));
+                rgb = mix(vec3(popLuma), rgb, weight);
             }
         }
 
@@ -2620,7 +2649,7 @@ private fun updateTextureViewShader(
     if (view == null) return
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         try {
-            val hasPoint = !bypass && config.isActive && (config.deltaHue != 0f || config.deltaSat != 0f || config.deltaLum != 0f)
+            val hasPoint = !bypass && config.hasEffect
             val hasBands = !bypass && colorBands.hasAnyModification
             val hasLook = !bypass && lookGrade.isActive
             val activeSwap = !bypass && channelSwap
@@ -2660,6 +2689,7 @@ private fun updateTextureViewShader(
             shader.setFloatUniform("uDeltaHue", config.deltaHue)
             shader.setFloatUniform("uDeltaSat", config.deltaSat)
             shader.setFloatUniform("uDeltaLum", config.deltaLum)
+            shader.setFloatUniform("uColorPop", if (config.colorPop) 1.0f else 0.0f)
             shader.setFloatUniform("uActive", if (hasPoint) 1.0f else 0.0f)
             shader.setFloatUniform("uBandsActive", if (hasBands) 1.0f else 0.0f)
             val b = colorBands.bands
@@ -3772,7 +3802,7 @@ fun CameraScreen(
         )
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && (preTiramisuGlRenderer == null || preTiramisuGlRenderer.isFailed) && !shownPreTiramisuHslNotice && (!isAutoMode || applyShaderInAuto)) {
             val hasGrading = activeLookGrade.isActive || channelSwapEnabled || colorBandsConfig.hasAnyModification ||
-                (targetedColorConfig.isActive && (targetedColorConfig.deltaHue != 0f || targetedColorConfig.deltaSat != 0f || targetedColorConfig.deltaLum != 0f))
+                targetedColorConfig.hasEffect
             if (hasGrading) {
                 shownPreTiramisuHslNotice = true
                 showStatus(context.getString(R.string.status_pre_tiramisu_hsl))
@@ -5019,8 +5049,7 @@ fun CameraScreen(
                 val hasSelectiveHsl = snapApplyColorGrading && (
                     snapLookGrade.isActive ||
                         snapChannelSwap ||
-                        (snapTargetedColor.isActive &&
-                            (snapTargetedColor.deltaHue != 0f || snapTargetedColor.deltaSat != 0f || snapTargetedColor.deltaLum != 0f)) ||
+                        snapTargetedColor.hasEffect ||
                         snapColorBands.hasAnyModification
                     )
 
@@ -5087,6 +5116,9 @@ fun CameraScreen(
                 }
 
                 holder.isTakingPhoto = false
+                if (ok) {
+                    InAppReviewHelper.recordSuccessfulSave(context, launchedShareSheet = false)
+                }
                 Log.d("CameraScreen", if (ok) "Photo saved to gallery" else "Failed to save photo")
             }
         }, cameraHandler)
@@ -6776,7 +6808,7 @@ fun CameraScreen(
                             contentAlignment = Alignment.CenterStart
                         ) {
                             val canCompare = !isAutoMode || activeLookGrade.isActive || colorBandsConfig.hasAnyModification || channelSwapEnabled ||
-                                (targetedColorConfig.isActive && (abs(targetedColorConfig.deltaHue) > 0.5f || abs(targetedColorConfig.deltaSat) > 0.02f || abs(targetedColorConfig.deltaLum) > 0.02f))
+                                (targetedColorConfig.isActive && (targetedColorConfig.colorPop || abs(targetedColorConfig.deltaHue) > 0.5f || abs(targetedColorConfig.deltaSat) > 0.02f || abs(targetedColorConfig.deltaLum) > 0.02f))
                             if (canCompare) {
                                 Box(
                                     modifier = Modifier
@@ -8077,10 +8109,15 @@ fun CameraScreen(
                                                             )
                                                         }
                                                         Text(
-                                                            text = if (hasHueShift) {
-                                                                getHueName(context, shiftedHue)
-                                                            } else {
-                                                                "${getHueName(context, targetedColorConfig.targetHue)} (${targetedColorConfig.targetHue.toInt()}°)"
+                                                            text = when {
+                                                                targetedColorConfig.colorPop && hasHueShift ->
+                                                                    "${stringResource(R.string.color_pop_label)} · ${getHueName(context, shiftedHue)}"
+                                                                targetedColorConfig.colorPop ->
+                                                                    "${stringResource(R.string.color_pop_label)} · ${getHueName(context, targetedColorConfig.targetHue)}"
+                                                                hasHueShift ->
+                                                                    getHueName(context, shiftedHue)
+                                                                else ->
+                                                                    "${getHueName(context, targetedColorConfig.targetHue)} (${targetedColorConfig.targetHue.toInt()}°)"
                                                             },
                                                             color = IrPalette.IrTeal,
                                                             fontSize = 11.sp,
@@ -8168,11 +8205,34 @@ fun CameraScreen(
                                                         padHeight = 86.dp,
                                                         showQuickSwatches = true,
                                                         onDraggingChange = { isAnySliderDragging = it },
+                                                        onToggleColorPop = {
+                                                            val nextPop = !targetedColorConfig.colorPop
+                                                            val nextSat = if (nextPop && targetedColorConfig.deltaSat <= -0.80f) 0f else targetedColorConfig.deltaSat
+                                                            targetedColorConfig = targetedColorConfig.copy(
+                                                                colorPop = nextPop,
+                                                                deltaSat = nextSat
+                                                            )
+                                                            showStatus(
+                                                                context.getString(
+                                                                    if (nextPop) R.string.status_color_pop_on else R.string.status_color_pop_off
+                                                                )
+                                                            )
+                                                        },
+                                                        onResetAll = {
+                                                            targetedColorConfig = targetedColorConfig.copy(
+                                                                deltaHue = 0f,
+                                                                deltaSat = 0f,
+                                                                deltaLum = 0f,
+                                                                colorPop = false
+                                                            )
+                                                        },
                                                         onColorTransformChange = { dHue, dSat, dLum ->
+                                                            val clearPop = dSat <= -0.85f && targetedColorConfig.colorPop
                                                             targetedColorConfig = targetedColorConfig.copy(
                                                                 deltaHue = dHue,
                                                                 deltaSat = dSat,
-                                                                deltaLum = dLum
+                                                                deltaLum = dLum,
+                                                                colorPop = if (clearPop) false else targetedColorConfig.colorPop
                                                             )
                                                         }
                                                     )
@@ -9736,6 +9796,34 @@ fun CameraScreen(
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.padding(top = 6.dp)
                         )
+                    }
+                    item(key = "tool_rate_app") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(IrPalette.IrAmber.copy(alpha = 0.12f))
+                                .border(0.8.dp, IrPalette.IrAmber.copy(alpha = 0.40f), RoundedCornerShape(10.dp))
+                                .clickable {
+                                    InAppReviewHelper.openPlayStoreListing(context)
+                                }
+                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_rate_app),
+                                color = IrPalette.TextPrimary,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                text = "★ ↗",
+                                color = IrPalette.IrAmber,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                     item(key = "tool_privacy") {
                         Row(

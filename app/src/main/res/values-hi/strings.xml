@@ -298,4 +298,26 @@
     <string name="editor_try_sample">सैंपल फ़ोटो से आज़माएँ</string>
     <string name="settings_open_showcase">रंग बदलें इंटरैक्टिव डेमो</string>
     <string name="cd_color_showcase">रंग बदलें डेमो खोलें</string>
+
+    <!-- Color Pop, Export Collage Styles & In-App Review -->
+    <string name="color_pop_label">कलर पॉप</string>
+    <string name="status_color_pop_on">कलर पॉप चालू — बैकग्राउंड B&amp;W हुआ</string>
+    <string name="status_color_pop_off">कलर पॉप बंद</string>
+    <string name="export_style_btn">फ़्रेम</string>
+    <string name="export_style_film_short">फ़िल्म</string>
+    <string name="export_style_split_short">तुलना</string>
+    <string name="export_style_collage_short">कोलाज</string>
+    <string name="export_style_title">सेव और शेयर स्टाइल</string>
+    <string name="export_style_clean">सादा फ़ोटो</string>
+    <string name="export_style_clean_desc">फुल रेज़ोल्यूशन, बिना बॉर्डर</string>
+    <string name="export_style_film">फ़िल्म फ़्रेम</string>
+    <string name="export_style_film_desc">गैलरी बॉर्डर, SpectraS और EXIF</string>
+    <string name="export_style_split">पहले / बाद में</string>
+    <string name="export_style_split_desc">50/50 स्प्लिट तुलना कार्ड</string>
+    <string name="export_style_collage">डबल कोलाज</string>
+    <string name="export_style_collage_desc">पहले और बाद में अगल-बगल</string>
+    <string name="export_badge_before">पहले</string>
+    <string name="export_badge_after">बाद में</string>
+    <string name="export_style_save_share">सेव और शेयर करें</string>
+    <string name="settings_rate_app">Google Play पर SpectraS को रेट करें</string>
 </resources>

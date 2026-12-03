@@ -298,4 +298,26 @@
     <string name="editor_try_sample">Попробовать на Примере</string>
     <string name="settings_open_showcase">Интерактивное Демо Цвета</string>
     <string name="cd_color_showcase">Открыть демо замены цвета</string>
+
+    <!-- Color Pop, Export Collage Styles & In-App Review -->
+    <string name="color_pop_label">Акцент цвета</string>
+    <string name="status_color_pop_on">Акцент цвета ВКЛ — фон стал Ч/Б</string>
+    <string name="status_color_pop_off">Акцент цвета ВЫКЛ</string>
+    <string name="export_style_btn">Рамка</string>
+    <string name="export_style_film_short">Плёнка</string>
+    <string name="export_style_split_short">До/П</string>
+    <string name="export_style_collage_short">Коллаж</string>
+    <string name="export_style_title">Стиль сохранения и публикации</string>
+    <string name="export_style_clean">Чистое фото</string>
+    <string name="export_style_clean_desc">Полное разрешение без рамок</string>
+    <string name="export_style_film">Плёночная рамка</string>
+    <string name="export_style_film_desc">Галерейная рамка, SpectraS и EXIF</string>
+    <string name="export_style_split">До / После</string>
+    <string name="export_style_split_desc">Карточка сравнения 50/50</string>
+    <string name="export_style_collage">Двойной коллаж</string>
+    <string name="export_style_collage_desc">До и после рядом</string>
+    <string name="export_badge_before">ДО</string>
+    <string name="export_badge_after">ПОСЛЕ</string>
+    <string name="export_style_save_share">Сохранить и поделиться</string>
+    <string name="settings_rate_app">Оценить SpectraS в Google Play</string>
 </resources>

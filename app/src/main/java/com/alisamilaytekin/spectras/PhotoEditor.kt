@@ -10,6 +10,8 @@ import android.graphics.Canvas as AndroidCanvas
 import android.graphics.Color as AndroidColor
 import android.graphics.Matrix
 import android.graphics.Paint
+import android.graphics.Path
+import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.Typeface
@@ -28,6 +30,7 @@ import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -50,9 +53,11 @@ import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -65,6 +70,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.edit
 import androidx.core.graphics.get
 import kotlinx.coroutines.Dispatchers
@@ -77,6 +83,13 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 
 private enum class EditorTab { WB, EXPOSURE, COLOR, LOOKS }
+
+private enum class ExportLayoutStyle {
+    ORIGINAL,
+    FILM_FRAME,
+    BEFORE_AFTER,
+    SIDE_BY_SIDE
+}
 
 internal data class PhotoEditConfig(
     val kelvin: Float = 5500f,
@@ -101,7 +114,7 @@ internal data class PhotoEditConfig(
             channelSwap ||
             lookGrade.isActive ||
             colorBands.hasAnyModification ||
-            (targetedColor.isActive && (targetedColor.deltaHue != 0f || targetedColor.deltaSat != 0f || targetedColor.deltaLum != 0f))
+            targetedColor.hasEffect
 
     val hasAnyEdit: Boolean
         get() = isWbModified || isExposureModified || isColorModified
@@ -147,6 +160,7 @@ private const val EDITOR_FULL_SKSL = """
     uniform float uDeltaHue;
     uniform float uDeltaSat;
     uniform float uDeltaLum;
+    uniform float uColorPop;
     uniform float uPointActive;
     uniform float uBandsActive;
     uniform vec4 uBandHueA;
@@ -390,6 +404,7 @@ private const val EDITOR_FULL_SKSL = """
             float wL = lumLow * lumHigh;
 
             float weight = wH * wS * wL;
+            vec3 origRgb = rgb;
             if (weight > 0.001) {
                 float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
                 vec3 shifted = hsl;
@@ -397,6 +412,10 @@ private const val EDITOR_FULL_SKSL = """
                 shifted.y = clamp(hsl.y * (1.0 + uDeltaSat), 0.0, 1.0);
                 shifted.z = clamp(hsl.z + uDeltaLum * 0.42 * lumBell, 0.0, 1.0);
                 rgb = mix(rgb, hsl2rgb(shifted), weight);
+            }
+            if (uColorPop > 0.5) {
+                float popLuma = dot(origRgb, vec3(0.2126, 0.7152, 0.0722));
+                rgb = mix(vec3(popLuma), rgb, weight);
             }
         }
 
@@ -426,7 +445,7 @@ internal fun updateEditorImageViewShader(
             val (rG, gG, bG) = computeEditorWbGains(config.kelvin, config.tint)
             val evScale = 2.0f.pow(config.exposureEv)
             val pt = config.targetedColor
-            val hasPoint = pt.isActive && (pt.deltaHue != 0f || pt.deltaSat != 0f || pt.deltaLum != 0f)
+            val hasPoint = pt.hasEffect
             val hasBands = config.colorBands.hasAnyModification
             val lg = config.lookGrade
             val hasLook = lg.isActive
@@ -464,6 +483,7 @@ internal fun updateEditorImageViewShader(
             shader.setFloatUniform("uDeltaHue", pt.deltaHue)
             shader.setFloatUniform("uDeltaSat", pt.deltaSat)
             shader.setFloatUniform("uDeltaLum", pt.deltaLum)
+            shader.setFloatUniform("uColorPop", if (pt.colorPop) 1.0f else 0.0f)
             shader.setFloatUniform("uPointActive", if (hasPoint) 1.0f else 0.0f)
             shader.setFloatUniform("uBandsActive", if (hasBands) 1.0f else 0.0f)
 
@@ -655,33 +675,516 @@ private fun readShortExifCaption(context: Context, uri: Uri, peakNm: Int, w: Int
     return parts.joinToString("  ·  ")
 }
 
-private fun applyGalleryFilmFrame(source: Bitmap, metaRight: String): Bitmap {
+private fun buildExportRightLabel(
+    context: Context,
+    config: PhotoEditConfig,
+    activePresetName: String?,
+    fallbackMeta: String
+): String {
+    val tc = config.targetedColor
+    return when {
+        tc.hasEffect -> {
+            val shiftedHue = normalizedHue(tc.targetHue + tc.deltaHue)
+            val hasHueShift = abs(tc.deltaHue) > 1.5f
+            val isDesat = tc.deltaSat <= -0.85f
+            when {
+                tc.colorPop && hasHueShift && !isDesat ->
+                    "${context.getString(R.string.color_pop_label)} · ${getHueName(context, shiftedHue)}"
+                tc.colorPop ->
+                    "${context.getString(R.string.color_pop_label)} · ${getHueName(context, tc.targetHue)}"
+                isDesat ->
+                    "${getHueName(context, tc.targetHue)} → ${context.getString(R.string.color_table_desaturate)}"
+                hasHueShift ->
+                    "${getHueName(context, tc.targetHue)} → ${getHueName(context, shiftedHue)}"
+                else -> fallbackMeta
+            }
+        }
+        !activePresetName.isNullOrBlank() -> activePresetName
+        else -> fallbackMeta
+    }
+}
+
+private fun drawTransformationDots(
+    canvas: AndroidCanvas,
+    tc: TargetedColorConfig,
+    rightX: Float,
+    centerY: Float,
+    radius: Float,
+    lightBackground: Boolean
+): Float {
+    if (!tc.hasEffect) return rightX
+    val hasShift = abs(tc.deltaHue) > 1.5f || tc.deltaSat <= -0.85f
+    val strokeColor = if (lightBackground) AndroidColor.rgb(220, 224, 232) else AndroidColor.argb(215, 255, 255, 255)
+    val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+    val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        style = Paint.Style.STROKE
+        strokeWidth = (radius * 0.22f).coerceAtLeast(1.2f)
+        color = strokeColor
+    }
+
+    var cursorX = rightX
+    if (hasShift) {
+        val targetColorInt = if (tc.deltaSat <= -0.85f) {
+            AndroidColor.rgb(185, 194, 208)
+        } else {
+            val shiftedHue = normalizedHue(tc.targetHue + tc.deltaHue)
+            val lum = (0.50f + tc.deltaLum * 0.45f).coerceIn(0.24f, 0.80f)
+            hslToArgbInt(shiftedHue, 0.92f, lum)
+        }
+        cursorX -= radius
+        dotPaint.color = targetColorInt
+        canvas.drawCircle(cursorX, centerY, radius, dotPaint)
+        canvas.drawCircle(cursorX, centerY, radius, ringPaint)
+
+        // Small connector line between source and target dots
+        val gap = radius * 0.95f
+        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (lightBackground) AndroidColor.rgb(130, 136, 148) else AndroidColor.argb(175, 255, 255, 255)
+            strokeWidth = (radius * 0.22f).coerceAtLeast(1.2f)
+            strokeCap = Paint.Cap.ROUND
+        }
+        val lineEndX = cursorX - radius - radius * 0.35f
+        val lineStartX = lineEndX - gap
+        canvas.drawLine(lineStartX, centerY, lineEndX, centerY, linePaint)
+
+        cursorX = lineStartX - radius * 0.35f - radius
+        dotPaint.color = tc.previewColorInt
+        canvas.drawCircle(cursorX, centerY, radius, dotPaint)
+        canvas.drawCircle(cursorX, centerY, radius, ringPaint)
+        cursorX -= radius + radius * 1.15f
+    } else {
+        // Color Pop on original hue: single vibrant dot with outer accent halo
+        cursorX -= radius
+        dotPaint.color = tc.previewColorInt
+        canvas.drawCircle(cursorX, centerY, radius, dotPaint)
+        canvas.drawCircle(cursorX, centerY, radius, ringPaint)
+        cursorX -= radius + radius * 1.15f
+    }
+    return cursorX
+}
+
+private fun drawCornerBadgePill(
+    canvas: AndroidCanvas,
+    text: String,
+    anchorX: Float,
+    anchorY: Float,
+    alignRight: Boolean,
+    textSizePx: Float,
+    bgColor: Int,
+    textColor: Int,
+    borderColor: Int
+) {
+    val txtPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = textColor
+        textSize = textSizePx
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        letterSpacing = 0.08f
+    }
+    val textW = txtPaint.measureText(text)
+    val padH = textSizePx * 0.85f
+    val padV = textSizePx * 0.44f
+    val pillW = textW + padH * 2f
+    val pillH = textSizePx + padV * 2f
+    val left = if (alignRight) anchorX - pillW else anchorX
+    val rect = RectF(left, anchorY, left + pillW, anchorY + pillH)
+    val corner = pillH * 0.5f
+
+    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = bgColor
+        style = Paint.Style.FILL
+    }
+    val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = borderColor
+        style = Paint.Style.STROKE
+        strokeWidth = (textSizePx * 0.08f).coerceAtLeast(1.2f)
+    }
+    canvas.drawRoundRect(rect, corner, corner, bgPaint)
+    canvas.drawRoundRect(rect, corner, corner, strokePaint)
+
+    val fm = txtPaint.fontMetrics
+    val textY = rect.centerY() - (fm.ascent + fm.descent) * 0.5f
+    canvas.drawText(text, rect.left + padH, textY, txtPaint)
+}
+
+private fun drawBitmapRounded(
+    canvas: AndroidCanvas,
+    bmp: Bitmap,
+    dst: RectF,
+    cornerRadius: Float,
+    borderColor: Int
+) {
+    val path = Path().apply { addRoundRect(dst, cornerRadius, cornerRadius, Path.Direction.CW) }
+    val saveCount = canvas.save()
+    canvas.clipPath(path)
+    val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+    canvas.drawBitmap(bmp, null, dst, bmpPaint)
+    canvas.restoreToCount(saveCount)
+
+    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = borderColor
+        style = Paint.Style.STROKE
+        strokeWidth = (cornerRadius * 0.07f).coerceIn(1.2f, 3.0f)
+    }
+    canvas.drawRoundRect(dst, cornerRadius, cornerRadius, borderPaint)
+}
+
+private fun applyGalleryFilmFrame(
+    source: Bitmap,
+    metaRight: String,
+    lookLabel: String? = null,
+    targetedColor: TargetedColorConfig = TargetedColorConfig()
+): Bitmap {
     val shortEdge = minOf(source.width, source.height).coerceAtLeast(100)
-    val padSide = (shortEdge * 0.036f).roundToInt().coerceAtLeast(16)
-    val padBottom = (shortEdge * 0.115f).roundToInt().coerceAtLeast(52)
+    val padSide = (shortEdge * 0.036f).roundToInt().coerceAtLeast(14)
+    val padBottom = (shortEdge * 0.118f).roundToInt().coerceAtLeast(44)
     val outW = source.width + padSide * 2
     val outH = source.height + padSide + padBottom
     val framed = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
     val canvas = AndroidCanvas(framed)
     canvas.drawColor(AndroidColor.rgb(248, 248, 246))
-    canvas.drawBitmap(source, padSide.toFloat(), padSide.toFloat(), null)
+
+    // Subtle crisp inner hairline around photo
+    val photoRect = RectF(
+        padSide.toFloat(),
+        padSide.toFloat(),
+        (padSide + source.width).toFloat(),
+        (padSide + source.height).toFloat()
+    )
+    canvas.drawBitmap(source, null, photoRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
+    val hairlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.argb(26, 15, 23, 42)
+        style = Paint.Style.STROKE
+        strokeWidth = (shortEdge * 0.0018f).coerceAtLeast(1f)
+    }
+    canvas.drawRect(photoRect, hairlinePaint)
 
     val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.rgb(24, 24, 28)
-        textSize = (padBottom * 0.28f).coerceIn(14f, 68f)
+        color = AndroidColor.rgb(22, 24, 30)
+        textSize = (padBottom * 0.27f).coerceIn(12f, 66f)
         typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
         letterSpacing = 0.16f
     }
+    val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.rgb(92, 99, 112)
+        textSize = (padBottom * 0.20f).coerceIn(10f, 48f)
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
+    }
     val metaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = AndroidColor.rgb(108, 114, 126)
-        textSize = (padBottom * 0.21f).coerceIn(11f, 50f)
+        textSize = (padBottom * 0.19f).coerceIn(9.5f, 46f)
         typeface = Typeface.MONOSPACE
         textAlign = Paint.Align.RIGHT
     }
-    val baseY = (source.height + padSide) + padBottom * 0.60f
-    canvas.drawText("SPECTRAS", padSide.toFloat(), baseY, brandPaint)
-    canvas.drawText(metaRight, (outW - padSide).toFloat(), baseY, metaPaint)
+
+    val footerCenterY = (source.height + padSide) + padBottom * 0.52f
+    val fmBrand = brandPaint.fontMetrics
+    val brandY = footerCenterY - (fmBrand.ascent + fmBrand.descent) * 0.5f
+    canvas.drawText("SPECTRAS", padSide.toFloat(), brandY, brandPaint)
+
+    val brandWidth = brandPaint.measureText("SPECTRAS")
+    if (!lookLabel.isNullOrBlank()) {
+        val fmSub = subPaint.fontMetrics
+        val subY = footerCenterY - (fmSub.ascent + fmSub.descent) * 0.5f
+        canvas.drawText("  ·  $lookLabel", padSide + brandWidth, subY, subPaint)
+    }
+
+    val fmMeta = metaPaint.fontMetrics
+    val metaY = footerCenterY - (fmMeta.ascent + fmMeta.descent) * 0.5f
+    val rightEdge = (outW - padSide).toFloat()
+    val dotRadius = (padBottom * 0.11f).coerceIn(5f, 20f)
+    if (targetedColor.hasEffect) {
+        val metaW = metaPaint.measureText(metaRight)
+        canvas.drawText(metaRight, rightEdge, metaY, metaPaint)
+        val dotAnchor = rightEdge - metaW - dotRadius * 1.5f
+        if (dotAnchor > padSide + brandWidth + dotRadius * 4f) {
+            drawTransformationDots(canvas, targetedColor, dotAnchor, footerCenterY, dotRadius, lightBackground = true)
+        }
+    } else {
+        canvas.drawText(metaRight, rightEdge, metaY, metaPaint)
+    }
     return framed
+}
+
+private fun applyBeforeAfterSplitCard(
+    original: Bitmap,
+    graded: Bitmap,
+    beforeLabel: String,
+    afterLabel: String,
+    rightCaption: String,
+    targetedColor: TargetedColorConfig
+): Bitmap {
+    val w = graded.width
+    val h = graded.height
+    val shortEdge = minOf(w, h).coerceAtLeast(100)
+    val pad = (shortEdge * 0.026f).roundToInt().coerceAtLeast(10)
+    val footerH = (shortEdge * 0.105f).roundToInt().coerceAtLeast(40)
+    val outW = w + pad * 2
+    val outH = h + pad + footerH
+    val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+    val canvas = AndroidCanvas(out)
+    canvas.drawColor(AndroidColor.rgb(11, 14, 20))
+
+    val photoRect = RectF(pad.toFloat(), pad.toFloat(), (pad + w).toFloat(), (pad + h).toFloat())
+    val cornerR = (shortEdge * 0.024f).coerceIn(8f, 38f)
+    val splitX = photoRect.centerX()
+    val clipPath = Path().apply { addRoundRect(photoRect, cornerR, cornerR, Path.Direction.CW) }
+    val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+
+    // Left 50%: Original
+    val saveL = canvas.save()
+    canvas.clipPath(clipPath)
+    canvas.clipRect(photoRect.left, photoRect.top, splitX, photoRect.bottom)
+    canvas.drawBitmap(original, null, photoRect, bmpPaint)
+    canvas.restoreToCount(saveL)
+
+    // Right 50%: SpectraS Graded
+    val saveR = canvas.save()
+    canvas.clipPath(clipPath)
+    canvas.clipRect(splitX, photoRect.top, photoRect.right, photoRect.bottom)
+    canvas.drawBitmap(graded, null, photoRect, bmpPaint)
+    canvas.restoreToCount(saveR)
+
+    // Subtle outer border around photo
+    val frameBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.argb(60, 255, 255, 255)
+        style = Paint.Style.STROKE
+        strokeWidth = (shortEdge * 0.002f).coerceIn(1.2f, 3.0f)
+    }
+    canvas.drawRoundRect(photoRect, cornerR, cornerR, frameBorder)
+
+    // Crisp center split line + handle badge
+    val lineStroke = (shortEdge * 0.0038f).coerceIn(2f, 6f)
+    val shadowLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.argb(125, 0, 0, 0)
+        strokeWidth = lineStroke * 2.1f
+    }
+    val whiteLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.WHITE
+        strokeWidth = lineStroke
+    }
+    canvas.drawLine(splitX, photoRect.top, splitX, photoRect.bottom, shadowLine)
+    canvas.drawLine(splitX, photoRect.top, splitX, photoRect.bottom, whiteLine)
+
+    val handleR = (shortEdge * 0.029f).coerceIn(12f, 44f)
+    val handleCy = photoRect.centerY()
+    canvas.drawCircle(
+        splitX,
+        handleCy,
+        handleR,
+        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.argb(210, 11, 14, 20) }
+    )
+    canvas.drawCircle(
+        splitX,
+        handleCy,
+        handleR,
+        Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = AndroidColor.WHITE
+            style = Paint.Style.STROKE
+            strokeWidth = (lineStroke * 0.85f).coerceAtLeast(1.8f)
+        }
+    )
+    val chevronPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.WHITE
+        style = Paint.Style.STROKE
+        strokeWidth = (handleR * 0.14f).coerceAtLeast(1.8f)
+        strokeCap = Paint.Cap.ROUND
+        strokeJoin = Paint.Join.ROUND
+    }
+    val ch = handleR * 0.28f
+    val co = handleR * 0.24f
+    val leftArrow = Path().apply {
+        moveTo(splitX - co, handleCy - ch)
+        lineTo(splitX - co - ch * 0.85f, handleCy)
+        lineTo(splitX - co, handleCy + ch)
+    }
+    val rightArrow = Path().apply {
+        moveTo(splitX + co, handleCy - ch)
+        lineTo(splitX + co + ch * 0.85f, handleCy)
+        lineTo(splitX + co, handleCy + ch)
+    }
+    canvas.drawPath(leftArrow, chevronPaint)
+    canvas.drawPath(rightArrow, chevronPaint)
+
+    // BEFORE & AFTER corner pills
+    val badgeInset = (shortEdge * 0.026f).coerceIn(10f, 38f)
+    val badgeTextSize = (shortEdge * 0.026f).coerceIn(11f, 36f)
+    drawCornerBadgePill(
+        canvas = canvas,
+        text = beforeLabel.uppercase(Locale.getDefault()),
+        anchorX = photoRect.left + badgeInset,
+        anchorY = photoRect.top + badgeInset,
+        alignRight = false,
+        textSizePx = badgeTextSize,
+        bgColor = AndroidColor.argb(185, 8, 11, 17),
+        textColor = AndroidColor.rgb(226, 232, 240),
+        borderColor = AndroidColor.argb(95, 255, 255, 255)
+    )
+    drawCornerBadgePill(
+        canvas = canvas,
+        text = afterLabel.uppercase(Locale.getDefault()),
+        anchorX = photoRect.right - badgeInset,
+        anchorY = photoRect.top + badgeInset,
+        alignRight = true,
+        textSizePx = badgeTextSize,
+        bgColor = AndroidColor.argb(225, 45, 212, 191),
+        textColor = AndroidColor.rgb(7, 14, 18),
+        borderColor = AndroidColor.argb(220, 255, 255, 255)
+    )
+
+    // Footer bar: SPECTRAS + Color Swap dots / Caption
+    val footerCy = photoRect.bottom + footerH * 0.52f
+    val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.WHITE
+        textSize = (footerH * 0.29f).coerceIn(12f, 54f)
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        letterSpacing = 0.15f
+    }
+    val fmBrand = brandPaint.fontMetrics
+    canvas.drawText("SPECTRAS", pad.toFloat(), footerCy - (fmBrand.ascent + fmBrand.descent) * 0.5f, brandPaint)
+
+    val capPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.rgb(190, 204, 222)
+        textSize = (footerH * 0.24f).coerceIn(10.5f, 44f)
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        textAlign = Paint.Align.RIGHT
+    }
+    val fmCap = capPaint.fontMetrics
+    val capRight = (outW - pad).toFloat()
+    canvas.drawText(rightCaption, capRight, footerCy - (fmCap.ascent + fmCap.descent) * 0.5f, capPaint)
+    val dotR = (footerH * 0.12f).coerceIn(5f, 18f)
+    val dotAnchor = capRight - capPaint.measureText(rightCaption) - dotR * 1.4f
+    if (targetedColor.hasEffect && dotAnchor > pad + brandPaint.measureText("SPECTRAS") + dotR * 4f) {
+        drawTransformationDots(canvas, targetedColor, dotAnchor, footerCy, dotR, lightBackground = false)
+    }
+
+    return out
+}
+
+private fun applyBeforeAfterCollageCard(
+    original: Bitmap,
+    graded: Bitmap,
+    beforeLabel: String,
+    afterLabel: String,
+    rightCaption: String,
+    targetedColor: TargetedColorConfig
+): Bitmap {
+    val w = graded.width
+    val h = graded.height
+    val stackVertical = w > h * 1.15f
+    val shortEdge = minOf(w, h).coerceAtLeast(100)
+    val pad = (shortEdge * 0.032f).roundToInt().coerceAtLeast(10)
+    val gap = (shortEdge * 0.024f).roundToInt().coerceAtLeast(8)
+    val footerH = (shortEdge * 0.115f).roundToInt().coerceAtLeast(42)
+
+    val outW = if (stackVertical) w + pad * 2 else w * 2 + pad * 2 + gap
+    val outH = if (stackVertical) h * 2 + pad + gap + footerH else h + pad + footerH
+    val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+    val canvas = AndroidCanvas(out)
+    canvas.drawColor(AndroidColor.rgb(11, 14, 20))
+
+    val rectBefore = RectF(pad.toFloat(), pad.toFloat(), (pad + w).toFloat(), (pad + h).toFloat())
+    val rectAfter = if (stackVertical) {
+        RectF(pad.toFloat(), (pad + h + gap).toFloat(), (pad + w).toFloat(), (pad + h * 2 + gap).toFloat())
+    } else {
+        RectF((pad + w + gap).toFloat(), pad.toFloat(), (pad + w * 2 + gap).toFloat(), (pad + h).toFloat())
+    }
+    val cornerR = (shortEdge * 0.026f).coerceIn(8f, 36f)
+    val borderColor = AndroidColor.argb(55, 255, 255, 255)
+    drawBitmapRounded(canvas, original, rectBefore, cornerR, borderColor)
+    drawBitmapRounded(canvas, graded, rectAfter, cornerR, AndroidColor.argb(120, 45, 212, 191))
+
+    val badgeInset = (shortEdge * 0.026f).coerceIn(8f, 34f)
+    val badgeTextSize = (shortEdge * 0.030f).coerceIn(10f, 34f)
+    drawCornerBadgePill(
+        canvas = canvas,
+        text = beforeLabel.uppercase(Locale.getDefault()),
+        anchorX = rectBefore.left + badgeInset,
+        anchorY = rectBefore.top + badgeInset,
+        alignRight = false,
+        textSizePx = badgeTextSize,
+        bgColor = AndroidColor.argb(190, 8, 11, 17),
+        textColor = AndroidColor.rgb(226, 232, 240),
+        borderColor = AndroidColor.argb(95, 255, 255, 255)
+    )
+    drawCornerBadgePill(
+        canvas = canvas,
+        text = afterLabel.uppercase(Locale.getDefault()),
+        anchorX = rectAfter.left + badgeInset,
+        anchorY = rectAfter.top + badgeInset,
+        alignRight = false,
+        textSizePx = badgeTextSize,
+        bgColor = AndroidColor.argb(230, 45, 212, 191),
+        textColor = AndroidColor.rgb(7, 14, 18),
+        borderColor = AndroidColor.argb(220, 255, 255, 255)
+    )
+
+    // Footer bar
+    val footerTop = rectAfter.bottom
+    val footerCy = footerTop + footerH * 0.52f
+    val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.WHITE
+        textSize = (footerH * 0.30f).coerceIn(12f, 56f)
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        letterSpacing = 0.16f
+    }
+    val fmBrand = brandPaint.fontMetrics
+    canvas.drawText("SPECTRAS", pad.toFloat(), footerCy - (fmBrand.ascent + fmBrand.descent) * 0.5f, brandPaint)
+
+    val capPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = AndroidColor.rgb(190, 204, 222)
+        textSize = (footerH * 0.25f).coerceIn(10.5f, 46f)
+        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
+        textAlign = Paint.Align.RIGHT
+    }
+    val fmCap = capPaint.fontMetrics
+    val capRight = (outW - pad).toFloat()
+    canvas.drawText(rightCaption, capRight, footerCy - (fmCap.ascent + fmCap.descent) * 0.5f, capPaint)
+    val dotR = (footerH * 0.12f).coerceIn(5f, 18f)
+    val dotAnchor = capRight - capPaint.measureText(rightCaption) - dotR * 1.4f
+    if (targetedColor.hasEffect && dotAnchor > pad + brandPaint.measureText("SPECTRAS") + dotR * 4f) {
+        drawTransformationDots(canvas, targetedColor, dotAnchor, footerCy, dotR, lightBackground = false)
+    }
+
+    return out
+}
+
+private fun buildExportStyleBitmap(
+    context: Context,
+    original: Bitmap,
+    graded: Bitmap,
+    style: ExportLayoutStyle,
+    config: PhotoEditConfig,
+    activePresetName: String?,
+    metaCaption: String
+): Bitmap {
+    val beforeLabel = context.getString(R.string.export_badge_before)
+    val afterLabel = context.getString(R.string.export_badge_after)
+    val rightLabel = buildExportRightLabel(context, config, activePresetName, metaCaption)
+    return when (style) {
+        ExportLayoutStyle.ORIGINAL -> graded
+        ExportLayoutStyle.FILM_FRAME -> applyGalleryFilmFrame(
+            source = graded,
+            metaRight = metaCaption,
+            lookLabel = if (config.targetedColor.hasEffect) rightLabel else activePresetName,
+            targetedColor = config.targetedColor
+        )
+        ExportLayoutStyle.BEFORE_AFTER -> applyBeforeAfterSplitCard(
+            original = original,
+            graded = graded,
+            beforeLabel = beforeLabel,
+            afterLabel = afterLabel,
+            rightCaption = rightLabel,
+            targetedColor = config.targetedColor
+        )
+        ExportLayoutStyle.SIDE_BY_SIDE -> applyBeforeAfterCollageCard(
+            original = original,
+            graded = graded,
+            beforeLabel = beforeLabel,
+            afterLabel = afterLabel,
+            rightCaption = rightLabel,
+            targetedColor = config.targetedColor
+        )
+    }
 }
 
 private fun computePhotoSpotWb(bitmap: Bitmap, cx: Int, cy: Int): Pair<Float, Float> {
@@ -849,7 +1352,9 @@ internal fun PhotoEditorScreen(
     var histogramDisplayMode by remember {
         mutableStateOf(HistogramDisplayMode.fromKey(editorPrefs.getString("histogram_display_mode", null)))
     }
-    var includeFilmFrame by remember { mutableStateOf(false) }
+    var exportStyle by remember { mutableStateOf(ExportLayoutStyle.ORIGINAL) }
+    var showExportStyleDialog by remember { mutableStateOf(false) }
+    var activePresetName by remember { mutableStateOf<String?>(null) }
     var statusText by remember { mutableStateOf<String?>(null) }
     var statusNonce by remember { mutableIntStateOf(0) }
     var lastExportedUri by remember { mutableStateOf<Uri?>(null) }
@@ -1040,26 +1545,32 @@ internal fun PhotoEditorScreen(
         liveHistogram = hist
     }
 
-    fun exportPhoto(andShare: Boolean) {
+    fun exportPhoto(andShare: Boolean, styleOverride: ExportLayoutStyle? = null) {
         val uri = currentUri
         if (uri == null && !usingSamplePhoto) return
         if (isSavingPhoto) return
+        val activeStyle = styleOverride ?: exportStyle
         isSavingPhoto = true
         coroutineScope.launch {
             var exportedUri: Uri? = null
             val ok = withContext(Dispatchers.IO) {
                 var fullBmp: Bitmap? = null
                 var gradedBmp: Bitmap? = null
-                var framedBmp: Bitmap? = null
+                var styledBmp: Bitmap? = null
                 try {
+                    val maxEdge = when (activeStyle) {
+                        ExportLayoutStyle.SIDE_BY_SIDE -> 2048
+                        ExportLayoutStyle.BEFORE_AFTER -> 3200
+                        ExportLayoutStyle.FILM_FRAME, ExportLayoutStyle.ORIGINAL -> 4096
+                    }
                     fullBmp = if (uri != null) {
-                        decodeUprightBitmapFromUri(context, uri, maxEdge = 4096)
+                        decodeUprightBitmapFromUri(context, uri, maxEdge = maxEdge)
                     } else {
                         BitmapFactory.decodeResource(context.resources, R.drawable.mode_color_swap)
                     }
                     if (fullBmp != null) {
                         gradedBmp = applyFullPhotoEditToBitmap(fullBmp, editConfig)
-                        val outputBmp = if (includeFilmFrame) {
+                        val outputBmp = if (activeStyle != ExportLayoutStyle.ORIGINAL) {
                             val caption = if (uri != null) {
                                 readShortExifCaption(
                                     context = context,
@@ -1069,10 +1580,18 @@ internal fun PhotoEditorScreen(
                                     h = gradedBmp.height
                                 )
                             } else {
-                                "SpectraS · ${gradedBmp.width}×${gradedBmp.height}"
+                                "${gradedBmp.width}×${gradedBmp.height}"
                             }
-                            framedBmp = applyGalleryFilmFrame(gradedBmp, caption)
-                            framedBmp
+                            styledBmp = buildExportStyleBitmap(
+                                context = context,
+                                original = fullBmp,
+                                graded = gradedBmp,
+                                style = activeStyle,
+                                config = editConfig,
+                                activePresetName = activePresetName,
+                                metaCaption = caption
+                            )
+                            styledBmp
                         } else {
                             gradedBmp
                         }
@@ -1091,7 +1610,7 @@ internal fun PhotoEditorScreen(
                     Log.e("PhotoEditor", "Export failed", e)
                     false
                 } finally {
-                    if (framedBmp != null && framedBmp !== gradedBmp && framedBmp !== fullBmp) framedBmp.recycle()
+                    if (styledBmp != null && styledBmp !== gradedBmp && styledBmp !== fullBmp) styledBmp.recycle()
                     if (gradedBmp != null && gradedBmp !== fullBmp) gradedBmp.recycle()
                     fullBmp?.recycle()
                 }
@@ -1104,6 +1623,7 @@ internal fun PhotoEditorScreen(
                     onPhotoSaved(saved)
                 }
                 showEditorStatus(context.getString(R.string.editor_saved_status))
+                InAppReviewHelper.recordSuccessfulSave(context, launchedShareSheet = andShare)
                 if (andShare && saved != null) {
                     try {
                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
@@ -1125,6 +1645,7 @@ internal fun PhotoEditorScreen(
     fun applyPresetToEditor(preset: CameraPreset) {
         isSpotWbActive = false
         isPipetteActive = false
+        activePresetName = preset.name
         editConfig = PhotoEditConfig(
             kelvin = preset.kelvin.coerceIn(1500f, 10000f),
             tint = preset.tint.coerceIn(-100f, 100f),
@@ -1241,15 +1762,20 @@ internal fun PhotoEditorScreen(
                     onClick = { photoPickerLauncher.launch("image/*") }
                 )
                 if (hasPhoto) {
+                    val styleBadgeLabel = when (exportStyle) {
+                        ExportLayoutStyle.ORIGINAL -> stringResource(R.string.export_style_btn)
+                        ExportLayoutStyle.FILM_FRAME -> stringResource(R.string.export_style_film_short)
+                        ExportLayoutStyle.BEFORE_AFTER -> stringResource(R.string.export_style_split_short)
+                        ExportLayoutStyle.SIDE_BY_SIDE -> stringResource(R.string.export_style_collage_short)
+                    }
                     TopBadgeButton(
-                        text = "Frame",
-                        active = includeFilmFrame,
-                        accentColor = IrPalette.IrAmber,
+                        text = styleBadgeLabel,
+                        active = exportStyle != ExportLayoutStyle.ORIGINAL,
+                        accentColor = IrPalette.IrTeal,
                         enabled = !isSavingPhoto,
                         onClick = {
-                            includeFilmFrame = !includeFilmFrame
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            showEditorStatus(if (includeFilmFrame) "Film Frame ON" else "Film Frame OFF")
+                            showExportStyleDialog = true
                         }
                     )
                     TopIconButton(
@@ -2378,7 +2904,16 @@ internal fun PhotoEditorScreen(
                                                                         )
                                                                     }
                                                                     Text(
-                                                                        text = if (hasShift) getHueName(context, shiftedHue) else "${getHueName(context, tc.targetHue)} (${tc.targetHue.toInt()}°)",
+                                                                        text = when {
+                                                                            tc.colorPop && hasShift ->
+                                                                                "${stringResource(R.string.color_pop_label)} · ${getHueName(context, shiftedHue)}"
+                                                                            tc.colorPop ->
+                                                                                "${stringResource(R.string.color_pop_label)} · ${getHueName(context, tc.targetHue)}"
+                                                                            hasShift ->
+                                                                                getHueName(context, shiftedHue)
+                                                                            else ->
+                                                                                "${getHueName(context, tc.targetHue)} (${tc.targetHue.toInt()}°)"
+                                                                        },
                                                                         color = IrPalette.IrTeal,
                                                                         fontSize = 11.sp,
                                                                         fontWeight = FontWeight.Bold,
@@ -2456,12 +2991,39 @@ internal fun PhotoEditorScreen(
                                                                     padHeight = 88.dp,
                                                                     showQuickSwatches = true,
                                                                     onDraggingChange = { isAnySliderDragging = it },
+                                                                    onToggleColorPop = {
+                                                                        val nextPop = !tc.colorPop
+                                                                        val nextSat = if (nextPop && tc.deltaSat <= -0.80f) 0f else tc.deltaSat
+                                                                        editConfig = editConfig.copy(
+                                                                            targetedColor = tc.copy(
+                                                                                colorPop = nextPop,
+                                                                                deltaSat = nextSat
+                                                                            )
+                                                                        )
+                                                                        showEditorStatus(
+                                                                            context.getString(
+                                                                                if (nextPop) R.string.status_color_pop_on else R.string.status_color_pop_off
+                                                                            )
+                                                                        )
+                                                                    },
+                                                                    onResetAll = {
+                                                                        editConfig = editConfig.copy(
+                                                                            targetedColor = tc.copy(
+                                                                                deltaHue = 0f,
+                                                                                deltaSat = 0f,
+                                                                                deltaLum = 0f,
+                                                                                colorPop = false
+                                                                            )
+                                                                        )
+                                                                    },
                                                                     onColorTransformChange = { dHue, dSat, dLum ->
+                                                                        val clearPop = dSat <= -0.85f && tc.colorPop
                                                                         editConfig = editConfig.copy(
                                                                             targetedColor = tc.copy(
                                                                                 deltaHue = dHue,
                                                                                 deltaSat = dSat,
-                                                                                deltaLum = dLum
+                                                                                deltaLum = dLum,
+                                                                                colorPop = if (clearPop) false else tc.colorPop
                                                                             )
                                                                         )
                                                                     }
@@ -2853,6 +3415,7 @@ internal fun PhotoEditorScreen(
                         leadingIcon = { tint -> ResetIcon(tint = tint, modifier = Modifier.size(13.dp)) },
                         onClick = {
                             editConfig = PhotoEditConfig()
+                            activePresetName = null
                             isSpotWbActive = false
                             isPipetteActive = false
                             showEditorStatus(context.getString(R.string.editor_reset_done))
@@ -2868,6 +3431,223 @@ internal fun PhotoEditorScreen(
                     leadingIcon = { tint -> SaveIcon(tint = tint, modifier = Modifier.size(13.dp)) },
                     onClick = { exportPhoto(andShare = false) }
                 )
+            }
+        }
+    }
+
+    // Canlı Önizlemeli Kaydetme & Paylaşım Stili Diyaloğu (Sade / Film Çerçevesi / Öncesi-Sonrası Bölünmüş / İkili Kolaj)
+    if (showExportStyleDialog && hasPhoto) {
+        var previewCardBmp by remember { mutableStateOf<Bitmap?>(null) }
+
+        LaunchedEffect(exportStyle, editConfig, sourcePreviewBitmap, activePresetName) {
+            val baseSrc = sourcePreviewBitmap ?: return@LaunchedEffect
+            val rendered = withContext(Dispatchers.Default) {
+                var scaledOrig: Bitmap? = null
+                var gradedPrev: Bitmap? = null
+                try {
+                    val maxPrev = 520
+                    val scale = (maxPrev.toFloat() / maxOf(baseSrc.width, baseSrc.height).coerceAtLeast(1)).coerceAtMost(1f)
+                    val pw = (baseSrc.width * scale).roundToInt().coerceAtLeast(64)
+                    val ph = (baseSrc.height * scale).roundToInt().coerceAtLeast(64)
+                    scaledOrig = Bitmap.createScaledBitmap(baseSrc, pw, ph, true)
+                    gradedPrev = applyFullPhotoEditToBitmap(scaledOrig, editConfig)
+                    val caption = "${baseSrc.width}×${baseSrc.height}  ·  λ ${liveHistogram.peakWavelengthNm}nm"
+                    val out = buildExportStyleBitmap(
+                        context = context,
+                        original = scaledOrig,
+                        graded = gradedPrev,
+                        style = exportStyle,
+                        config = editConfig,
+                        activePresetName = activePresetName,
+                        metaCaption = caption
+                    )
+                    if (out === gradedPrev) out.copy(Bitmap.Config.ARGB_8888, false) else out
+                } catch (_: Throwable) {
+                    null
+                } finally {
+                    if (gradedPrev != null && gradedPrev !== scaledOrig) gradedPrev.recycle()
+                    scaledOrig?.recycle()
+                }
+            }
+            previewCardBmp = rendered
+        }
+
+        Dialog(onDismissRequest = { showExportStyleDialog = false }) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(20.dp))
+                    .background(IrPalette.SurfaceElevated)
+                    .border(1.dp, IrPalette.BorderBright, RoundedCornerShape(20.dp))
+                    .padding(14.dp),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stringResource(R.string.export_style_title),
+                        color = IrPalette.TextPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "✕",
+                        color = IrPalette.TextSecondary,
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        modifier = Modifier
+                            .clip(CircleShape)
+                            .clickable { showExportStyleDialog = false }
+                            .padding(horizontal = 8.dp, vertical = 4.dp)
+                    )
+                }
+
+                // Canlı kart önizlemesi
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(210.dp)
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(Color(0xFF06080D))
+                        .border(0.9.dp, IrPalette.BorderSubtle, RoundedCornerShape(14.dp))
+                        .padding(6.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    val bmp = previewCardBmp
+                    if (bmp != null && !bmp.isRecycled) {
+                        Image(
+                            bitmap = bmp.asImageBitmap(),
+                            contentDescription = stringResource(R.string.export_style_title),
+                            contentScale = ContentScale.Fit,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                    } else {
+                        CircularProgressIndicator(
+                            color = IrPalette.IrTeal,
+                            strokeWidth = 2.dp,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                }
+
+                // 4 Stil Seçeneği (2×2 ızgara)
+                val styleItems = listOf(
+                    Triple(ExportLayoutStyle.ORIGINAL, R.string.export_style_clean, R.string.export_style_clean_desc),
+                    Triple(ExportLayoutStyle.FILM_FRAME, R.string.export_style_film, R.string.export_style_film_desc),
+                    Triple(ExportLayoutStyle.BEFORE_AFTER, R.string.export_style_split, R.string.export_style_split_desc),
+                    Triple(ExportLayoutStyle.SIDE_BY_SIDE, R.string.export_style_collage, R.string.export_style_collage_desc)
+                )
+                Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
+                    styleItems.chunked(2).forEach { pair ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        ) {
+                            pair.forEach { (style, titleRes, descRes) ->
+                                val selected = exportStyle == style
+                                Column(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .background(if (selected) IrPalette.IrTeal.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f))
+                                        .border(
+                                            width = if (selected) 1.4.dp else 0.8.dp,
+                                            color = if (selected) IrPalette.IrTeal else IrPalette.BorderSubtle,
+                                            shape = RoundedCornerShape(12.dp)
+                                        )
+                                        .clickable {
+                                            exportStyle = style
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        }
+                                        .padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(titleRes),
+                                        color = if (selected) IrPalette.IrTeal else IrPalette.TextPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                    Text(
+                                        text = stringResource(descRes),
+                                        color = IrPalette.TextSecondary,
+                                        fontSize = 10.sp,
+                                        lineHeight = 12.sp,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Alt Aksiyonlar: Kaydet ve Kaydet & Paylaş
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            val chosen = exportStyle
+                            showExportStyleDialog = false
+                            exportPhoto(andShare = false, styleOverride = chosen)
+                        },
+                        enabled = !isSavingPhoto,
+                        shape = RoundedCornerShape(12.dp),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, IrPalette.IrAmber.copy(alpha = 0.75f)),
+                        modifier = Modifier.weight(1f).height(42.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            SaveIcon(tint = IrPalette.IrAmber, modifier = Modifier.size(14.dp))
+                            Text(
+                                text = stringResource(R.string.editor_save),
+                                color = IrPalette.IrAmber,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Button(
+                        onClick = {
+                            val chosen = exportStyle
+                            showExportStyleDialog = false
+                            exportPhoto(andShare = true, styleOverride = chosen)
+                        },
+                        enabled = !isSavingPhoto,
+                        colors = ButtonDefaults.buttonColors(containerColor = IrPalette.IrTeal),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.weight(1.25f).height(42.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                        ) {
+                            ShareIcon(tint = Color.Black, modifier = Modifier.size(14.dp))
+                            Text(
+                                text = stringResource(R.string.export_style_save_share),
+                                color = Color.Black,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
             }
         }
     }

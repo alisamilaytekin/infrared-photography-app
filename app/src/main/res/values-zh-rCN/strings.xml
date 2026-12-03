@@ -298,4 +298,26 @@
     <string name="editor_try_sample">用示例照片立即体验</string>
     <string name="settings_open_showcase">实时换色互动演示</string>
     <string name="cd_color_showcase">打开实时换色演示</string>
+
+    <!-- Color Pop, Export Collage Styles & In-App Review -->
+    <string name="color_pop_label">留色</string>
+    <string name="status_color_pop_on">单色保留已开启 — 背景转为黑白</string>
+    <string name="status_color_pop_off">单色保留已关闭</string>
+    <string name="export_style_btn">边框</string>
+    <string name="export_style_film_short">胶片</string>
+    <string name="export_style_split_short">对比</string>
+    <string name="export_style_collage_short">拼图</string>
+    <string name="export_style_title">保存与分享样式</string>
+    <string name="export_style_clean">纯净原图</string>
+    <string name="export_style_clean_desc">全分辨率导出，无边框</string>
+    <string name="export_style_film">胶片相框</string>
+    <string name="export_style_film_desc">画廊白边、SpectraS 与 EXIF</string>
+    <string name="export_style_split">前后分屏</string>
+    <string name="export_style_split_desc">50/50 对半对比卡片</string>
+    <string name="export_style_collage">双图拼图</string>
+    <string name="export_style_collage_desc">前后效果并排展示</string>
+    <string name="export_badge_before">修图前</string>
+    <string name="export_badge_after">修图后</string>
+    <string name="export_style_save_share">保存并分享</string>
+    <string name="settings_rate_app">在 Google Play 为 SpectraS 评分</string>
 </resources>

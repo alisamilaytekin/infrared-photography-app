@@ -298,4 +298,26 @@
     <string name="editor_try_sample">Essayer avec Photo Démo</string>
     <string name="settings_open_showcase">Démo Interactive de Couleur</string>
     <string name="cd_color_showcase">Ouvrir la démo couleur</string>
+
+    <!-- Color Pop, Export Collage Styles & In-App Review -->
+    <string name="color_pop_label">Color Pop</string>
+    <string name="status_color_pop_on">Color Pop ACTIVÉ — arrière-plan N&amp;B</string>
+    <string name="status_color_pop_off">Color Pop DÉSACTIVÉ</string>
+    <string name="export_style_btn">Cadre</string>
+    <string name="export_style_film_short">Film</string>
+    <string name="export_style_split_short">Av/Ap</string>
+    <string name="export_style_collage_short">Collage</string>
+    <string name="export_style_title">Style d\'export &amp; partage</string>
+    <string name="export_style_clean">Photo pure</string>
+    <string name="export_style_clean_desc">Pleine résolution, sans bordure</string>
+    <string name="export_style_film">Cadre Film</string>
+    <string name="export_style_film_desc">Cadre galerie, SpectraS &amp; EXIF</string>
+    <string name="export_style_split">Avant / Après</string>
+    <string name="export_style_split_desc">Carte comparative 50/50</string>
+    <string name="export_style_collage">Double Collage</string>
+    <string name="export_style_collage_desc">Avant et après côte à côte</string>
+    <string name="export_badge_before">AVANT</string>
+    <string name="export_badge_after">APRÈS</string>
+    <string name="export_style_save_share">Enregistrer &amp; Partager</string>
+    <string name="settings_rate_app">Noter SpectraS sur Google Play</string>
 </resources>

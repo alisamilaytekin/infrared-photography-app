@@ -298,4 +298,26 @@
     <string name="editor_try_sample">サンプル写真で試す</string>
     <string name="settings_open_showcase">ライブ色変更デモを開く</string>
     <string name="cd_color_showcase">色変更デモを開く</string>
+
+    <!-- Color Pop, Export Collage Styles & In-App Review -->
+    <string name="color_pop_label">カラーポップ</string>
+    <string name="status_color_pop_on">カラーポップ ON — 背景をモノクロ化</string>
+    <string name="status_color_pop_off">カラーポップ OFF</string>
+    <string name="export_style_btn">枠</string>
+    <string name="export_style_film_short">フィルム</string>
+    <string name="export_style_split_short">比較</string>
+    <string name="export_style_collage_short">コラージュ</string>
+    <string name="export_style_title">保存・共有スタイル</string>
+    <string name="export_style_clean">通常写真</string>
+    <string name="export_style_clean_desc">フル解像度・フレームなし</string>
+    <string name="export_style_film">フィルム枠</string>
+    <string name="export_style_film_desc">ギャラリー枠・SpectraS・EXIF</string>
+    <string name="export_style_split">ビフォー / アフター</string>
+    <string name="export_style_split_desc">左右50/50の分割比較カード</string>
+    <string name="export_style_collage">2枚コラージュ</string>
+    <string name="export_style_collage_desc">加工前後を並べて比較</string>
+    <string name="export_badge_before">BEFORE</string>
+    <string name="export_badge_after">AFTER</string>
+    <string name="export_style_save_share">保存して共有</string>
+    <string name="settings_rate_app">Google PlayでSpectraSを評価</string>
 </resources>

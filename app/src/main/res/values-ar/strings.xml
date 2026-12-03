@@ -298,4 +298,26 @@
     <string name="editor_try_sample">جرّب بصورة تجريبية</string>
     <string name="settings_open_showcase">العرض التفاعلي لتغيير الألوان</string>
     <string name="cd_color_showcase">فتح عرض تغيير الألوان</string>
+
+    <!-- Color Pop, Export Collage Styles & In-App Review -->
+    <string name="color_pop_label">لون بارز</string>
+    <string name="status_color_pop_on">عزل اللون مُفعّل — الخلفية أبيض وأسود</string>
+    <string name="status_color_pop_off">تم إيقاف عزل اللون</string>
+    <string name="export_style_btn">إطار</string>
+    <string name="export_style_film_short">فيلم</string>
+    <string name="export_style_split_short">مقارنة</string>
+    <string name="export_style_collage_short">كولاج</string>
+    <string name="export_style_title">نمط الحفظ والمشاركة</string>
+    <string name="export_style_clean">صورة صافية</string>
+    <string name="export_style_clean_desc">دقة كاملة بدون إطارات</string>
+    <string name="export_style_film">إطار فيلم</string>
+    <string name="export_style_film_desc">إطار معرض مع SpectraS و EXIF</string>
+    <string name="export_style_split">قبل / بعد</string>
+    <string name="export_style_split_desc">بطاقة مقارنة مقسومة 50/50</string>
+    <string name="export_style_collage">كولاج ثنائي</string>
+    <string name="export_style_collage_desc">قبل وبعد جنباً إلى جنب</string>
+    <string name="export_badge_before">قبل</string>
+    <string name="export_badge_after">بعد</string>
+    <string name="export_style_save_share">حفظ ومشاركة</string>
+    <string name="settings_rate_app">قيّم SpectraS على Google Play</string>
 </resources>

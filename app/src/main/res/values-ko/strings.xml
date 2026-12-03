@@ -298,4 +298,26 @@
     <string name="editor_try_sample">샘플 사진으로 바로 체험</string>
     <string name="settings_open_showcase">실시간 색상 변경 체험 데모</string>
     <string name="cd_color_showcase">색상 변경 데모 열기</string>
+
+    <!-- Color Pop, Export Collage Styles & In-App Review -->
+    <string name="color_pop_label">컬러 팝</string>
+    <string name="status_color_pop_on">컬러 팝 켜짐 — 배경 흑백 전환</string>
+    <string name="status_color_pop_off">컬러 팝 꺼짐</string>
+    <string name="export_style_btn">프레임</string>
+    <string name="export_style_film_short">필름</string>
+    <string name="export_style_split_short">비교</string>
+    <string name="export_style_collage_short">콜라주</string>
+    <string name="export_style_title">저장 및 공유 스타일</string>
+    <string name="export_style_clean">원본 사진</string>
+    <string name="export_style_clean_desc">테두리 없는 고화질 저장</string>
+    <string name="export_style_film">필름 프레임</string>
+    <string name="export_style_film_desc">갤러리 테두리, SpectraS 및 EXIF</string>
+    <string name="export_style_split">전 / 후 분할</string>
+    <string name="export_style_split_desc">50/50 분할 비교 카드</string>
+    <string name="export_style_collage">듀얼 콜라주</string>
+    <string name="export_style_collage_desc">전/후 나란히 비교 카드</string>
+    <string name="export_badge_before">BEFORE</string>
+    <string name="export_badge_after">AFTER</string>
+    <string name="export_style_save_share">저장 및 공유</string>
+    <string name="settings_rate_app">Google Play에서 SpectraS 평가하기</string>
 </resources>

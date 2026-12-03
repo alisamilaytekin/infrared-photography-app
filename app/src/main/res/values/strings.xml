@@ -298,4 +298,26 @@
     <string name="editor_try_sample">Try with Sample Photo</string>
     <string name="settings_open_showcase">Color Swap Interactive Demo</string>
     <string name="cd_color_showcase">Open Color Swap demo</string>
+
+    <!-- Color Pop, Export Collage Styles & In-App Review -->
+    <string name="color_pop_label">Color Pop</string>
+    <string name="status_color_pop_on">Color Pop ON — background turned B&amp;W</string>
+    <string name="status_color_pop_off">Color Pop OFF</string>
+    <string name="export_style_btn">Frame</string>
+    <string name="export_style_film_short">Film</string>
+    <string name="export_style_split_short">B/A</string>
+    <string name="export_style_collage_short">Collage</string>
+    <string name="export_style_title">Export &amp; Share Style</string>
+    <string name="export_style_clean">Clean Photo</string>
+    <string name="export_style_clean_desc">Full-res photo, no borders</string>
+    <string name="export_style_film">Film Frame</string>
+    <string name="export_style_film_desc">Gallery border, SpectraS &amp; EXIF</string>
+    <string name="export_style_split">Before / After</string>
+    <string name="export_style_split_desc">50/50 split comparison card</string>
+    <string name="export_style_collage">Dual Collage</string>
+    <string name="export_style_collage_desc">Side-by-side before &amp; after</string>
+    <string name="export_badge_before">BEFORE</string>
+    <string name="export_badge_after">AFTER</string>
+    <string name="export_style_save_share">Save &amp; Share</string>
+    <string name="settings_rate_app">Rate SpectraS on Google Play</string>
 </resources>

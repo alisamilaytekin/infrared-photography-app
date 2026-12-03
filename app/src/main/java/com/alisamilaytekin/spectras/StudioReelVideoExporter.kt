@@ -215,7 +215,7 @@ internal object StudioReelVideoExporter {
             val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
             val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = AndroidColor.argb(65, 255, 255, 255)
-                style = Paint.Style.STROKE
+                this.style = Paint.Style.STROKE
                 strokeWidth = 2.2f
             }
             val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -447,7 +447,7 @@ internal object StudioReelVideoExporter {
                         if (dotRightX > photoRect.left + brandPaint.measureText("SPECTRAS") + dotR * 4.5f) {
                             val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG)
                             val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                                style = Paint.Style.STROKE
+                                this.style = Paint.Style.STROKE
                                 color = AndroidColor.argb(220, 255, 255, 255)
                                 strokeWidth = 2f
                             }

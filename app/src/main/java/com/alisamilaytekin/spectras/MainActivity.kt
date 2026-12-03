@@ -358,12 +358,13 @@ internal enum class AppMode { AUTO, PRO, STUDIO }
 internal enum class ExperienceMode(val prefKey: String) {
     COLOR_SWAP("color_swap"),
     AESTHETIC("aesthetic"),
-    IR_LAB("ir_lab"),
     PRO("pro");
 
     companion object {
-        fun fromKey(key: String?): ExperienceMode =
-            entries.firstOrNull { it.prefKey == key } ?: COLOR_SWAP
+        fun fromKey(key: String?): ExperienceMode = when (key) {
+            "ir_lab" -> PRO
+            else -> entries.firstOrNull { it.prefKey == key } ?: COLOR_SWAP
+        }
     }
 }
 
@@ -1414,7 +1415,6 @@ internal fun getAllBuiltInPresetsForMode(mode: ExperienceMode): List<CameraPrese
     val ordered = when (mode) {
         ExperienceMode.COLOR_SWAP -> AESTHETIC_PRESETS + BUILT_IN_SIGNATURE_PRESETS + IR_LAB_PRESETS
         ExperienceMode.AESTHETIC -> AESTHETIC_PRESETS + BUILT_IN_SIGNATURE_PRESETS + IR_LAB_PRESETS
-        ExperienceMode.IR_LAB -> IR_LAB_PRESETS + BUILT_IN_SIGNATURE_PRESETS + AESTHETIC_PRESETS
         ExperienceMode.PRO -> BUILT_IN_SIGNATURE_PRESETS + IR_LAB_PRESETS + AESTHETIC_PRESETS
     }
     return ordered.distinctBy { it.name }
@@ -3555,7 +3555,7 @@ fun CameraScreen(
     var studioPhotoNonce by remember { mutableIntStateOf(incomingEditNonce) }
     var studioOpenPickerOnStart by remember { mutableStateOf(false) }
     var isAutoMode by remember { mutableStateOf(true) }
-    var pendingIrLabAutoSeed by remember { mutableStateOf(experienceMode == ExperienceMode.IR_LAB) }
+    var pendingProAutoSeed by remember { mutableStateOf(experienceMode == ExperienceMode.PRO) }
     var useFrontCamera by remember { mutableStateOf(false) }
     var mirrorFrontCamera by remember {
         mutableStateOf(sharedPrefs.getBoolean("mirror_front_camera", false))
@@ -3585,7 +3585,7 @@ fun CameraScreen(
     var isMultiBandMode by remember { mutableStateOf(false) }
     var activeBandSubSlider by remember { mutableStateOf(PointColorSubSlider.TON) }
     var colorBandsConfig by remember { mutableStateOf(ColorBandsConfig()) }
-    var isDeckCollapsed by remember { mutableStateOf(experienceMode == ExperienceMode.IR_LAB) }
+    var isDeckCollapsed by remember { mutableStateOf(false) }
     var isAnySliderDragging by remember { mutableStateOf(false) }
     var gridGuideMode by remember {
         mutableStateOf(GridGuideMode.fromKey(sharedPrefs.getString("grid_guide_mode", null)))
@@ -5516,14 +5516,14 @@ fun CameraScreen(
         }
     }
 
-    LaunchedEffect(cameraReady, pendingIrLabAutoSeed, isStudioMode, experienceMode) {
-        if (!pendingIrLabAutoSeed || isStudioMode || !cameraReady || experienceMode != ExperienceMode.IR_LAB) {
+    LaunchedEffect(cameraReady, pendingProAutoSeed, isStudioMode, experienceMode) {
+        if (!pendingProAutoSeed || isStudioMode || !cameraReady || experienceMode != ExperienceMode.PRO) {
             return@LaunchedEffect
         }
         val startMs = System.currentTimeMillis()
-        while (pendingIrLabAutoSeed && experienceMode == ExperienceMode.IR_LAB && !currentIsStudioMode && cameraReady) {
+        while (pendingProAutoSeed && experienceMode == ExperienceMode.PRO && !currentIsStudioMode && cameraReady) {
             if (!isAutoMode) {
-                pendingIrLabAutoSeed = false
+                pendingProAutoSeed = false
                 return@LaunchedEffect
             }
             val elapsed = System.currentTimeMillis() - startMs
@@ -5542,7 +5542,7 @@ fun CameraScreen(
                     kelvinValue = clampedK
                     tintValue = clampedT
                 }
-                pendingIrLabAutoSeed = false
+                pendingProAutoSeed = false
                 isAutoMode = false
                 updatePreviewSettings()
                 return@LaunchedEffect
@@ -5595,7 +5595,6 @@ fun CameraScreen(
     val strModePro = stringResource(R.string.mode_pro)
     val strModeStudio = stringResource(R.string.mode_studio)
     val strModeCameraShort = stringResource(R.string.mode_camera_short)
-    val strModeIrShort = stringResource(R.string.mode_ir_short)
     val strSettingsCd = stringResource(R.string.cd_settings)
     val strBadgeAeLock = stringResource(R.string.badge_ae_lock)
     val strWbShort = stringResource(R.string.label_wb_short)
@@ -5741,7 +5740,7 @@ fun CameraScreen(
         isDeckCollapsed = false
         when (newMode) {
             ExperienceMode.COLOR_SWAP -> {
-                pendingIrLabAutoSeed = false
+                pendingProAutoSeed = false
                 showZebra = false
                 aeLockEnabled = false
                 activeLookGrade = LookGradeParams()
@@ -5756,41 +5755,30 @@ fun CameraScreen(
                 updatePreviewSettings()
             }
             ExperienceMode.AESTHETIC -> {
-                pendingIrLabAutoSeed = false
+                pendingProAutoSeed = false
                 showZebra = false
                 aeLockEnabled = false
                 applyAestheticPreset(selectedAestheticPreset, aestheticFilterStrength)
             }
-            ExperienceMode.IR_LAB -> {
-                // Kızılötesi modu kırmızı Aerochrome filtresiyle değil normal renklerle ve
-                // kompakt White Balance · Exposure · Color · Metering sekme şeridi küçültülmüş şekilde başlar.
-                contrastValue = DEFAULT_CONTRAST
-                saturationValue = DEFAULT_SATURATION
-                channelSwapEnabled = false
-                colorBandsConfig = ColorBandsConfig()
-                targetedColorConfig = TargetedColorConfig()
-                activeLookGrade = LookGradeParams()
-                activeTab = ControlTab.BD
-                isDeckCollapsed = true
-                if (holder.hasRealHardwareGains && holder.hasRealAutoTransform) {
-                    val (seedK, seedT) = gainsToKelvinTint(holder.lastHardwareGains)
-                    val clampedK = seedK.coerceIn(KELVIN_MIN, KELVIN_MAX)
-                    val clampedT = seedT.coerceIn(-100f, 100f)
-                    liveAutoKelvin = clampedK
-                    liveAutoTint = clampedT
-                    kelvinValue = clampedK
-                    tintValue = clampedT
-                    pendingIrLabAutoSeed = false
-                    isAutoMode = false
-                } else {
-                    isAutoMode = true
-                    pendingIrLabAutoSeed = true
-                }
-                updatePreviewSettings()
-            }
             ExperienceMode.PRO -> {
-                pendingIrLabAutoSeed = false
                 activeLookGrade = LookGradeParams()
+                if (isAutoMode) {
+                    if (holder.hasRealHardwareGains && holder.hasRealAutoTransform) {
+                        val (seedK, seedT) = gainsToKelvinTint(holder.lastHardwareGains)
+                        val clampedK = seedK.coerceIn(KELVIN_MIN, KELVIN_MAX)
+                        val clampedT = seedT.coerceIn(-100f, 100f)
+                        liveAutoKelvin = clampedK
+                        liveAutoTint = clampedT
+                        kelvinValue = clampedK
+                        tintValue = clampedT
+                        pendingProAutoSeed = false
+                        isAutoMode = false
+                    } else {
+                        pendingProAutoSeed = true
+                    }
+                } else {
+                    pendingProAutoSeed = false
+                }
                 updatePreviewSettings()
             }
         }
@@ -5798,7 +5786,6 @@ fun CameraScreen(
             val modeTitle = when (newMode) {
                 ExperienceMode.COLOR_SWAP -> context.getString(R.string.exp_color_swap_title)
                 ExperienceMode.AESTHETIC -> context.getString(R.string.exp_aesthetic_title)
-                ExperienceMode.IR_LAB -> context.getString(R.string.exp_ir_title)
                 ExperienceMode.PRO -> context.getString(R.string.exp_pro_title)
             }
             showStatus(context.getString(R.string.status_exp_mode_changed, modeTitle))
@@ -5915,20 +5902,22 @@ fun CameraScreen(
                             isPickerActive = false
                             isColorPipetteActive = false
                             isExposureBoxPicking = false
+                            pendingProAutoSeed = false
                             activeLookGrade = LookGradeParams()
                             isAutoMode = true
                             updatePreviewSettings()
                         }
                     )
                     ModeSegmentItem(
-                        text = if (experienceMode == ExperienceMode.IR_LAB) strModeIrShort else strModePro,
+                        text = strModePro,
                         selected = !isAutoMode,
-                        activeColor = if (experienceMode == ExperienceMode.IR_LAB) IrPalette.IrCoral else IrPalette.IrAmber,
+                        activeColor = IrPalette.IrAmber,
                         enabled = true,
                         onClick = {
                             isPickerActive = false
                             isColorPipetteActive = false
                             isExposureBoxPicking = false
+                            pendingProAutoSeed = false
                             if (isAutoMode) {
                                 kelvinValue = liveAutoKelvin.coerceIn(KELVIN_MIN, KELVIN_MAX)
                                 tintValue = liveAutoTint.coerceIn(-100f, 100f)
@@ -6069,7 +6058,6 @@ fun CameraScreen(
                     accentColor = when (experienceMode) {
                         ExperienceMode.COLOR_SWAP -> IrPalette.IrTeal
                         ExperienceMode.AESTHETIC -> IrPalette.IrMagenta
-                        ExperienceMode.IR_LAB -> IrPalette.IrCoral
                         ExperienceMode.PRO -> IrPalette.IrAmber
                     },
                     contentDesc = strSettingsCd,
@@ -7279,9 +7267,9 @@ fun CameraScreen(
                     }
                 }
 
-                // B) IR LAB & PRO MOD Yarı Saydam Yüzen Kontrol Paneli (White Balance · Exposure · Color · Metering)
+                // B) PRO & IR LAB MOD Yarı Saydam Yüzen Kontrol Paneli (White Balance · Exposure · Color · Metering)
                 AnimatedVisibility(
-                    visible = (experienceMode == ExperienceMode.PRO || experienceMode == ExperienceMode.IR_LAB) &&
+                    visible = experienceMode == ExperienceMode.PRO &&
                         !isAutoMode && !isPickerActive && !isColorPipetteActive,
                     enter = fadeIn(tween(170)) + slideInVertically(tween(190)) { it / 3 },
                     exit = fadeOut(tween(140)) + slideOutVertically(tween(160)) { it / 3 }
@@ -8564,9 +8552,9 @@ fun CameraScreen(
                                     holder.lastAutoColorTransform = null
                                     holder.hasRealHardwareGains = false
                                     holder.lastAwbState = CaptureResult.CONTROL_AWB_STATE_INACTIVE
-                                    if (experienceMode == ExperienceMode.IR_LAB && !isAutoMode) {
+                                    if (experienceMode == ExperienceMode.PRO && !isAutoMode) {
                                         isAutoMode = true
-                                        pendingIrLabAutoSeed = true
+                                        pendingProAutoSeed = true
                                     }
                                     manualFocusActive = false
                                     holder.manualFocusActive = false
@@ -8755,7 +8743,6 @@ fun CameraScreen(
             targetValue = when (pickedWelcomeMode) {
                 ExperienceMode.COLOR_SWAP -> IrPalette.IrTeal
                 ExperienceMode.AESTHETIC -> IrPalette.IrMagenta
-                ExperienceMode.IR_LAB -> IrPalette.IrCoral
                 ExperienceMode.PRO -> IrPalette.IrAmber
             },
             animationSpec = tween(220),
@@ -8851,14 +8838,6 @@ fun CameraScreen(
                         R.string.exp_aesthetic_title,
                         R.string.exp_aesthetic_desc,
                         R.string.exp_aesthetic_tags
-                    ),
-                    listOf(
-                        ExperienceMode.IR_LAB,
-                        IrPalette.IrCoral,
-                        R.drawable.mode_ir_lab,
-                        R.string.exp_ir_title,
-                        R.string.exp_ir_desc,
-                        R.string.exp_ir_tags
                     ),
                     listOf(
                         ExperienceMode.PRO,
@@ -9017,7 +8996,6 @@ fun CameraScreen(
                 val pickedTitle = when (pickedWelcomeMode) {
                     ExperienceMode.COLOR_SWAP -> stringResource(R.string.exp_color_swap_title)
                     ExperienceMode.AESTHETIC -> stringResource(R.string.exp_aesthetic_title)
-                    ExperienceMode.IR_LAB -> stringResource(R.string.exp_ir_title)
                     ExperienceMode.PRO -> stringResource(R.string.exp_pro_title)
                 }
                 Button(
@@ -9503,7 +9481,6 @@ fun CameraScreen(
                     val expItems = listOf(
                         Triple(ExperienceMode.COLOR_SWAP, IrPalette.IrTeal, R.string.exp_color_swap_title to R.string.exp_color_swap_tags),
                         Triple(ExperienceMode.AESTHETIC, IrPalette.IrMagenta, R.string.exp_aesthetic_title to R.string.exp_aesthetic_tags),
-                        Triple(ExperienceMode.IR_LAB, IrPalette.IrCoral, R.string.exp_ir_title to R.string.exp_ir_tags),
                         Triple(ExperienceMode.PRO, IrPalette.IrAmber, R.string.exp_pro_title to R.string.exp_pro_tags)
                     )
                     items(expItems, key = { it.first.prefKey }) { (mode, accent, resPair) ->

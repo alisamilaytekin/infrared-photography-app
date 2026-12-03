@@ -224,7 +224,6 @@
     <!-- Mode Pengalaman & Pengaturan -->
     <string name="cd_settings">Pengaturan dan bahasa</string>
     <string name="mode_camera_short">Kamera</string>
-    <string name="mode_ir_short">IR Lab</string>
     <string name="welcome_title">Pilih Gaya Memotret Anda</string>
     <string name="welcome_subtitle">Atur tampilan awal SpectraS. Ubah mode atau bahasa kapan saja di Pengaturan.</string>
     <string name="welcome_start">Mulai</string>
@@ -234,13 +233,9 @@
     <string name="exp_aesthetic_desc">Potret Auto-HDR tajam dengan Portra 400, Kodak Gold, Rose Gold, Classic Cuban &amp; kontrol intensitas</string>
     <string name="exp_aesthetic_tags">Potret · Film · Kulit Tajam</string>
 
-    <string name="exp_ir_title">Inframerah (IR Lab)</string>
-    <string name="exp_ir_desc">Alur kerja inframerah dengan 1 ketuk Merah↔Biru, profil 590–850nm &amp; putih dedaunan</string>
-    <string name="exp_ir_tags">Aerochrome · 590–850nm · R↔B</string>
-
-    <string name="exp_pro_title">Kamera Pro</string>
-    <string name="exp_pro_desc">Kontrol manual penuh, Mixer Warna 12 pita, Pilih Warna 360°, Kunci Cahaya &amp; RAW DNG</string>
-    <string name="exp_pro_tags">RAW · Manual · Mixer Warna</string>
+    <string name="exp_pro_title">Pro &amp; Inframerah (IR)</string>
+    <string name="exp_pro_desc">Kontrol manual penuh, Mixer 12 pita, tukar Merah↔Biru, profil IR 590–850nm &amp; RAW DNG</string>
+    <string name="exp_pro_tags">RAW · Manual · IR 590–850nm · R↔B</string>
 
     <string name="settings_title">Pengaturan</string>
     <string name="settings_exp_section">Mode Kamera</string>

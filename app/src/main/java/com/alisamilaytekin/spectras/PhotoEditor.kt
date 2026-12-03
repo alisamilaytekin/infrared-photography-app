@@ -1213,9 +1213,9 @@ internal fun PhotoEditorScreen(
                         onClick = { onSwitchToCamera(false) }
                     )
                     ModeSegmentItem(
-                        text = if (experienceMode == ExperienceMode.IR_LAB) stringResource(R.string.mode_ir_short) else strModePro,
+                        text = strModePro,
                         selected = false,
-                        activeColor = if (experienceMode == ExperienceMode.IR_LAB) IrPalette.IrCoral else IrPalette.IrAmber,
+                        activeColor = IrPalette.IrAmber,
                         enabled = true,
                         onClick = { onSwitchToCamera(true) }
                     )

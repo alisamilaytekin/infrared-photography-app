@@ -224,7 +224,6 @@
     <!-- 촬영 스타일 및 설정 -->
     <string name="cd_settings">설정 및 언어</string>
     <string name="mode_camera_short">카메라</string>
-    <string name="mode_ir_short">IR Lab</string>
     <string name="welcome_title">촬영 스타일을 선택하세요</string>
     <string name="welcome_subtitle">SpectraS의 시작 화면을 맞춤 설정하세요. 모드와 언어는 설정에서 언제든 바꿀 수 있습니다.</string>
     <string name="welcome_start">시작하기</string>
@@ -234,13 +233,9 @@
     <string name="exp_aesthetic_desc">Portra 400, Kodak Gold, Rose Gold, Classic Cuban과 실시간 강도 조절이 포함된 선명한 Auto-HDR 인물 모드</string>
     <string name="exp_aesthetic_tags">인물 · 필름 · 선명한 피부</string>
 
-    <string name="exp_ir_title">적외선 (IR Lab)</string>
-    <string name="exp_ir_desc">원탭 빨강↔파랑 전환, 590–850nm 프로파일 및 나뭇잎 화이트밸런스 전용 IR 워크플로</string>
-    <string name="exp_ir_tags">Aerochrome · 590–850nm · R↔B</string>
-
-    <string name="exp_pro_title">프로 카메라</string>
-    <string name="exp_pro_desc">완전 수동 제어, 12밴드 색상 믹서, 360° 색상 선택, 빛 잠금 및 RAW DNG 촬영</string>
-    <string name="exp_pro_tags">RAW · 수동 · 색상 믹서</string>
+    <string name="exp_pro_title">프로 &amp; 적외선 (IR)</string>
+    <string name="exp_pro_desc">완전 수동 제어, 12밴드 믹서, 빨강↔파랑 전환, 590–850nm IR 프로파일 및 RAW DNG</string>
+    <string name="exp_pro_tags">RAW · 수동 · IR 590–850nm · R↔B</string>
 
     <string name="settings_title">설정</string>
     <string name="settings_exp_section">촬영 모드</string>

@@ -54,6 +54,8 @@ internal object StudioReelVideoExporter {
         config: PhotoEditConfig,
         style: StudioReelStyle,
         activePresetName: String?,
+        activeLut: CubeLutData? = null,
+        lutIntensity: Float = 1f,
         onProgress: (Float) -> Unit
     ): Uri? {
         val tempFile = File(context.cacheDir, "spectras_reel_${System.currentTimeMillis()}.mp4")
@@ -111,7 +113,12 @@ internal object StudioReelVideoExporter {
             val photoClipPath = Path().apply { addRoundRect(photoRect, cornerR, cornerR, Path.Direction.CW) }
 
             scaledOrig = Bitmap.createScaledBitmap(sourceBitmap, drawW, drawH, true)
-            scaledGraded = applyFullPhotoEditToBitmap(scaledOrig, config)
+            scaledGraded = applyFullPhotoEditToBitmap(
+                source = scaledOrig,
+                config = config,
+                activeLut = activeLut,
+                lutIntensity = lutIntensity
+            )
 
             // Prepare fast pixel cache for animated Color Cycle or Color Pop Reveal
             val tc = config.targetedColor

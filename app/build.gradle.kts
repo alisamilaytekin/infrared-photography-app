@@ -121,4 +121,5 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.fragment:fragment:1.8.5")
     implementation("com.google.android.play:review-ktx:2.0.2")
+    implementation("com.google.zxing:core:3.5.3")
 }

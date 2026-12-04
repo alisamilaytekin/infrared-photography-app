@@ -1,5 +1,6 @@
 package com.alisamilaytekin.spectras
 
+import android.graphics.Bitmap
 import android.graphics.SurfaceTexture
 import android.opengl.EGL14
 import android.opengl.EGLConfig
@@ -9,6 +10,7 @@ import android.opengl.EGLExt
 import android.opengl.EGLSurface
 import android.opengl.GLES11Ext
 import android.opengl.GLES20
+import android.opengl.GLUtils
 import android.opengl.Matrix
 import android.os.Build
 import android.os.Handler
@@ -20,114 +22,212 @@ import java.nio.ByteOrder
 import java.nio.FloatBuffer
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
+import kotlin.math.abs
 import kotlin.math.pow
 
-/**
- * OpenGL ES 2.0 OES-to-EGL live preview shader renderer for Android 12 and below
- * (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU), where AGSL RuntimeShader
- * and RenderEffect.createRuntimeShaderEffect are not available.
- *
- * On Android 13+ this class is never instantiated, leaving the existing
- * RenderEffect/RuntimeShader pipeline 100% untouched.
- */
-internal class PreTiramisuGlPreviewRenderer {
+internal data class GlesUniformSnapshot(
+    val bypass: Boolean = false,
+    val editorPreActive: Boolean = false,
+    val edWbR: Float = 1f,
+    val edWbG: Float = 1f,
+    val edWbB: Float = 1f,
+    val edExpScale: Float = 1f,
+    val edContrast: Float = 1f,
+    val edSaturation: Float = 1f,
+    val hasLook: Boolean = false,
+    val sharpness: Float = 0f,
+    val wbR: Float = 1f,
+    val wbG: Float = 1f,
+    val wbB: Float = 1f,
+    val expScale: Float = 1f,
+    val contrast: Float = 0f,
+    val highlights: Float = 0f,
+    val shadows: Float = 0f,
+    val whites: Float = 0f,
+    val blacks: Float = 0f,
+    val vibrance: Float = 0f,
+    val saturation: Float = 0f,
+    val hasSplit: Boolean = false,
+    val shR: Float = 0f,
+    val shG: Float = 0f,
+    val shB: Float = 0f,
+    val midR: Float = 0f,
+    val midG: Float = 0f,
+    val midB: Float = 0f,
+    val hiR: Float = 0f,
+    val hiG: Float = 0f,
+    val hiB: Float = 0f,
+    val monoMix: Float = 0f,
+    val bwR: Float = 0.2126f,
+    val bwG: Float = 0.7152f,
+    val bwB: Float = 0.0722f,
+    val halation: Float = 0f,
+    val grain: Float = 0f,
+    val vignette: Float = 0f,
+    val dateStampEnabled: Boolean = false,
+    val channelSwap: Boolean = false,
+    val hasPoint: Boolean = false,
+    val targetHue: Float = 0f,
+    val hueWidth: Float = 0f,
+    val hueFeather: Float = 1f,
+    val deltaHue: Float = 0f,
+    val deltaSat: Float = 0f,
+    val deltaLum: Float = 0f,
+    val colorPop: Boolean = false,
+    val hasBands: Boolean = false,
+    val bandHue: FloatArray = FloatArray(12),
+    val bandSat: FloatArray = FloatArray(12),
+    val bandLum: FloatArray = FloatArray(12),
+    val lutId: String? = null,
+    val lutBitmap: Bitmap? = null,
+    val lutIntensity: Float = 0f,
+    val splitWipePos: Float = -1f,
+    val focusPeaking: Boolean = false
+) {
+    companion object {
+        fun fromCameraParams(
+            config: TargetedColorConfig,
+            colorBands: ColorBandsConfig,
+            channelSwap: Boolean,
+            lookGrade: LookGradeParams,
+            bypass: Boolean,
+            focusPeaking: Boolean = false,
+            activeLut: CubeLutData? = null,
+            lutIntensity: Float = 1f,
+            splitWipePos: Float = -1f
+        ): GlesUniformSnapshot {
+            val hasPoint = config.hasEffect
+            val hasBands = colorBands.hasAnyModification
+            val hasLook = lookGrade.isActive
+            val (wbR, wbG, wbB) = if (hasLook) computeLookWbGains(lookGrade.tempShift, lookGrade.tintShift) else Triple(1f, 1f, 1f)
+            val hasSplit = hasLook && lookGrade.hasSplitToning
+            val (shR, shG, shB) = if (hasSplit) computeSplitWheelTint(lookGrade.shadowHue, lookGrade.shadowSat) else Triple(0f, 0f, 0f)
+            val (midR, midG, midB) = if (hasSplit) computeSplitWheelTint(lookGrade.midtoneHue, lookGrade.midtoneSat) else Triple(0f, 0f, 0f)
+            val (hiR, hiG, hiB) = if (hasSplit) computeSplitWheelTint(lookGrade.highlightHue, lookGrade.highlightSat) else Triple(0f, 0f, 0f)
 
-    private data class UniformSnapshot(
-        val bypass: Boolean = false,
-        val hasLook: Boolean = false,
-        val sharpness: Float = 0f,
-        val wbR: Float = 1f,
-        val wbG: Float = 1f,
-        val wbB: Float = 1f,
-        val expScale: Float = 1f,
-        val contrast: Float = 0f,
-        val highlights: Float = 0f,
-        val shadows: Float = 0f,
-        val whites: Float = 0f,
-        val blacks: Float = 0f,
-        val vibrance: Float = 0f,
-        val saturation: Float = 0f,
-        val hasSplit: Boolean = false,
-        val shR: Float = 0f,
-        val shG: Float = 0f,
-        val shB: Float = 0f,
-        val midR: Float = 0f,
-        val midG: Float = 0f,
-        val midB: Float = 0f,
-        val hiR: Float = 0f,
-        val hiG: Float = 0f,
-        val hiB: Float = 0f,
-        val monoMix: Float = 0f,
-        val bwR: Float = 0.2126f,
-        val bwG: Float = 0.7152f,
-        val bwB: Float = 0.0722f,
-        val channelSwap: Boolean = false,
-        val hasPoint: Boolean = false,
-        val targetHue: Float = 0f,
-        val hueWidth: Float = 0f,
-        val hueFeather: Float = 1f,
-        val deltaHue: Float = 0f,
-        val deltaSat: Float = 0f,
-        val deltaLum: Float = 0f,
-        val colorPop: Boolean = false,
-        val hasBands: Boolean = false,
-        val bandHue: FloatArray = FloatArray(12),
-        val bandSat: FloatArray = FloatArray(12),
-        val bandLum: FloatArray = FloatArray(12),
-        val focusPeaking: Boolean = false
-    )
+            val b = colorBands.bands
+            val bh = FloatArray(12) { idx -> b.getOrNull(idx)?.deltaHue ?: 0f }
+            val bs = FloatArray(12) { idx -> b.getOrNull(idx)?.deltaSat ?: 0f }
+            val bl = FloatArray(12) { idx -> b.getOrNull(idx)?.deltaLum ?: 0f }
 
-    private val glThread = HandlerThread("SpectrasGlPreview").apply { start() }
-    private val glHandler = Handler(glThread.looper)
+            val validLut = if (activeLut != null && !activeLut.atlasBitmap.isRecycled && lutIntensity > 0.004f) activeLut else null
 
-    @Volatile
-    private var snapshot = UniformSnapshot()
+            return GlesUniformSnapshot(
+                bypass = bypass,
+                hasLook = hasLook,
+                sharpness = if (hasLook) lookGrade.sharpness else 0f,
+                wbR = wbR,
+                wbG = wbG,
+                wbB = wbB,
+                expScale = if (hasLook) 2.0f.pow(lookGrade.exposureEv) else 1f,
+                contrast = if (hasLook) lookGrade.contrast else 0f,
+                highlights = if (hasLook) lookGrade.highlights else 0f,
+                shadows = if (hasLook) lookGrade.shadows else 0f,
+                whites = if (hasLook) lookGrade.whites else 0f,
+                blacks = if (hasLook) lookGrade.blacks else 0f,
+                vibrance = if (hasLook) lookGrade.vibrance else 0f,
+                saturation = if (hasLook) lookGrade.saturation else 0f,
+                hasSplit = hasSplit,
+                shR = shR,
+                shG = shG,
+                shB = shB,
+                midR = midR,
+                midG = midG,
+                midB = midB,
+                hiR = hiR,
+                hiG = hiG,
+                hiB = hiB,
+                monoMix = if (hasLook) lookGrade.monochromeMix else 0f,
+                bwR = lookGrade.bwWeightR,
+                bwG = lookGrade.bwWeightG,
+                bwB = lookGrade.bwWeightB,
+                halation = if (hasLook) lookGrade.halation else 0f,
+                grain = if (hasLook) lookGrade.grain else 0f,
+                vignette = if (hasLook) lookGrade.vignette else 0f,
+                dateStampEnabled = lookGrade.dateStampEnabled,
+                channelSwap = channelSwap,
+                hasPoint = hasPoint,
+                targetHue = config.targetHue,
+                hueWidth = config.hueWidth,
+                hueFeather = config.hueFeather.coerceAtLeast(0.001f),
+                deltaHue = config.deltaHue,
+                deltaSat = config.deltaSat,
+                deltaLum = config.deltaLum,
+                colorPop = config.colorPop,
+                hasBands = hasBands,
+                bandHue = bh,
+                bandSat = bs,
+                bandLum = bl,
+                lutId = validLut?.id,
+                lutBitmap = validLut?.atlasBitmap,
+                lutIntensity = if (validLut != null) lutIntensity.coerceIn(0f, 1f) else 0f,
+                splitWipePos = splitWipePos,
+                focusPeaking = focusPeaking
+            )
+        }
 
-    @Volatile
-    var isFailed: Boolean = false
-        private set
+        fun fromPhotoEditConfig(
+            config: PhotoEditConfig,
+            bypass: Boolean = false,
+            activeLut: CubeLutData? = null,
+            lutIntensity: Float = 1f,
+            splitWipePos: Float = -1f
+        ): GlesUniformSnapshot {
+            val base = fromCameraParams(
+                config = config.targetedColor,
+                colorBands = config.colorBands,
+                channelSwap = config.channelSwap,
+                lookGrade = config.lookGrade,
+                bypass = bypass,
+                focusPeaking = false,
+                activeLut = activeLut,
+                lutIntensity = lutIntensity,
+                splitWipePos = splitWipePos
+            )
+            val temp = ((config.kelvin - 5500f) / 4500f).coerceIn(-0.95f, 1.0f)
+            val tintN = (config.tint / 100f).coerceIn(-1.0f, 1.0f)
+            val rRaw = (1.0f + temp * 0.42f + tintN * 0.12f).coerceAtLeast(0.25f)
+            val gRaw = (1.0f - tintN * 0.30f).coerceAtLeast(0.25f)
+            val bRaw = (1.0f - temp * 0.42f + tintN * 0.12f).coerceAtLeast(0.25f)
+            val lumNorm = (0.2126f * rRaw + 0.7152f * gRaw + 0.0722f * bRaw).coerceAtLeast(0.01f)
+            val edPre = config.isWbModified || config.isExposureModified ||
+                abs(config.contrast - 1f) > 0.005f || abs(config.saturation - 1f) > 0.005f
 
-    @Volatile
-    private var isReleased: Boolean = false
-
-    private var eglDisplay: EGLDisplay = EGL14.EGL_NO_DISPLAY
-    private var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
-    private var eglConfig: EGLConfig? = null
-    private var eglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
-    private var attachedOutputSt: SurfaceTexture? = null
-    private var recordingEglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
-    private var recordingWidth: Int = 0
-    private var recordingHeight: Int = 0
-    private var recordingRotate90Ccw: Boolean = false
-    private var recordingStartNs: Long = -1L
-    private var recordingFrameCallback: ((Long) -> Unit)? = null
-
-    private var program: Int = 0
-    private var passthroughProgram: Int = 0
-    private var pPositionLoc = -1
-    private var pTexCoordLoc = -1
-    private var pTexMatrixLoc = -1
-    private var pContentLoc = -1
-    private var lastUploadedSnapshot: UniformSnapshot? = null
-    private var lastUsedProgram: Int = 0
-    private var oesTextureId: Int = 0
-    private var inputSurfaceTexture: SurfaceTexture? = null
-    private var hasFirstFrame: Boolean = false
-    private val redrawRunnable = Runnable {
-        if (!isReleased && !isFailed && hasFirstFrame && eglSurface != EGL14.EGL_NO_SURFACE) {
-            drawCurrentFrame(updateTexture = false)
+            return base.copy(
+                editorPreActive = edPre,
+                edWbR = rRaw / lumNorm,
+                edWbG = gRaw / lumNorm,
+                edWbB = bRaw / lumNorm,
+                edExpScale = 2.0f.pow(config.exposureEv),
+                edContrast = config.contrast,
+                edSaturation = config.saturation
+            )
         }
     }
+}
 
-    private val texMatrix = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
-    private val surfaceDim = IntArray(2)
+/**
+ * Shared OpenGL ES 2.0 shader program used by:
+ *  1) Pre-Tiramisu (Android 7–12) live camera preview
+ *  2) Live 1080p/4K GPU-filtered Camera Video Recording (Android 7–16)
+ *  3) Studio Live Video Preview & Gallery Video MP4 Exporter (VideoStudioExporter)
+ */
+internal class GlesGradingShaderProgram {
+    private var program: Int = 0
+    private var passthroughProgram: Int = 0
+    private var lutTexId: Int = 0
+    private var dateTexId: Int = 0
+    private var uploadedLutId: String? = null
+    private var dateTexInitialized: Boolean = false
+    private var lastUploadedSnapshot: GlesUniformSnapshot? = null
+    private var lastUsedProgram: Int = 0
+    private var frameCounter: Int = 0
 
     private val quadVertices: FloatBuffer = ByteBuffer
         .allocateDirect(16 * 4)
         .order(ByteOrder.nativeOrder())
         .asFloatBuffer()
         .apply {
-            // x, y, u, v (triangle strip)
             put(
                 floatArrayOf(
                     -1f, -1f, 0f, 0f,
@@ -139,7 +239,7 @@ internal class PreTiramisuGlPreviewRenderer {
             position(0)
         }
 
-    // Rotated 90° CCW in buffer so landscape-only H.264/HEVC encoders + orientationHint=90° play upright at full 1080p/4K
+    // Rotated 90° CCW so landscape-only H.264/HEVC encoders + orientationHint=90° play upright at full 1080p/4K
     private val quadVerticesRot90Ccw: FloatBuffer = ByteBuffer
         .allocateDirect(16 * 4)
         .order(ByteOrder.nativeOrder())
@@ -156,12 +256,25 @@ internal class PreTiramisuGlPreviewRenderer {
             position(0)
         }
 
-    // Cached GL locations
+    private var pPositionLoc = -1
+    private var pTexCoordLoc = -1
+    private var pTexMatrixLoc = -1
+    private var pContentLoc = -1
+
     private var aPositionLoc = -1
     private var aTexCoordLoc = -1
     private var uTexMatrixLoc = -1
     private var uContentLoc = -1
+    private var uLutTexLoc = -1
+    private var uDateTexLoc = -1
     private var uTexelSizeLoc = -1
+
+    private var uEdPreActiveLoc = -1
+    private var uEdWbGainsLoc = -1
+    private var uEdExpScaleLoc = -1
+    private var uEdContrastLoc = -1
+    private var uEdSaturationLoc = -1
+
     private var uLookActiveLoc = -1
     private var uLookSharpnessLoc = -1
     private var uLookWbGainsLoc = -1
@@ -179,6 +292,14 @@ internal class PreTiramisuGlPreviewRenderer {
     private var uSplitHighLoc = -1
     private var uMonoMixLoc = -1
     private var uBwWeightsLoc = -1
+    private var uHalationLoc = -1
+    private var uGrainLoc = -1
+    private var uVignetteLoc = -1
+    private var uFrameSeedLoc = -1
+    private var uDateStampActiveLoc = -1
+    private var uLutIntensityLoc = -1
+    private var uSplitWipePosLoc = -1
+
     private var uChannelSwapLoc = -1
     private var uTargetHueLoc = -1
     private var uHueWidthLoc = -1
@@ -200,83 +321,854 @@ internal class PreTiramisuGlPreviewRenderer {
     private var uBandLumCLoc = -1
     private var uFocusPeakingLoc = -1
 
+    val isInitialized: Boolean
+        get() = program != 0
+
+    fun initOnGlThread() {
+        if (program != 0) return
+        val vs = compileShader(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER)
+        val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, FRAGMENT_SHADER)
+        val prog = GLES20.glCreateProgram()
+        GLES20.glAttachShader(prog, vs)
+        GLES20.glAttachShader(prog, fs)
+        GLES20.glLinkProgram(prog)
+        val linkStatus = IntArray(1)
+        GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, linkStatus, 0)
+        GLES20.glDeleteShader(vs)
+        GLES20.glDeleteShader(fs)
+        if (linkStatus[0] != GLES20.GL_TRUE) {
+            val log = GLES20.glGetProgramInfoLog(prog)
+            GLES20.glDeleteProgram(prog)
+            throw IllegalStateException("Program link failed: $log")
+        }
+        program = prog
+
+        aPositionLoc = GLES20.glGetAttribLocation(prog, "aPosition")
+        aTexCoordLoc = GLES20.glGetAttribLocation(prog, "aTexCoord")
+        uTexMatrixLoc = GLES20.glGetUniformLocation(prog, "uTexMatrix")
+        uContentLoc = GLES20.glGetUniformLocation(prog, "uContent")
+        uLutTexLoc = GLES20.glGetUniformLocation(prog, "uLutTex")
+        uDateTexLoc = GLES20.glGetUniformLocation(prog, "uDateTex")
+        uTexelSizeLoc = GLES20.glGetUniformLocation(prog, "uTexelSize")
+
+        uEdPreActiveLoc = GLES20.glGetUniformLocation(prog, "uEdPreActive")
+        uEdWbGainsLoc = GLES20.glGetUniformLocation(prog, "uEdWbGains")
+        uEdExpScaleLoc = GLES20.glGetUniformLocation(prog, "uEdExpScale")
+        uEdContrastLoc = GLES20.glGetUniformLocation(prog, "uEdContrast")
+        uEdSaturationLoc = GLES20.glGetUniformLocation(prog, "uEdSaturation")
+
+        uLookActiveLoc = GLES20.glGetUniformLocation(prog, "uLookActive")
+        uLookSharpnessLoc = GLES20.glGetUniformLocation(prog, "uLookSharpness")
+        uLookWbGainsLoc = GLES20.glGetUniformLocation(prog, "uLookWbGains")
+        uLookExpScaleLoc = GLES20.glGetUniformLocation(prog, "uLookExpScale")
+        uLookContrastLoc = GLES20.glGetUniformLocation(prog, "uLookContrast")
+        uLookHighlightsLoc = GLES20.glGetUniformLocation(prog, "uLookHighlights")
+        uLookShadowsLoc = GLES20.glGetUniformLocation(prog, "uLookShadows")
+        uLookWhitesLoc = GLES20.glGetUniformLocation(prog, "uLookWhites")
+        uLookBlacksLoc = GLES20.glGetUniformLocation(prog, "uLookBlacks")
+        uLookVibranceLoc = GLES20.glGetUniformLocation(prog, "uLookVibrance")
+        uLookSatLoc = GLES20.glGetUniformLocation(prog, "uLookSat")
+        uSplitActiveLoc = GLES20.glGetUniformLocation(prog, "uSplitActive")
+        uSplitShadowLoc = GLES20.glGetUniformLocation(prog, "uSplitShadow")
+        uSplitMidLoc = GLES20.glGetUniformLocation(prog, "uSplitMid")
+        uSplitHighLoc = GLES20.glGetUniformLocation(prog, "uSplitHigh")
+        uMonoMixLoc = GLES20.glGetUniformLocation(prog, "uMonoMix")
+        uBwWeightsLoc = GLES20.glGetUniformLocation(prog, "uBwWeights")
+        uHalationLoc = GLES20.glGetUniformLocation(prog, "uHalation")
+        uGrainLoc = GLES20.glGetUniformLocation(prog, "uGrain")
+        uVignetteLoc = GLES20.glGetUniformLocation(prog, "uVignette")
+        uFrameSeedLoc = GLES20.glGetUniformLocation(prog, "uFrameSeed")
+        uDateStampActiveLoc = GLES20.glGetUniformLocation(prog, "uDateStampActive")
+        uLutIntensityLoc = GLES20.glGetUniformLocation(prog, "uLutIntensity")
+        uSplitWipePosLoc = GLES20.glGetUniformLocation(prog, "uSplitWipePos")
+
+        uChannelSwapLoc = GLES20.glGetUniformLocation(prog, "uChannelSwap")
+        uTargetHueLoc = GLES20.glGetUniformLocation(prog, "uTargetHue")
+        uHueWidthLoc = GLES20.glGetUniformLocation(prog, "uHueWidth")
+        uHueFeatherLoc = GLES20.glGetUniformLocation(prog, "uHueFeather")
+        uDeltaHueLoc = GLES20.glGetUniformLocation(prog, "uDeltaHue")
+        uDeltaSatLoc = GLES20.glGetUniformLocation(prog, "uDeltaSat")
+        uDeltaLumLoc = GLES20.glGetUniformLocation(prog, "uDeltaLum")
+        uColorPopLoc = GLES20.glGetUniformLocation(prog, "uColorPop")
+        uActiveLoc = GLES20.glGetUniformLocation(prog, "uActive")
+        uBandsActiveLoc = GLES20.glGetUniformLocation(prog, "uBandsActive")
+        uBandHueALoc = GLES20.glGetUniformLocation(prog, "uBandHueA")
+        uBandHueBLoc = GLES20.glGetUniformLocation(prog, "uBandHueB")
+        uBandHueCLoc = GLES20.glGetUniformLocation(prog, "uBandHueC")
+        uBandSatALoc = GLES20.glGetUniformLocation(prog, "uBandSatA")
+        uBandSatBLoc = GLES20.glGetUniformLocation(prog, "uBandSatB")
+        uBandSatCLoc = GLES20.glGetUniformLocation(prog, "uBandSatC")
+        uBandLumALoc = GLES20.glGetUniformLocation(prog, "uBandLumA")
+        uBandLumBLoc = GLES20.glGetUniformLocation(prog, "uBandLumB")
+        uBandLumCLoc = GLES20.glGetUniformLocation(prog, "uBandLumC")
+        uFocusPeakingLoc = GLES20.glGetUniformLocation(prog, "uFocusPeaking")
+
+        // Allocate 2D textures for 3D .cube LUT atlas (unit 1) and '98 Quartz Date Stamp sprite (unit 2)
+        val auxTex = IntArray(2)
+        GLES20.glGenTextures(2, auxTex, 0)
+        lutTexId = auxTex[0]
+        dateTexId = auxTex[1]
+
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTexId)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, CubeLutEngine.DUMMY_LUT_BITMAP, 0)
+
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, dateTexId)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_CLAMP_TO_EDGE)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, CubeLutEngine.DUMMY_LUT_BITMAP, 0)
+
+        try {
+            val pVs = compileShader(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER)
+            val pFs = compileShader(GLES20.GL_FRAGMENT_SHADER, PASSTHROUGH_FRAGMENT_SHADER)
+            val pProg = GLES20.glCreateProgram()
+            GLES20.glAttachShader(pProg, pVs)
+            GLES20.glAttachShader(pProg, pFs)
+            GLES20.glLinkProgram(pProg)
+            val pStatus = IntArray(1)
+            GLES20.glGetProgramiv(pProg, GLES20.GL_LINK_STATUS, pStatus, 0)
+            GLES20.glDeleteShader(pVs)
+            GLES20.glDeleteShader(pFs)
+            if (pStatus[0] == GLES20.GL_TRUE) {
+                passthroughProgram = pProg
+                pPositionLoc = GLES20.glGetAttribLocation(pProg, "aPosition")
+                pTexCoordLoc = GLES20.glGetAttribLocation(pProg, "aTexCoord")
+                pTexMatrixLoc = GLES20.glGetUniformLocation(pProg, "uTexMatrix")
+                pContentLoc = GLES20.glGetUniformLocation(pProg, "uContent")
+            } else {
+                GLES20.glDeleteProgram(pProg)
+            }
+        } catch (_: Throwable) {
+            passthroughProgram = 0
+        }
+    }
+
+    fun resetStateCache() {
+        lastUsedProgram = 0
+        lastUploadedSnapshot = null
+    }
+
+    fun releaseOnGlThread() {
+        lastUsedProgram = 0
+        lastUploadedSnapshot = null
+        uploadedLutId = null
+        dateTexInitialized = false
+        if (lutTexId != 0 || dateTexId != 0) {
+            val arr = intArrayOf(lutTexId, dateTexId)
+            GLES20.glDeleteTextures(2, arr, 0)
+            lutTexId = 0
+            dateTexId = 0
+        }
+        if (program != 0) {
+            GLES20.glDeleteProgram(program)
+            program = 0
+        }
+        if (passthroughProgram != 0) {
+            GLES20.glDeleteProgram(passthroughProgram)
+            passthroughProgram = 0
+        }
+    }
+
+    private fun ensureAuxTexturesUploaded(s: GlesUniformSnapshot, bakeDateStamp: Boolean) {
+        val wantLutId = s.lutId
+        val wantLutBmp = s.lutBitmap
+        if (wantLutId != null && wantLutBmp != null && !wantLutBmp.isRecycled && wantLutId != uploadedLutId) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTexId)
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, wantLutBmp, 0)
+            uploadedLutId = wantLutId
+        }
+        if (bakeDateStamp && s.dateStampEnabled && !dateTexInitialized) {
+            val sprite = FilmOpticsAndDateStamp.createDateStampSpriteBitmap()
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, dateTexId)
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, sprite, 0)
+            sprite.recycle()
+            dateTexInitialized = true
+        }
+    }
+
+    fun renderPass(
+        oesTextureId: Int,
+        texMatrix: FloatArray,
+        w: Int,
+        h: Int,
+        s: GlesUniformSnapshot,
+        allowFocusPeaking: Boolean,
+        bakeDateStamp: Boolean,
+        rotate90Ccw: Boolean = false,
+        advanceGrainSeed: Boolean = false
+    ) {
+        GLES20.glViewport(0, 0, w, h)
+        val activeEdPre = !s.bypass && s.editorPreActive
+        val activeLook = !s.bypass && s.hasLook
+        val activeSwap = !s.bypass && s.channelSwap
+        val activePoint = !s.bypass && s.hasPoint
+        val activeBands = !s.bypass && s.hasBands
+        val activeLut = !s.bypass && s.lutIntensity > 0.004f && s.lutBitmap != null
+        val activeDate = !s.bypass && bakeDateStamp && s.dateStampEnabled
+        val activePeaking = allowFocusPeaking && s.focusPeaking
+        val needsGrading = activeEdPre || activeLook || activeSwap || activePoint ||
+            activeBands || activeLut || activeDate || activePeaking
+        val verts = if (rotate90Ccw) quadVerticesRot90Ccw else quadVertices
+
+        if (!needsGrading && passthroughProgram != 0) {
+            if (lastUsedProgram != passthroughProgram) {
+                GLES20.glUseProgram(passthroughProgram)
+                lastUsedProgram = passthroughProgram
+            }
+            verts.position(0)
+            GLES20.glEnableVertexAttribArray(pPositionLoc)
+            GLES20.glVertexAttribPointer(pPositionLoc, 2, GLES20.GL_FLOAT, false, 16, verts)
+
+            verts.position(2)
+            GLES20.glEnableVertexAttribArray(pTexCoordLoc)
+            GLES20.glVertexAttribPointer(pTexCoordLoc, 2, GLES20.GL_FLOAT, false, 16, verts)
+
+            GLES20.glUniformMatrix4fv(pTexMatrixLoc, 1, false, texMatrix, 0)
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTextureId)
+            GLES20.glUniform1i(pContentLoc, 0)
+
+            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+
+            GLES20.glDisableVertexAttribArray(pPositionLoc)
+            GLES20.glDisableVertexAttribArray(pTexCoordLoc)
+            return
+        }
+
+        ensureAuxTexturesUploaded(s, bakeDateStamp)
+
+        val switchedProgram = lastUsedProgram != program
+        if (switchedProgram) {
+            GLES20.glUseProgram(program)
+            lastUsedProgram = program
+        }
+
+        verts.position(0)
+        GLES20.glEnableVertexAttribArray(aPositionLoc)
+        GLES20.glVertexAttribPointer(aPositionLoc, 2, GLES20.GL_FLOAT, false, 16, verts)
+
+        verts.position(2)
+        GLES20.glEnableVertexAttribArray(aTexCoordLoc)
+        GLES20.glVertexAttribPointer(aTexCoordLoc, 2, GLES20.GL_FLOAT, false, 16, verts)
+
+        GLES20.glUniformMatrix4fv(uTexMatrixLoc, 1, false, texMatrix, 0)
+        GLES20.glUniform2f(uTexelSizeLoc, 1.0f / w.toFloat(), 1.0f / h.toFloat())
+
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTextureId)
+        GLES20.glUniform1i(uContentLoc, 0)
+
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE1)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTexId)
+        GLES20.glUniform1i(uLutTexLoc, 1)
+
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE2)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, dateTexId)
+        GLES20.glUniform1i(uDateTexLoc, 2)
+
+        if (switchedProgram || lastUploadedSnapshot !== s) {
+            lastUploadedSnapshot = s
+            GLES20.glUniform1f(uEdPreActiveLoc, if (activeEdPre) 1f else 0f)
+            GLES20.glUniform3f(uEdWbGainsLoc, s.edWbR, s.edWbG, s.edWbB)
+            GLES20.glUniform1f(uEdExpScaleLoc, s.edExpScale)
+            GLES20.glUniform1f(uEdContrastLoc, s.edContrast)
+            GLES20.glUniform1f(uEdSaturationLoc, s.edSaturation)
+
+            GLES20.glUniform1f(uLookActiveLoc, if (activeLook) 1f else 0f)
+            GLES20.glUniform1f(uLookSharpnessLoc, if (activeLook) s.sharpness else 0f)
+            GLES20.glUniform3f(uLookWbGainsLoc, s.wbR, s.wbG, s.wbB)
+            GLES20.glUniform1f(uLookExpScaleLoc, if (activeLook) s.expScale else 1f)
+            GLES20.glUniform1f(uLookContrastLoc, if (activeLook) s.contrast else 0f)
+            GLES20.glUniform1f(uLookHighlightsLoc, if (activeLook) s.highlights else 0f)
+            GLES20.glUniform1f(uLookShadowsLoc, if (activeLook) s.shadows else 0f)
+            GLES20.glUniform1f(uLookWhitesLoc, if (activeLook) s.whites else 0f)
+            GLES20.glUniform1f(uLookBlacksLoc, if (activeLook) s.blacks else 0f)
+            GLES20.glUniform1f(uLookVibranceLoc, if (activeLook) s.vibrance else 0f)
+            GLES20.glUniform1f(uLookSatLoc, if (activeLook) s.saturation else 0f)
+            GLES20.glUniform1f(uSplitActiveLoc, if (activeLook && s.hasSplit) 1f else 0f)
+            GLES20.glUniform3f(uSplitShadowLoc, s.shR, s.shG, s.shB)
+            GLES20.glUniform3f(uSplitMidLoc, s.midR, s.midG, s.midB)
+            GLES20.glUniform3f(uSplitHighLoc, s.hiR, s.hiG, s.hiB)
+            GLES20.glUniform1f(uMonoMixLoc, if (activeLook) s.monoMix else 0f)
+            GLES20.glUniform3f(uBwWeightsLoc, s.bwR, s.bwG, s.bwB)
+            GLES20.glUniform1f(uHalationLoc, if (activeLook) s.halation else 0f)
+            GLES20.glUniform1f(uGrainLoc, if (activeLook) s.grain else 0f)
+            GLES20.glUniform1f(uVignetteLoc, if (activeLook) s.vignette else 0f)
+            GLES20.glUniform1f(uLutIntensityLoc, if (activeLut) s.lutIntensity else 0f)
+            GLES20.glUniform1f(uSplitWipePosLoc, if (!s.bypass) s.splitWipePos else -1f)
+
+            GLES20.glUniform1f(uChannelSwapLoc, if (activeSwap) 1f else 0f)
+            GLES20.glUniform1f(uTargetHueLoc, s.targetHue)
+            GLES20.glUniform1f(uHueWidthLoc, s.hueWidth)
+            GLES20.glUniform1f(uHueFeatherLoc, s.hueFeather)
+            GLES20.glUniform1f(uDeltaHueLoc, s.deltaHue)
+            GLES20.glUniform1f(uDeltaSatLoc, s.deltaSat)
+            GLES20.glUniform1f(uDeltaLumLoc, s.deltaLum)
+            GLES20.glUniform1f(uColorPopLoc, if (s.colorPop) 1f else 0f)
+            GLES20.glUniform1f(uActiveLoc, if (activePoint) 1f else 0f)
+            GLES20.glUniform1f(uBandsActiveLoc, if (activeBands) 1f else 0f)
+
+            GLES20.glUniform4f(uBandHueALoc, s.bandHue[0], s.bandHue[1], s.bandHue[2], s.bandHue[3])
+            GLES20.glUniform4f(uBandHueBLoc, s.bandHue[4], s.bandHue[5], s.bandHue[6], s.bandHue[7])
+            GLES20.glUniform4f(uBandHueCLoc, s.bandHue[8], s.bandHue[9], s.bandHue[10], s.bandHue[11])
+            GLES20.glUniform4f(uBandSatALoc, s.bandSat[0], s.bandSat[1], s.bandSat[2], s.bandSat[3])
+            GLES20.glUniform4f(uBandSatBLoc, s.bandSat[4], s.bandSat[5], s.bandSat[6], s.bandSat[7])
+            GLES20.glUniform4f(uBandSatCLoc, s.bandSat[8], s.bandSat[9], s.bandSat[10], s.bandSat[11])
+            GLES20.glUniform4f(uBandLumALoc, s.bandLum[0], s.bandLum[1], s.bandLum[2], s.bandLum[3])
+            GLES20.glUniform4f(uBandLumBLoc, s.bandLum[4], s.bandLum[5], s.bandLum[6], s.bandLum[7])
+            GLES20.glUniform4f(uBandLumCLoc, s.bandLum[8], s.bandLum[9], s.bandLum[10], s.bandLum[11])
+        }
+
+        if (advanceGrainSeed) {
+            frameCounter = (frameCounter + 1) % 600
+        }
+        val seedVal = 1.0f + (frameCounter % 97) * 0.137f
+        GLES20.glUniform1f(uFrameSeedLoc, seedVal)
+        GLES20.glUniform1f(uDateStampActiveLoc, if (activeDate) 1f else 0f)
+        GLES20.glUniform1f(uFocusPeakingLoc, if (activePeaking) 1f else 0f)
+
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
+        GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
+
+        GLES20.glDisableVertexAttribArray(aPositionLoc)
+        GLES20.glDisableVertexAttribArray(aTexCoordLoc)
+    }
+
+    private fun compileShader(type: Int, src: String): Int {
+        val shader = GLES20.glCreateShader(type)
+        GLES20.glShaderSource(shader, src)
+        GLES20.glCompileShader(shader)
+        val compiled = IntArray(1)
+        GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, compiled, 0)
+        if (compiled[0] != GLES20.GL_TRUE) {
+            val log = GLES20.glGetShaderInfoLog(shader)
+            GLES20.glDeleteShader(shader)
+            throw IllegalStateException("Shader compile failed: $log")
+        }
+        return shader
+    }
+
+    companion object {
+        private const val VERTEX_SHADER = """
+            attribute vec4 aPosition;
+            attribute vec2 aTexCoord;
+            uniform mat4 uTexMatrix;
+            varying vec2 vTexCoord;
+            varying vec2 vFrameUv;
+            void main() {
+                gl_Position = aPosition;
+                vTexCoord = (uTexMatrix * vec4(aTexCoord, 0.0, 1.0)).xy;
+                vFrameUv = aTexCoord;
+            }
+        """
+
+        private const val PASSTHROUGH_FRAGMENT_SHADER = """
+            #extension GL_OES_EGL_image_external : require
+            precision mediump float;
+            varying highp vec2 vTexCoord;
+            varying highp vec2 vFrameUv;
+            uniform samplerExternalOES uContent;
+            void main() {
+                gl_FragColor = texture2D(uContent, vTexCoord);
+            }
+        """
+
+        private const val FRAGMENT_SHADER = """
+            #extension GL_OES_EGL_image_external : require
+            precision mediump float;
+
+            varying highp vec2 vTexCoord;
+            varying highp vec2 vFrameUv;
+            uniform samplerExternalOES uContent;
+            uniform sampler2D uLutTex;
+            uniform sampler2D uDateTex;
+            uniform vec2 uTexelSize;
+
+            uniform float uEdPreActive;
+            uniform vec3 uEdWbGains;
+            uniform float uEdExpScale;
+            uniform float uEdContrast;
+            uniform float uEdSaturation;
+
+            uniform float uLookActive;
+            uniform float uLookSharpness;
+            uniform vec3 uLookWbGains;
+            uniform float uLookExpScale;
+            uniform float uLookContrast;
+            uniform float uLookHighlights;
+            uniform float uLookShadows;
+            uniform float uLookWhites;
+            uniform float uLookBlacks;
+            uniform float uLookVibrance;
+            uniform float uLookSat;
+            uniform float uSplitActive;
+            uniform vec3 uSplitShadow;
+            uniform vec3 uSplitMid;
+            uniform vec3 uSplitHigh;
+            uniform float uMonoMix;
+            uniform vec3 uBwWeights;
+            uniform float uHalation;
+            uniform float uGrain;
+            uniform float uVignette;
+            uniform float uFrameSeed;
+            uniform float uDateStampActive;
+            uniform float uLutIntensity;
+            uniform float uSplitWipePos;
+
+            uniform float uChannelSwap;
+            uniform float uTargetHue;
+            uniform float uHueWidth;
+            uniform float uHueFeather;
+            uniform float uDeltaHue;
+            uniform float uDeltaSat;
+            uniform float uDeltaLum;
+            uniform float uColorPop;
+            uniform float uActive;
+            uniform float uBandsActive;
+            uniform vec4 uBandHueA;
+            uniform vec4 uBandHueB;
+            uniform vec4 uBandHueC;
+            uniform vec4 uBandSatA;
+            uniform vec4 uBandSatB;
+            uniform vec4 uBandSatC;
+            uniform vec4 uBandLumA;
+            uniform vec4 uBandLumB;
+            uniform vec4 uBandLumC;
+            uniform float uFocusPeaking;
+
+            float applySCurve(float v, float k) {
+                float x = clamp(v, 0.0, 1.0);
+                if (x <= 0.5) {
+                    return 0.5 * pow(max(2.0 * x, 0.0005), k);
+                }
+                return 1.0 - 0.5 * pow(max(2.0 * (1.0 - x), 0.0005), k);
+            }
+
+            vec3 rgb2hsl(vec3 c) {
+                float cMin = min(min(c.r, c.g), c.b);
+                float cMax = max(max(c.r, c.g), c.b);
+                float delta = cMax - cMin;
+                float l = (cMax + cMin) * 0.5;
+                float s = 0.0;
+                float h = 0.0;
+                if (delta > 0.001) {
+                    s = l < 0.5 ? delta / (cMax + cMin) : delta / (2.0 - cMax - cMin);
+                    if (c.r >= cMax) {
+                        h = (c.g - c.b) / delta + (c.g < c.b ? 6.0 : 0.0);
+                    } else if (c.g >= cMax) {
+                        h = (c.b - c.r) / delta + 2.0;
+                    } else {
+                        h = (c.r - c.g) / delta + 4.0;
+                    }
+                    h *= 60.0;
+                }
+                return vec3(h, s, l);
+            }
+
+            float hue2rgb(float p, float q, float t) {
+                if (t < 0.0) t += 1.0;
+                if (t > 1.0) t -= 1.0;
+                if (t < 0.1666667) return p + (q - p) * 6.0 * t;
+                if (t < 0.5) return q;
+                if (t < 0.6666667) return p + (q - p) * (0.6666667 - t) * 6.0;
+                return p;
+            }
+
+            vec3 hsl2rgb(vec3 hsl) {
+                float h = hsl.x / 360.0;
+                float s = hsl.y;
+                float l = hsl.z;
+                if (s <= 0.001) return vec3(l);
+                float q = l < 0.5 ? l * (1.0 + s) : l + s - l * s;
+                float p = 2.0 * l - q;
+                return vec3(
+                    hue2rgb(p, q, h + 0.3333333),
+                    hue2rgb(p, q, h),
+                    hue2rgb(p, q, h - 0.3333333)
+                );
+            }
+
+            vec3 getBandDelta(int idx) {
+                if (idx == 0) return vec3(uBandHueA.x, uBandSatA.x, uBandLumA.x);
+                if (idx == 1) return vec3(uBandHueA.y, uBandSatA.y, uBandLumA.y);
+                if (idx == 2) return vec3(uBandHueA.z, uBandSatA.z, uBandLumA.z);
+                if (idx == 3) return vec3(uBandHueA.w, uBandSatA.w, uBandLumA.w);
+                if (idx == 4) return vec3(uBandHueB.x, uBandSatB.x, uBandLumB.x);
+                if (idx == 5) return vec3(uBandHueB.y, uBandSatB.y, uBandLumB.y);
+                if (idx == 6) return vec3(uBandHueB.z, uBandSatB.z, uBandLumB.z);
+                if (idx == 7) return vec3(uBandHueB.w, uBandSatB.w, uBandLumB.w);
+                if (idx == 8) return vec3(uBandHueC.x, uBandSatC.x, uBandLumC.x);
+                if (idx == 9) return vec3(uBandHueC.y, uBandSatC.y, uBandLumC.y);
+                if (idx == 10) return vec3(uBandHueC.z, uBandSatC.z, uBandLumC.z);
+                return vec3(uBandHueC.w, uBandSatC.w, uBandLumC.w);
+            }
+
+            float highlightEnergy(vec3 c) {
+                float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+                float pk = max(max(c.r, c.g), c.b);
+                float m = lum * 0.65 + pk * 0.35;
+                return clamp((m - 0.70) / 0.30, 0.0, 1.0);
+            }
+
+            void main() {
+                vec4 color = texture2D(uContent, vTexCoord);
+                vec3 origSourceRgb = color.rgb;
+                vec3 rgb = origSourceRgb;
+
+                if (uLookSharpness > 0.004) {
+                    vec3 cN = texture2D(uContent, vTexCoord + vec2(0.0, -uTexelSize.y)).rgb;
+                    vec3 cS = texture2D(uContent, vTexCoord + vec2(0.0,  uTexelSize.y)).rgb;
+                    vec3 cW = texture2D(uContent, vTexCoord + vec2(-uTexelSize.x, 0.0)).rgb;
+                    vec3 cE = texture2D(uContent, vTexCoord + vec2( uTexelSize.x, 0.0)).rgb;
+                    vec3 avg = (cN + cS + cW + cE) * 0.25;
+                    float lumC = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+                    float lumAvg = dot(avg, vec3(0.2126, 0.7152, 0.0722));
+                    float detail = lumC - lumAvg;
+                    float absD = abs(detail);
+                    float noiseGate = smoothstep(0.006, 0.025, absD);
+                    float haloGuard = 1.0 - smoothstep(0.18, 0.45, absD);
+                    float boost = detail * uLookSharpness * 1.35 * noiseGate * haloGuard;
+                    rgb = clamp(rgb + vec3(boost), 0.0, 1.0);
+                }
+
+                if (uEdPreActive > 0.5) {
+                    rgb = clamp(rgb * uEdWbGains * uEdExpScale, 0.0, 1.0);
+                    if (abs(uEdContrast - 1.0) > 0.005) {
+                        rgb = vec3(
+                            applySCurve(rgb.r, uEdContrast),
+                            applySCurve(rgb.g, uEdContrast),
+                            applySCurve(rgb.b, uEdContrast)
+                        );
+                    }
+                    if (abs(uEdSaturation - 1.0) > 0.005) {
+                        float edLum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+                        rgb = clamp(mix(vec3(edLum), rgb, uEdSaturation), 0.0, 1.0);
+                    }
+                }
+
+                if (uLookActive > 0.5) {
+                    rgb = rgb * uLookWbGains * uLookExpScale;
+                    rgb = rgb / (1.0 + max(rgb - vec3(0.88), vec3(0.0)) * 0.55);
+                    rgb = clamp(rgb, 0.0, 1.0);
+
+                    float l = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+                    float oml = 1.0 - l;
+                    float shMask = oml * oml * smoothstep(0.0, 0.08, l);
+                    float hiMask = l * l * (1.0 - smoothstep(0.96, 1.0, l) * 0.25);
+                    float blkMask = oml * oml * oml;
+                    float whtMask = l * l * l;
+                    float targetL = clamp(
+                        l + uLookShadows * 0.24 * shMask
+                          + uLookHighlights * 0.22 * hiMask
+                          + uLookBlacks * 0.10 * blkMask
+                          + uLookWhites * 0.12 * whtMask,
+                        0.0, 1.0
+                    );
+                    if (abs(uLookContrast) > 0.004) {
+                        float k = clamp(1.0 + uLookContrast * 0.85, 0.70, 1.55);
+                        targetL = targetL <= 0.5
+                            ? 0.5 * pow(max(2.0 * targetL, 0.0005), k)
+                            : 1.0 - 0.5 * pow(max(2.0 * (1.0 - targetL), 0.0005), k);
+                    }
+                    float lRatio = targetL / max(l, 0.001);
+                    rgb = clamp(rgb * mix(1.0, lRatio, 0.92) + vec3((targetL - l) * 0.08), 0.0, 1.0);
+
+                    if (abs(uLookVibrance) > 0.004 || abs(uLookSat) > 0.004) {
+                        float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+                        float maxC = max(max(rgb.r, rgb.g), rgb.b);
+                        float minC = min(min(rgb.r, rgb.g), rgb.b);
+                        float curSat = maxC - minC;
+                        float skinMask = clamp((rgb.r - rgb.g) * 3.0, 0.0, 1.0) * clamp((rgb.g - rgb.b) * 3.0, 0.0, 1.0);
+                        float vibBoost = uLookVibrance * (1.0 - curSat) * (1.0 - skinMask * 0.65);
+                        float satFactor = clamp(1.0 + uLookSat + vibBoost, 0.0, 2.0);
+                        rgb = clamp(mix(vec3(luma), rgb, satFactor), 0.0, 1.0);
+                    }
+
+                    if (uSplitActive > 0.5) {
+                        float ls = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+                        float omls = 1.0 - ls;
+                        float wSh = omls * omls * smoothstep(0.0, 0.10, ls);
+                        float wHi = ls * ls * (1.0 - smoothstep(0.92, 1.0, ls) * 0.70);
+                        float wMid = 4.0 * ls * omls;
+                        rgb = clamp(rgb + (uSplitShadow * wSh + uSplitMid * wMid + uSplitHigh * wHi) * 0.42, 0.0, 1.0);
+                    }
+                }
+
+                if (uChannelSwap > 0.5) {
+                    rgb = rgb.bgr;
+                }
+
+                if (uBandsActive > 0.5) {
+                    vec3 hsl = rgb2hsl(rgb);
+                    float satClamp = clamp((hsl.y - 0.05) / 0.14, 0.0, 1.0);
+                    float wS = satClamp * satClamp * (3.0 - 2.0 * satClamp);
+                    float lumLow = clamp((hsl.z - 0.04) / 0.10, 0.0, 1.0);
+                    float lumHigh = 1.0 - clamp((hsl.z - 0.93) / 0.06, 0.0, 1.0);
+                    float mask = wS * lumLow * lumHigh;
+
+                    if (mask > 0.001) {
+                        float scaled = mod(max(hsl.x, 0.0), 360.0) / 30.0;
+                        int idxA = int(floor(scaled));
+                        if (idxA < 0) idxA = 0;
+                        if (idxA >= 12) idxA = 0;
+                        int idxB = idxA + 1;
+                        if (idxB >= 12) idxB = 0;
+                        float t = fract(scaled);
+                        float s = t * t * (3.0 - 2.0 * t);
+                        vec3 dA = getBandDelta(idxA);
+                        vec3 dB = getBandDelta(idxB);
+                        bool actA = (abs(dA.x) > 0.5 || abs(dA.y) > 0.01 || abs(dA.z) > 0.01);
+                        bool actB = (abs(dB.x) > 0.5 || abs(dB.y) > 0.01 || abs(dB.z) > 0.01);
+                        float wA = actA ? (1.0 - s) * mask : 0.0;
+                        float wB = actB ? s * mask : 0.0;
+                        float wTot = clamp(wA + wB, 0.0, 1.0);
+                        if (wTot > 0.001) {
+                            float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
+                            vec3 acc = rgb * (1.0 - wTot);
+                            if (wA > 0.001) {
+                                vec3 shA = vec3(
+                                    mod(hsl.x + dA.x + 360.0, 360.0),
+                                    clamp(hsl.y * (1.0 + dA.y), 0.0, 1.0),
+                                    clamp(hsl.z + dA.z * 0.42 * lumBell, 0.0, 1.0)
+                                );
+                                acc += hsl2rgb(shA) * wA;
+                            }
+                            if (wB > 0.001) {
+                                vec3 shB = vec3(
+                                    mod(hsl.x + dB.x + 360.0, 360.0),
+                                    clamp(hsl.y * (1.0 + dB.y), 0.0, 1.0),
+                                    clamp(hsl.z + dB.z * 0.42 * lumBell, 0.0, 1.0)
+                                );
+                                acc += hsl2rgb(shB) * wB;
+                            }
+                            rgb = acc;
+                        }
+                    }
+                }
+
+                if (uActive > 0.5) {
+                    vec3 hsl = rgb2hsl(rgb);
+                    float dH = abs(hsl.x - uTargetHue);
+                    dH = min(dH, 360.0 - dH);
+
+                    float wH = 0.0;
+                    if (dH <= uHueWidth) {
+                        wH = 1.0;
+                    } else if (dH <= uHueWidth + uHueFeather) {
+                        float t = (dH - uHueWidth) / uHueFeather;
+                        wH = 1.0 - t * t * (3.0 - 2.0 * t);
+                    }
+
+                    float satClamp = clamp((hsl.y - 0.06) / 0.14, 0.0, 1.0);
+                    float wS = satClamp * satClamp * (3.0 - 2.0 * satClamp);
+                    float lumLow = clamp((hsl.z - 0.04) / 0.10, 0.0, 1.0);
+                    float lumHigh = 1.0 - clamp((hsl.z - 0.92) / 0.07, 0.0, 1.0);
+                    float wL = lumLow * lumHigh;
+
+                    float weight = wH * wS * wL;
+                    vec3 origRgb = rgb;
+                    if (weight > 0.001) {
+                        float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
+                        vec3 shifted = hsl;
+                        shifted.x = mod(hsl.x + uDeltaHue + 360.0, 360.0);
+                        shifted.y = clamp(hsl.y * (1.0 + uDeltaSat), 0.0, 1.0);
+                        shifted.z = clamp(hsl.z + uDeltaLum * 0.42 * lumBell, 0.0, 1.0);
+                        rgb = mix(rgb, hsl2rgb(shifted), weight);
+                    }
+                    if (uColorPop > 0.5) {
+                        float popLuma = dot(origRgb, vec3(0.2126, 0.7152, 0.0722));
+                        rgb = mix(vec3(popLuma), rgb, weight);
+                    }
+                }
+
+                if (uMonoMix > 0.004) {
+                    float mono = clamp(dot(rgb, uBwWeights), 0.0, 1.0);
+                    rgb = mix(rgb, vec3(mono), clamp(uMonoMix, 0.0, 1.0));
+                }
+
+                // 3D .cube LUT trilinear lookup on 1024x32 horizontal strip atlas
+                if (uLutIntensity > 0.004) {
+                    float bScaled = clamp(rgb.b, 0.0, 1.0) * 31.0;
+                    float b0 = floor(bScaled);
+                    float b1 = min(b0 + 1.0, 31.0);
+                    float bf = bScaled - b0;
+                    float rOff = 0.5 + clamp(rgb.r, 0.0, 1.0) * 31.0;
+                    float gUv = (0.5 + clamp(rgb.g, 0.0, 1.0) * 31.0) / 32.0;
+                    vec3 lut0 = texture2D(uLutTex, vec2((b0 * 32.0 + rOff) / 1024.0, gUv)).rgb;
+                    vec3 lut1 = texture2D(uLutTex, vec2((b1 * 32.0 + rOff) / 1024.0, gUv)).rgb;
+                    rgb = mix(rgb, mix(lut0, lut1, bf), clamp(uLutIntensity, 0.0, 1.0));
+                }
+
+                // Cinestill 800T / Aerochrome warm highlight Halation bloom
+                if (uHalation > 0.004) {
+                    vec2 r1 = uTexelSize * 8.0;
+                    vec2 r2 = uTexelSize * 18.0;
+                    float hSum = highlightEnergy(texture2D(uContent, vTexCoord + vec2( r1.x, 0.0)).rgb)
+                               + highlightEnergy(texture2D(uContent, vTexCoord + vec2(-r1.x, 0.0)).rgb)
+                               + highlightEnergy(texture2D(uContent, vTexCoord + vec2(0.0,  r1.y)).rgb)
+                               + highlightEnergy(texture2D(uContent, vTexCoord + vec2(0.0, -r1.y)).rgb)
+                               + highlightEnergy(texture2D(uContent, vTexCoord + vec2( r2.x,  r2.y)).rgb)
+                               + highlightEnergy(texture2D(uContent, vTexCoord + vec2(-r2.x,  r2.y)).rgb)
+                               + highlightEnergy(texture2D(uContent, vTexCoord + vec2( r2.x, -r2.y)).rgb)
+                               + highlightEnergy(texture2D(uContent, vTexCoord + vec2(-r2.x, -r2.y)).rgb);
+                    float bloom = clamp((hSum * 0.125) * uHalation * 0.88, 0.0, 0.92);
+                    vec3 glow = vec3(1.0, 0.25, 0.06) * bloom;
+                    rgb = vec3(1.0) - (vec3(1.0) - rgb) * (vec3(1.0) - glow);
+                }
+
+                // Optical lens Vignette
+                if (uVignette > 0.004) {
+                    float vd = length(vFrameUv - vec2(0.5, 0.5));
+                    float vig = 1.0 - smoothstep(0.26, 0.80, vd) * uVignette * 0.68;
+                    rgb *= clamp(vig, 0.15, 1.0);
+                }
+
+                // Organic 35mm silver-halide Film Grain (triangular PDF)
+                if (uGrain > 0.004) {
+                    vec2 gCell = floor(vFrameUv * vec2(780.0, 1380.0)) + vec2(uFrameSeed * 17.0, uFrameSeed * 31.0);
+                    float n1 = fract(sin(dot(gCell, vec2(12.9898, 78.233))) * 43758.5453);
+                    float n2 = fract(sin(dot(gCell + vec2(3.1, 7.7), vec2(39.346, 11.135))) * 24634.6345);
+                    float tri = (n1 + n2) - 1.0;
+                    float gl = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+                    float hiFade = 1.0 - smoothstep(0.80, 1.0, gl) * 0.68;
+                    float shFade = 0.38 + 0.62 * smoothstep(0.0, 0.12, gl);
+                    rgb = clamp(rgb + vec3(tri * uGrain * 0.115 * hiFade * shFade), 0.0, 1.0);
+                }
+
+                // '98 Retro Quartz Date Stamp (bottom-right sprite when recording/exporting video)
+                if (uDateStampActive > 0.5) {
+                    if (vFrameUv.x >= 0.60 && vFrameUv.x <= 0.96 && vFrameUv.y >= 0.03 && vFrameUv.y <= 0.105) {
+                        vec2 dUv = vec2((vFrameUv.x - 0.60) / 0.36, 1.0 - (vFrameUv.y - 0.03) / 0.075);
+                        vec4 ds = texture2D(uDateTex, dUv);
+                        rgb = clamp(rgb * (1.0 - ds.a) + ds.rgb, 0.0, 1.0);
+                    }
+                }
+
+                // Live Split-Screen Wipe (Before on left, After on right)
+                if (uSplitWipePos > 0.01 && uSplitWipePos < 0.99) {
+                    if (vFrameUv.x < uSplitWipePos) {
+                        rgb = origSourceRgb;
+                    }
+                    float lineDist = abs(vFrameUv.x - uSplitWipePos);
+                    if (lineDist < 0.0022) {
+                        rgb = mix(rgb, vec3(0.88, 1.0, 0.98), 0.92);
+                    }
+                }
+
+                if (uFocusPeaking > 0.5) {
+                    vec2 step2 = uTexelSize * 2.0;
+                    float lN = dot(texture2D(uContent, vTexCoord + vec2(0.0, -step2.y)).rgb, vec3(0.2126, 0.7152, 0.0722));
+                    float lS = dot(texture2D(uContent, vTexCoord + vec2(0.0,  step2.y)).rgb, vec3(0.2126, 0.7152, 0.0722));
+                    float lW = dot(texture2D(uContent, vTexCoord + vec2(-step2.x, 0.0)).rgb, vec3(0.2126, 0.7152, 0.0722));
+                    float lE = dot(texture2D(uContent, vTexCoord + vec2( step2.x, 0.0)).rgb, vec3(0.2126, 0.7152, 0.0722));
+                    float edgeMag = abs(lN - lS) + abs(lW - lE);
+                    float peakMask = smoothstep(0.16, 0.34, edgeMag);
+                    rgb = mix(rgb, vec3(0.22, 0.88, 1.0), peakMask * 0.88);
+                }
+
+                gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), color.a);
+            }
+        """
+    }
+}
+
+/**
+ * OpenGL ES 2.0 OES-to-EGL live preview & dual-surface video recording renderer.
+ * Supports Camera2 live preview/recording AND Studio live looping video preview.
+ */
+internal class PreTiramisuGlPreviewRenderer {
+
+    private val glThread = HandlerThread("SpectrasGlPreview").apply { start() }
+    private val glHandler = Handler(glThread.looper)
+
+    @Volatile
+    private var snapshot = GlesUniformSnapshot()
+
+    @Volatile
+    var isFailed: Boolean = false
+        private set
+
+    @Volatile
+    private var isReleased: Boolean = false
+
+    private var eglDisplay: EGLDisplay = EGL14.EGL_NO_DISPLAY
+    private var eglContext: EGLContext = EGL14.EGL_NO_CONTEXT
+    private var eglConfig: EGLConfig? = null
+    private var eglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
+    private var attachedOutputSt: SurfaceTexture? = null
+    private var recordingEglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
+    private var recordingWidth: Int = 0
+    private var recordingHeight: Int = 0
+    private var recordingRotate90Ccw: Boolean = false
+    private var recordingStartNs: Long = -1L
+    private var recordingFrameCallback: ((Long) -> Unit)? = null
+
+    private val shaderProgram = GlesGradingShaderProgram()
+    private var oesTextureId: Int = 0
+    private var inputSurfaceTexture: SurfaceTexture? = null
+    private var hasFirstFrame: Boolean = false
+    private val redrawRunnable = Runnable {
+        if (!isReleased && !isFailed && hasFirstFrame && eglSurface != EGL14.EGL_NO_SURFACE) {
+            drawCurrentFrame(updateTexture = false)
+        }
+    }
+
+    private val texMatrix = FloatArray(16).apply { Matrix.setIdentityM(this, 0) }
+    private val surfaceDim = IntArray(2)
+
     fun updateUniforms(
         config: TargetedColorConfig,
         colorBands: ColorBandsConfig,
         channelSwap: Boolean,
         lookGrade: LookGradeParams,
         bypass: Boolean,
-        focusPeaking: Boolean = false
+        focusPeaking: Boolean = false,
+        activeLut: CubeLutData? = null,
+        lutIntensity: Float = 1f,
+        splitWipePos: Float = -1f
     ) {
         if (isReleased || isFailed) return
-        val hasPoint = config.hasEffect
-        val hasBands = colorBands.hasAnyModification
-        val hasLook = lookGrade.isActive
-        val (wbR, wbG, wbB) = if (hasLook) computeLookWbGains(lookGrade.tempShift, lookGrade.tintShift) else Triple(1f, 1f, 1f)
-        val hasSplit = hasLook && lookGrade.hasSplitToning
-        val (shR, shG, shB) = if (hasSplit) computeSplitWheelTint(lookGrade.shadowHue, lookGrade.shadowSat) else Triple(0f, 0f, 0f)
-        val (midR, midG, midB) = if (hasSplit) computeSplitWheelTint(lookGrade.midtoneHue, lookGrade.midtoneSat) else Triple(0f, 0f, 0f)
-        val (hiR, hiG, hiB) = if (hasSplit) computeSplitWheelTint(lookGrade.highlightHue, lookGrade.highlightSat) else Triple(0f, 0f, 0f)
-
-        val b = colorBands.bands
-        val bh = FloatArray(12) { idx -> b.getOrNull(idx)?.deltaHue ?: 0f }
-        val bs = FloatArray(12) { idx -> b.getOrNull(idx)?.deltaSat ?: 0f }
-        val bl = FloatArray(12) { idx -> b.getOrNull(idx)?.deltaLum ?: 0f }
-
-        snapshot = UniformSnapshot(
-            bypass = bypass,
-            hasLook = hasLook,
-            sharpness = if (hasLook) lookGrade.sharpness else 0f,
-            wbR = wbR,
-            wbG = wbG,
-            wbB = wbB,
-            expScale = if (hasLook) 2.0f.pow(lookGrade.exposureEv) else 1f,
-            contrast = if (hasLook) lookGrade.contrast else 0f,
-            highlights = if (hasLook) lookGrade.highlights else 0f,
-            shadows = if (hasLook) lookGrade.shadows else 0f,
-            whites = if (hasLook) lookGrade.whites else 0f,
-            blacks = if (hasLook) lookGrade.blacks else 0f,
-            vibrance = if (hasLook) lookGrade.vibrance else 0f,
-            saturation = if (hasLook) lookGrade.saturation else 0f,
-            hasSplit = hasSplit,
-            shR = shR,
-            shG = shG,
-            shB = shB,
-            midR = midR,
-            midG = midG,
-            midB = midB,
-            hiR = hiR,
-            hiG = hiG,
-            hiB = hiB,
-            monoMix = if (hasLook) lookGrade.monochromeMix else 0f,
-            bwR = lookGrade.bwWeightR,
-            bwG = lookGrade.bwWeightG,
-            bwB = lookGrade.bwWeightB,
+        snapshot = GlesUniformSnapshot.fromCameraParams(
+            config = config,
+            colorBands = colorBands,
             channelSwap = channelSwap,
-            hasPoint = hasPoint,
-            targetHue = config.targetHue,
-            hueWidth = config.hueWidth,
-            hueFeather = config.hueFeather.coerceAtLeast(0.001f),
-            deltaHue = config.deltaHue,
-            deltaSat = config.deltaSat,
-            deltaLum = config.deltaLum,
-            colorPop = config.colorPop,
-            hasBands = hasBands,
-            bandHue = bh,
-            bandSat = bs,
-            bandLum = bl,
-            focusPeaking = focusPeaking
+            lookGrade = lookGrade,
+            bypass = bypass,
+            focusPeaking = focusPeaking,
+            activeLut = activeLut,
+            lutIntensity = lutIntensity,
+            splitWipePos = splitWipePos
         )
-
         glHandler.removeCallbacks(redrawRunnable)
         glHandler.post(redrawRunnable)
     }
 
-    /**
-     * Attaches [outputSt] (the TextureView's SurfaceTexture) as the EGL output target
-     * and returns the OES input SurfaceTexture that Camera2 should render into.
-     * Returns null if EGL/GL initialization fails (caller falls back to direct outputSt).
-     */
+    fun updateEditorUniforms(
+        config: PhotoEditConfig,
+        bypass: Boolean,
+        activeLut: CubeLutData? = null,
+        lutIntensity: Float = 1f,
+        splitWipePos: Float = -1f
+    ) {
+        if (isReleased || isFailed) return
+        snapshot = GlesUniformSnapshot.fromPhotoEditConfig(
+            config = config,
+            bypass = bypass,
+            activeLut = activeLut,
+            lutIntensity = lutIntensity,
+            splitWipePos = splitWipePos
+        )
+        glHandler.removeCallbacks(redrawRunnable)
+        glHandler.post(redrawRunnable)
+    }
+
     fun getOrAttachInputSurface(outputSt: SurfaceTexture): SurfaceTexture? {
         if (isReleased || isFailed) return null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && outputSt.isReleased) return null
@@ -287,7 +1179,7 @@ internal class PreTiramisuGlPreviewRenderer {
             try {
                 result = attachOnGlThread(outputSt)
             } catch (t: Throwable) {
-                Log.e(TAG, "Failed to initialize pre-Tiramisu GL preview", t)
+                Log.e(TAG, "Failed to initialize GL preview", t)
                 isFailed = true
                 cleanupSurfaceOnGlThread()
                 result = null
@@ -453,8 +1345,8 @@ internal class PreTiramisuGlPreviewRenderer {
         attachedOutputSt = outputSt
         hasFirstFrame = false
 
-        if (program == 0) {
-            initProgramOnGlThread()
+        if (!shaderProgram.isInitialized) {
+            shaderProgram.initOnGlThread()
         }
 
         val texIds = IntArray(1)
@@ -523,221 +1415,9 @@ internal class PreTiramisuGlPreviewRenderer {
         eglContext = context
     }
 
-    private fun initProgramOnGlThread() {
-        val vs = compileShader(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER)
-        val fs = compileShader(GLES20.GL_FRAGMENT_SHADER, FRAGMENT_SHADER)
-        val prog = GLES20.glCreateProgram()
-        GLES20.glAttachShader(prog, vs)
-        GLES20.glAttachShader(prog, fs)
-        GLES20.glLinkProgram(prog)
-        val linkStatus = IntArray(1)
-        GLES20.glGetProgramiv(prog, GLES20.GL_LINK_STATUS, linkStatus, 0)
-        GLES20.glDeleteShader(vs)
-        GLES20.glDeleteShader(fs)
-        if (linkStatus[0] != GLES20.GL_TRUE) {
-            val log = GLES20.glGetProgramInfoLog(prog)
-            GLES20.glDeleteProgram(prog)
-            throw IllegalStateException("Program link failed: $log")
-        }
-        program = prog
-
-        aPositionLoc = GLES20.glGetAttribLocation(prog, "aPosition")
-        aTexCoordLoc = GLES20.glGetAttribLocation(prog, "aTexCoord")
-        uTexMatrixLoc = GLES20.glGetUniformLocation(prog, "uTexMatrix")
-        uContentLoc = GLES20.glGetUniformLocation(prog, "uContent")
-        uTexelSizeLoc = GLES20.glGetUniformLocation(prog, "uTexelSize")
-
-        uLookActiveLoc = GLES20.glGetUniformLocation(prog, "uLookActive")
-        uLookSharpnessLoc = GLES20.glGetUniformLocation(prog, "uLookSharpness")
-        uLookWbGainsLoc = GLES20.glGetUniformLocation(prog, "uLookWbGains")
-        uLookExpScaleLoc = GLES20.glGetUniformLocation(prog, "uLookExpScale")
-        uLookContrastLoc = GLES20.glGetUniformLocation(prog, "uLookContrast")
-        uLookHighlightsLoc = GLES20.glGetUniformLocation(prog, "uLookHighlights")
-        uLookShadowsLoc = GLES20.glGetUniformLocation(prog, "uLookShadows")
-        uLookWhitesLoc = GLES20.glGetUniformLocation(prog, "uLookWhites")
-        uLookBlacksLoc = GLES20.glGetUniformLocation(prog, "uLookBlacks")
-        uLookVibranceLoc = GLES20.glGetUniformLocation(prog, "uLookVibrance")
-        uLookSatLoc = GLES20.glGetUniformLocation(prog, "uLookSat")
-        uSplitActiveLoc = GLES20.glGetUniformLocation(prog, "uSplitActive")
-        uSplitShadowLoc = GLES20.glGetUniformLocation(prog, "uSplitShadow")
-        uSplitMidLoc = GLES20.glGetUniformLocation(prog, "uSplitMid")
-        uSplitHighLoc = GLES20.glGetUniformLocation(prog, "uSplitHigh")
-        uMonoMixLoc = GLES20.glGetUniformLocation(prog, "uMonoMix")
-        uBwWeightsLoc = GLES20.glGetUniformLocation(prog, "uBwWeights")
-        uChannelSwapLoc = GLES20.glGetUniformLocation(prog, "uChannelSwap")
-        uTargetHueLoc = GLES20.glGetUniformLocation(prog, "uTargetHue")
-        uHueWidthLoc = GLES20.glGetUniformLocation(prog, "uHueWidth")
-        uHueFeatherLoc = GLES20.glGetUniformLocation(prog, "uHueFeather")
-        uDeltaHueLoc = GLES20.glGetUniformLocation(prog, "uDeltaHue")
-        uDeltaSatLoc = GLES20.glGetUniformLocation(prog, "uDeltaSat")
-        uDeltaLumLoc = GLES20.glGetUniformLocation(prog, "uDeltaLum")
-        uColorPopLoc = GLES20.glGetUniformLocation(prog, "uColorPop")
-        uActiveLoc = GLES20.glGetUniformLocation(prog, "uActive")
-        uBandsActiveLoc = GLES20.glGetUniformLocation(prog, "uBandsActive")
-        uBandHueALoc = GLES20.glGetUniformLocation(prog, "uBandHueA")
-        uBandHueBLoc = GLES20.glGetUniformLocation(prog, "uBandHueB")
-        uBandHueCLoc = GLES20.glGetUniformLocation(prog, "uBandHueC")
-        uBandSatALoc = GLES20.glGetUniformLocation(prog, "uBandSatA")
-        uBandSatBLoc = GLES20.glGetUniformLocation(prog, "uBandSatB")
-        uBandSatCLoc = GLES20.glGetUniformLocation(prog, "uBandSatC")
-        uBandLumALoc = GLES20.glGetUniformLocation(prog, "uBandLumA")
-        uBandLumBLoc = GLES20.glGetUniformLocation(prog, "uBandLumB")
-        uBandLumCLoc = GLES20.glGetUniformLocation(prog, "uBandLumC")
-        uFocusPeakingLoc = GLES20.glGetUniformLocation(prog, "uFocusPeaking")
-
-        // Ultra-fast passthrough shader for zero-overhead preview when no grading/peaking is active
-        try {
-            val pVs = compileShader(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER)
-            val pFs = compileShader(GLES20.GL_FRAGMENT_SHADER, PASSTHROUGH_FRAGMENT_SHADER)
-            val pProg = GLES20.glCreateProgram()
-            GLES20.glAttachShader(pProg, pVs)
-            GLES20.glAttachShader(pProg, pFs)
-            GLES20.glLinkProgram(pProg)
-            val pStatus = IntArray(1)
-            GLES20.glGetProgramiv(pProg, GLES20.GL_LINK_STATUS, pStatus, 0)
-            GLES20.glDeleteShader(pVs)
-            GLES20.glDeleteShader(pFs)
-            if (pStatus[0] == GLES20.GL_TRUE) {
-                passthroughProgram = pProg
-                pPositionLoc = GLES20.glGetAttribLocation(pProg, "aPosition")
-                pTexCoordLoc = GLES20.glGetAttribLocation(pProg, "aTexCoord")
-                pTexMatrixLoc = GLES20.glGetUniformLocation(pProg, "uTexMatrix")
-                pContentLoc = GLES20.glGetUniformLocation(pProg, "uContent")
-            } else {
-                GLES20.glDeleteProgram(pProg)
-            }
-        } catch (_: Throwable) {
-            passthroughProgram = 0
-        }
-    }
-
-    private fun compileShader(type: Int, src: String): Int {
-        val shader = GLES20.glCreateShader(type)
-        GLES20.glShaderSource(shader, src)
-        GLES20.glCompileShader(shader)
-        val compiled = IntArray(1)
-        GLES20.glGetShaderiv(shader, GLES20.GL_COMPILE_STATUS, compiled, 0)
-        if (compiled[0] != GLES20.GL_TRUE) {
-            val log = GLES20.glGetShaderInfoLog(shader)
-            GLES20.glDeleteShader(shader)
-            throw IllegalStateException("Shader compile failed: $log")
-        }
-        return shader
-    }
-
-    private fun renderPass(
-        w: Int,
-        h: Int,
-        s: UniformSnapshot,
-        allowFocusPeaking: Boolean,
-        rotate90Ccw: Boolean = false
-    ) {
-        GLES20.glViewport(0, 0, w, h)
-        val activeLook = !s.bypass && s.hasLook
-        val activeSwap = !s.bypass && s.channelSwap
-        val activePoint = !s.bypass && s.hasPoint
-        val activeBands = !s.bypass && s.hasBands
-        val activePeaking = allowFocusPeaking && s.focusPeaking
-        val needsGrading = activeLook || activeSwap || activePoint || activeBands || activePeaking
-        val verts = if (rotate90Ccw) quadVerticesRot90Ccw else quadVertices
-
-        if (!needsGrading && passthroughProgram != 0) {
-            if (lastUsedProgram != passthroughProgram) {
-                GLES20.glUseProgram(passthroughProgram)
-                lastUsedProgram = passthroughProgram
-            }
-            verts.position(0)
-            GLES20.glEnableVertexAttribArray(pPositionLoc)
-            GLES20.glVertexAttribPointer(pPositionLoc, 2, GLES20.GL_FLOAT, false, 16, verts)
-
-            verts.position(2)
-            GLES20.glEnableVertexAttribArray(pTexCoordLoc)
-            GLES20.glVertexAttribPointer(pTexCoordLoc, 2, GLES20.GL_FLOAT, false, 16, verts)
-
-            GLES20.glUniformMatrix4fv(pTexMatrixLoc, 1, false, texMatrix, 0)
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTextureId)
-            GLES20.glUniform1i(pContentLoc, 0)
-
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-
-            GLES20.glDisableVertexAttribArray(pPositionLoc)
-            GLES20.glDisableVertexAttribArray(pTexCoordLoc)
-        } else {
-            val switchedProgram = lastUsedProgram != program
-            if (switchedProgram) {
-                GLES20.glUseProgram(program)
-                lastUsedProgram = program
-            }
-
-            verts.position(0)
-            GLES20.glEnableVertexAttribArray(aPositionLoc)
-            GLES20.glVertexAttribPointer(aPositionLoc, 2, GLES20.GL_FLOAT, false, 16, verts)
-
-            verts.position(2)
-            GLES20.glEnableVertexAttribArray(aTexCoordLoc)
-            GLES20.glVertexAttribPointer(aTexCoordLoc, 2, GLES20.GL_FLOAT, false, 16, verts)
-
-            GLES20.glUniformMatrix4fv(uTexMatrixLoc, 1, false, texMatrix, 0)
-            GLES20.glUniform2f(uTexelSizeLoc, 1.0f / w.toFloat(), 1.0f / h.toFloat())
-
-            GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
-            GLES20.glBindTexture(GLES11Ext.GL_TEXTURE_EXTERNAL_OES, oesTextureId)
-            GLES20.glUniform1i(uContentLoc, 0)
-
-            if (switchedProgram || lastUploadedSnapshot !== s) {
-                lastUploadedSnapshot = s
-                GLES20.glUniform1f(uLookActiveLoc, if (activeLook) 1f else 0f)
-                GLES20.glUniform1f(uLookSharpnessLoc, if (activeLook) s.sharpness else 0f)
-                GLES20.glUniform3f(uLookWbGainsLoc, s.wbR, s.wbG, s.wbB)
-                GLES20.glUniform1f(uLookExpScaleLoc, if (activeLook) s.expScale else 1f)
-                GLES20.glUniform1f(uLookContrastLoc, if (activeLook) s.contrast else 0f)
-                GLES20.glUniform1f(uLookHighlightsLoc, if (activeLook) s.highlights else 0f)
-                GLES20.glUniform1f(uLookShadowsLoc, if (activeLook) s.shadows else 0f)
-                GLES20.glUniform1f(uLookWhitesLoc, if (activeLook) s.whites else 0f)
-                GLES20.glUniform1f(uLookBlacksLoc, if (activeLook) s.blacks else 0f)
-                GLES20.glUniform1f(uLookVibranceLoc, if (activeLook) s.vibrance else 0f)
-                GLES20.glUniform1f(uLookSatLoc, if (activeLook) s.saturation else 0f)
-                GLES20.glUniform1f(uSplitActiveLoc, if (activeLook && s.hasSplit) 1f else 0f)
-                GLES20.glUniform3f(uSplitShadowLoc, s.shR, s.shG, s.shB)
-                GLES20.glUniform3f(uSplitMidLoc, s.midR, s.midG, s.midB)
-                GLES20.glUniform3f(uSplitHighLoc, s.hiR, s.hiG, s.hiB)
-                GLES20.glUniform1f(uMonoMixLoc, if (activeLook) s.monoMix else 0f)
-                GLES20.glUniform3f(uBwWeightsLoc, s.bwR, s.bwG, s.bwB)
-                GLES20.glUniform1f(uChannelSwapLoc, if (activeSwap) 1f else 0f)
-                GLES20.glUniform1f(uTargetHueLoc, s.targetHue)
-                GLES20.glUniform1f(uHueWidthLoc, s.hueWidth)
-                GLES20.glUniform1f(uHueFeatherLoc, s.hueFeather)
-                GLES20.glUniform1f(uDeltaHueLoc, s.deltaHue)
-                GLES20.glUniform1f(uDeltaSatLoc, s.deltaSat)
-                GLES20.glUniform1f(uDeltaLumLoc, s.deltaLum)
-                GLES20.glUniform1f(uColorPopLoc, if (s.colorPop) 1f else 0f)
-                GLES20.glUniform1f(uActiveLoc, if (activePoint) 1f else 0f)
-                GLES20.glUniform1f(uBandsActiveLoc, if (activeBands) 1f else 0f)
-
-                GLES20.glUniform4f(uBandHueALoc, s.bandHue[0], s.bandHue[1], s.bandHue[2], s.bandHue[3])
-                GLES20.glUniform4f(uBandHueBLoc, s.bandHue[4], s.bandHue[5], s.bandHue[6], s.bandHue[7])
-                GLES20.glUniform4f(uBandHueCLoc, s.bandHue[8], s.bandHue[9], s.bandHue[10], s.bandHue[11])
-                GLES20.glUniform4f(uBandSatALoc, s.bandSat[0], s.bandSat[1], s.bandSat[2], s.bandSat[3])
-                GLES20.glUniform4f(uBandSatBLoc, s.bandSat[4], s.bandSat[5], s.bandSat[6], s.bandSat[7])
-                GLES20.glUniform4f(uBandSatCLoc, s.bandSat[8], s.bandSat[9], s.bandSat[10], s.bandSat[11])
-                GLES20.glUniform4f(uBandLumALoc, s.bandLum[0], s.bandLum[1], s.bandLum[2], s.bandLum[3])
-                GLES20.glUniform4f(uBandLumBLoc, s.bandLum[4], s.bandLum[5], s.bandLum[6], s.bandLum[7])
-                GLES20.glUniform4f(uBandLumCLoc, s.bandLum[8], s.bandLum[9], s.bandLum[10], s.bandLum[11])
-            }
-            // Always update peaking per pass so live viewfinder gets peaking while recorded video stays clean
-            GLES20.glUniform1f(uFocusPeakingLoc, if (activePeaking) 1f else 0f)
-
-            GLES20.glDrawArrays(GLES20.GL_TRIANGLE_STRIP, 0, 4)
-
-            GLES20.glDisableVertexAttribArray(aPositionLoc)
-            GLES20.glDisableVertexAttribArray(aTexCoordLoc)
-        }
-    }
-
     private fun drawCurrentFrame(updateTexture: Boolean) {
         val st = inputSurfaceTexture ?: return
-        if (eglDisplay == EGL14.EGL_NO_DISPLAY || eglSurface == EGL14.EGL_NO_SURFACE || program == 0) return
+        if (eglDisplay == EGL14.EGL_NO_DISPLAY || eglSurface == EGL14.EGL_NO_SURFACE || !shaderProgram.isInitialized) return
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && st.isReleased) return
 
         try {
@@ -757,7 +1437,17 @@ internal class PreTiramisuGlPreviewRenderer {
             val h = surfaceDim[1].coerceAtLeast(1)
 
             val s = snapshot
-            renderPass(w, h, s, allowFocusPeaking = true, rotate90Ccw = false)
+            shaderProgram.renderPass(
+                oesTextureId = oesTextureId,
+                texMatrix = texMatrix,
+                w = w,
+                h = h,
+                s = s,
+                allowFocusPeaking = true,
+                bakeDateStamp = true,
+                rotate90Ccw = false,
+                advanceGrainSeed = updateTexture
+            )
             EGL14.eglSwapBuffers(eglDisplay, eglSurface)
 
             // Secondary GPU pass directly into MediaCodec's EGLSurface while recording live video
@@ -767,12 +1457,16 @@ internal class PreTiramisuGlPreviewRenderer {
                     val nowNs = System.nanoTime()
                     if (recordingStartNs < 0L) recordingStartNs = nowNs
                     val relPtsNs = (nowNs - recordingStartNs).coerceAtLeast(0L)
-                    renderPass(
+                    shaderProgram.renderPass(
+                        oesTextureId = oesTextureId,
+                        texMatrix = texMatrix,
                         w = recordingWidth,
                         h = recordingHeight,
                         s = s,
                         allowFocusPeaking = false,
-                        rotate90Ccw = recordingRotate90Ccw
+                        bakeDateStamp = true,
+                        rotate90Ccw = recordingRotate90Ccw,
+                        advanceGrainSeed = false
                     )
                     EGLExt.eglPresentationTimeANDROID(eglDisplay, recSurface, relPtsNs)
                     EGL14.eglSwapBuffers(eglDisplay, recSurface)
@@ -789,8 +1483,7 @@ internal class PreTiramisuGlPreviewRenderer {
         detachRecordingSurfaceOnGlThread()
         hasFirstFrame = false
         attachedOutputSt = null
-        lastUsedProgram = 0
-        lastUploadedSnapshot = null
+        shaderProgram.resetStateCache()
         inputSurfaceTexture?.let { st ->
             try {
                 st.setOnFrameAvailableListener(null)
@@ -814,16 +1507,7 @@ internal class PreTiramisuGlPreviewRenderer {
 
     private fun cleanupContextOnGlThread() {
         detachRecordingSurfaceOnGlThread()
-        lastUsedProgram = 0
-        lastUploadedSnapshot = null
-        if (program != 0) {
-            GLES20.glDeleteProgram(program)
-            program = 0
-        }
-        if (passthroughProgram != 0) {
-            GLES20.glDeleteProgram(passthroughProgram)
-            passthroughProgram = 0
-        }
+        shaderProgram.releaseOnGlThread()
         if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
             EGL14.eglMakeCurrent(eglDisplay, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_SURFACE, EGL14.EGL_NO_CONTEXT)
             if (eglContext != EGL14.EGL_NO_CONTEXT) {
@@ -837,307 +1521,6 @@ internal class PreTiramisuGlPreviewRenderer {
 
     companion object {
         private const val TAG = "PreTiramisuGlPreview"
-        private const val EGL_RECORDABLE_ANDROID = 0x3142
-
-        private const val VERTEX_SHADER = """
-            attribute vec4 aPosition;
-            attribute vec2 aTexCoord;
-            uniform mat4 uTexMatrix;
-            varying vec2 vTexCoord;
-            void main() {
-                gl_Position = aPosition;
-                vTexCoord = (uTexMatrix * vec4(aTexCoord, 0.0, 1.0)).xy;
-            }
-        """
-
-        private const val PASSTHROUGH_FRAGMENT_SHADER = """
-            #extension GL_OES_EGL_image_external : require
-            precision mediump float;
-            varying highp vec2 vTexCoord;
-            uniform samplerExternalOES uContent;
-            void main() {
-                gl_FragColor = texture2D(uContent, vTexCoord);
-            }
-        """
-
-        private const val FRAGMENT_SHADER = """
-            #extension GL_OES_EGL_image_external : require
-            precision mediump float;
-
-            varying highp vec2 vTexCoord;
-            uniform samplerExternalOES uContent;
-            uniform vec2 uTexelSize;
-
-            uniform float uLookActive;
-            uniform float uLookSharpness;
-            uniform vec3 uLookWbGains;
-            uniform float uLookExpScale;
-            uniform float uLookContrast;
-            uniform float uLookHighlights;
-            uniform float uLookShadows;
-            uniform float uLookWhites;
-            uniform float uLookBlacks;
-            uniform float uLookVibrance;
-            uniform float uLookSat;
-            uniform float uSplitActive;
-            uniform vec3 uSplitShadow;
-            uniform vec3 uSplitMid;
-            uniform vec3 uSplitHigh;
-            uniform float uMonoMix;
-            uniform vec3 uBwWeights;
-            uniform float uChannelSwap;
-            uniform float uTargetHue;
-            uniform float uHueWidth;
-            uniform float uHueFeather;
-            uniform float uDeltaHue;
-            uniform float uDeltaSat;
-            uniform float uDeltaLum;
-            uniform float uColorPop;
-            uniform float uActive;
-            uniform float uBandsActive;
-            uniform vec4 uBandHueA;
-            uniform vec4 uBandHueB;
-            uniform vec4 uBandHueC;
-            uniform vec4 uBandSatA;
-            uniform vec4 uBandSatB;
-            uniform vec4 uBandSatC;
-            uniform vec4 uBandLumA;
-            uniform vec4 uBandLumB;
-            uniform vec4 uBandLumC;
-            uniform float uFocusPeaking;
-
-            vec3 rgb2hsl(vec3 c) {
-                float cMin = min(min(c.r, c.g), c.b);
-                float cMax = max(max(c.r, c.g), c.b);
-                float delta = cMax - cMin;
-                float l = (cMax + cMin) * 0.5;
-                float s = 0.0;
-                float h = 0.0;
-                if (delta > 0.001) {
-                    s = l < 0.5 ? delta / (cMax + cMin) : delta / (2.0 - cMax - cMin);
-                    if (c.r >= cMax) {
-                        h = (c.g - c.b) / delta + (c.g < c.b ? 6.0 : 0.0);
-                    } else if (c.g >= cMax) {
-                        h = (c.b - c.r) / delta + 2.0;
-                    } else {
-                        h = (c.r - c.g) / delta + 4.0;
-                    }
-                    h *= 60.0;
-                }
-                return vec3(h, s, l);
-            }
-
-            float hue2rgb(float p, float q, float t) {
-                if (t < 0.0) t += 1.0;
-                if (t > 1.0) t -= 1.0;
-                if (t < 0.1666667) return p + (q - p) * 6.0 * t;
-                if (t < 0.5) return q;
-                if (t < 0.6666667) return p + (q - p) * (0.6666667 - t) * 6.0;
-                return p;
-            }
-
-            vec3 hsl2rgb(vec3 hsl) {
-                float h = hsl.x / 360.0;
-                float s = hsl.y;
-                float l = hsl.z;
-                if (s <= 0.001) return vec3(l);
-                float q = l < 0.5 ? l * (1.0 + s) : l + s - l * s;
-                float p = 2.0 * l - q;
-                return vec3(
-                    hue2rgb(p, q, h + 0.3333333),
-                    hue2rgb(p, q, h),
-                    hue2rgb(p, q, h - 0.3333333)
-                );
-            }
-
-            vec3 getBandDelta(int idx) {
-                if (idx == 0) return vec3(uBandHueA.x, uBandSatA.x, uBandLumA.x);
-                if (idx == 1) return vec3(uBandHueA.y, uBandSatA.y, uBandLumA.y);
-                if (idx == 2) return vec3(uBandHueA.z, uBandSatA.z, uBandLumA.z);
-                if (idx == 3) return vec3(uBandHueA.w, uBandSatA.w, uBandLumA.w);
-                if (idx == 4) return vec3(uBandHueB.x, uBandSatB.x, uBandLumB.x);
-                if (idx == 5) return vec3(uBandHueB.y, uBandSatB.y, uBandLumB.y);
-                if (idx == 6) return vec3(uBandHueB.z, uBandSatB.z, uBandLumB.z);
-                if (idx == 7) return vec3(uBandHueB.w, uBandSatB.w, uBandLumB.w);
-                if (idx == 8) return vec3(uBandHueC.x, uBandSatC.x, uBandLumC.x);
-                if (idx == 9) return vec3(uBandHueC.y, uBandSatC.y, uBandLumC.y);
-                if (idx == 10) return vec3(uBandHueC.z, uBandSatC.z, uBandLumC.z);
-                return vec3(uBandHueC.w, uBandSatC.w, uBandLumC.w);
-            }
-
-            void main() {
-                vec4 color = texture2D(uContent, vTexCoord);
-                vec3 rgb = color.rgb;
-
-                if (uLookSharpness > 0.004) {
-                    vec3 cN = texture2D(uContent, vTexCoord + vec2(0.0, -uTexelSize.y)).rgb;
-                    vec3 cS = texture2D(uContent, vTexCoord + vec2(0.0,  uTexelSize.y)).rgb;
-                    vec3 cW = texture2D(uContent, vTexCoord + vec2(-uTexelSize.x, 0.0)).rgb;
-                    vec3 cE = texture2D(uContent, vTexCoord + vec2( uTexelSize.x, 0.0)).rgb;
-                    vec3 avg = (cN + cS + cW + cE) * 0.25;
-                    float lumC = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-                    float lumAvg = dot(avg, vec3(0.2126, 0.7152, 0.0722));
-                    float detail = lumC - lumAvg;
-                    float absD = abs(detail);
-                    float noiseGate = smoothstep(0.006, 0.025, absD);
-                    float haloGuard = 1.0 - smoothstep(0.18, 0.45, absD);
-                    float boost = detail * uLookSharpness * 1.35 * noiseGate * haloGuard;
-                    rgb = clamp(rgb + vec3(boost), 0.0, 1.0);
-                }
-
-                if (uLookActive > 0.5) {
-                    rgb = rgb * uLookWbGains * uLookExpScale;
-                    rgb = rgb / (1.0 + max(rgb - vec3(0.88), vec3(0.0)) * 0.55);
-                    rgb = clamp(rgb, 0.0, 1.0);
-
-                    float l = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-                    float oml = 1.0 - l;
-                    float shMask = oml * oml * smoothstep(0.0, 0.08, l);
-                    float hiMask = l * l * (1.0 - smoothstep(0.96, 1.0, l) * 0.25);
-                    float blkMask = oml * oml * oml;
-                    float whtMask = l * l * l;
-                    float targetL = clamp(
-                        l + uLookShadows * 0.24 * shMask
-                          + uLookHighlights * 0.22 * hiMask
-                          + uLookBlacks * 0.10 * blkMask
-                          + uLookWhites * 0.12 * whtMask,
-                        0.0, 1.0
-                    );
-                    if (abs(uLookContrast) > 0.004) {
-                        float k = clamp(1.0 + uLookContrast * 0.85, 0.70, 1.55);
-                        targetL = targetL <= 0.5
-                            ? 0.5 * pow(max(2.0 * targetL, 0.0005), k)
-                            : 1.0 - 0.5 * pow(max(2.0 * (1.0 - targetL), 0.0005), k);
-                    }
-                    float lRatio = targetL / max(l, 0.001);
-                    rgb = clamp(rgb * mix(1.0, lRatio, 0.92) + vec3((targetL - l) * 0.08), 0.0, 1.0);
-
-                    if (abs(uLookVibrance) > 0.004 || abs(uLookSat) > 0.004) {
-                        float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-                        float maxC = max(max(rgb.r, rgb.g), rgb.b);
-                        float minC = min(min(rgb.r, rgb.g), rgb.b);
-                        float curSat = maxC - minC;
-                        float skinMask = clamp((rgb.r - rgb.g) * 3.0, 0.0, 1.0) * clamp((rgb.g - rgb.b) * 3.0, 0.0, 1.0);
-                        float vibBoost = uLookVibrance * (1.0 - curSat) * (1.0 - skinMask * 0.65);
-                        float satFactor = clamp(1.0 + uLookSat + vibBoost, 0.0, 2.0);
-                        rgb = clamp(mix(vec3(luma), rgb, satFactor), 0.0, 1.0);
-                    }
-
-                    if (uSplitActive > 0.5) {
-                        float ls = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-                        float omls = 1.0 - ls;
-                        float wSh = omls * omls * smoothstep(0.0, 0.10, ls);
-                        float wHi = ls * ls * (1.0 - smoothstep(0.92, 1.0, ls) * 0.70);
-                        float wMid = 4.0 * ls * omls;
-                        rgb = clamp(rgb + (uSplitShadow * wSh + uSplitMid * wMid + uSplitHigh * wHi) * 0.42, 0.0, 1.0);
-                    }
-                }
-
-                if (uChannelSwap > 0.5) {
-                    rgb = rgb.bgr;
-                }
-
-                if (uBandsActive > 0.5) {
-                    vec3 hsl = rgb2hsl(rgb);
-                    float satClamp = clamp((hsl.y - 0.05) / 0.14, 0.0, 1.0);
-                    float wS = satClamp * satClamp * (3.0 - 2.0 * satClamp);
-                    float lumLow = clamp((hsl.z - 0.04) / 0.10, 0.0, 1.0);
-                    float lumHigh = 1.0 - clamp((hsl.z - 0.93) / 0.06, 0.0, 1.0);
-                    float mask = wS * lumLow * lumHigh;
-
-                    if (mask > 0.001) {
-                        float scaled = mod(max(hsl.x, 0.0), 360.0) / 30.0;
-                        int idxA = int(floor(scaled));
-                        if (idxA < 0) idxA = 0;
-                        if (idxA >= 12) idxA = 0;
-                        int idxB = idxA + 1;
-                        if (idxB >= 12) idxB = 0;
-                        float t = fract(scaled);
-                        float s = t * t * (3.0 - 2.0 * t);
-                        vec3 dA = getBandDelta(idxA);
-                        vec3 dB = getBandDelta(idxB);
-                        bool actA = (abs(dA.x) > 0.5 || abs(dA.y) > 0.01 || abs(dA.z) > 0.01);
-                        bool actB = (abs(dB.x) > 0.5 || abs(dB.y) > 0.01 || abs(dB.z) > 0.01);
-                        float wA = actA ? (1.0 - s) * mask : 0.0;
-                        float wB = actB ? s * mask : 0.0;
-                        float wTot = clamp(wA + wB, 0.0, 1.0);
-                        if (wTot > 0.001) {
-                            float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
-                            vec3 acc = rgb * (1.0 - wTot);
-                            if (wA > 0.001) {
-                                vec3 shA = vec3(
-                                    mod(hsl.x + dA.x + 360.0, 360.0),
-                                    clamp(hsl.y * (1.0 + dA.y), 0.0, 1.0),
-                                    clamp(hsl.z + dA.z * 0.42 * lumBell, 0.0, 1.0)
-                                );
-                                acc += hsl2rgb(shA) * wA;
-                            }
-                            if (wB > 0.001) {
-                                vec3 shB = vec3(
-                                    mod(hsl.x + dB.x + 360.0, 360.0),
-                                    clamp(hsl.y * (1.0 + dB.y), 0.0, 1.0),
-                                    clamp(hsl.z + dB.z * 0.42 * lumBell, 0.0, 1.0)
-                                );
-                                acc += hsl2rgb(shB) * wB;
-                            }
-                            rgb = acc;
-                        }
-                    }
-                }
-
-                if (uActive > 0.5) {
-                    vec3 hsl = rgb2hsl(rgb);
-                    float dH = abs(hsl.x - uTargetHue);
-                    dH = min(dH, 360.0 - dH);
-
-                    float wH = 0.0;
-                    if (dH <= uHueWidth) {
-                        wH = 1.0;
-                    } else if (dH <= uHueWidth + uHueFeather) {
-                        float t = (dH - uHueWidth) / uHueFeather;
-                        wH = 1.0 - t * t * (3.0 - 2.0 * t);
-                    }
-
-                    float satClamp = clamp((hsl.y - 0.06) / 0.14, 0.0, 1.0);
-                    float wS = satClamp * satClamp * (3.0 - 2.0 * satClamp);
-                    float lumLow = clamp((hsl.z - 0.04) / 0.10, 0.0, 1.0);
-                    float lumHigh = 1.0 - clamp((hsl.z - 0.92) / 0.07, 0.0, 1.0);
-                    float wL = lumLow * lumHigh;
-
-                    float weight = wH * wS * wL;
-                    vec3 origRgb = rgb;
-                    if (weight > 0.001) {
-                        float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
-                        vec3 shifted = hsl;
-                        shifted.x = mod(hsl.x + uDeltaHue + 360.0, 360.0);
-                        shifted.y = clamp(hsl.y * (1.0 + uDeltaSat), 0.0, 1.0);
-                        shifted.z = clamp(hsl.z + uDeltaLum * 0.42 * lumBell, 0.0, 1.0);
-                        rgb = mix(rgb, hsl2rgb(shifted), weight);
-                    }
-                    if (uColorPop > 0.5) {
-                        float popLuma = dot(origRgb, vec3(0.2126, 0.7152, 0.0722));
-                        rgb = mix(vec3(popLuma), rgb, weight);
-                    }
-                }
-
-                if (uMonoMix > 0.004) {
-                    float mono = clamp(dot(rgb, uBwWeights), 0.0, 1.0);
-                    rgb = mix(rgb, vec3(mono), clamp(uMonoMix, 0.0, 1.0));
-                }
-
-                if (uFocusPeaking > 0.5) {
-                    vec2 step2 = uTexelSize * 2.0;
-                    float lN = dot(texture2D(uContent, vTexCoord + vec2(0.0, -step2.y)).rgb, vec3(0.2126, 0.7152, 0.0722));
-                    float lS = dot(texture2D(uContent, vTexCoord + vec2(0.0,  step2.y)).rgb, vec3(0.2126, 0.7152, 0.0722));
-                    float lW = dot(texture2D(uContent, vTexCoord + vec2(-step2.x, 0.0)).rgb, vec3(0.2126, 0.7152, 0.0722));
-                    float lE = dot(texture2D(uContent, vTexCoord + vec2( step2.x, 0.0)).rgb, vec3(0.2126, 0.7152, 0.0722));
-                    float edgeMag = abs(lN - lS) + abs(lW - lE);
-                    float peakMask = smoothstep(0.16, 0.34, edgeMag);
-                    rgb = mix(rgb, vec3(0.22, 0.88, 1.0), peakMask * 0.88);
-                }
-
-                gl_FragColor = vec4(clamp(rgb, 0.0, 1.0), color.a);
-            }
-        """
+        internal const val EGL_RECORDABLE_ANDROID = 0x3142
     }
 }

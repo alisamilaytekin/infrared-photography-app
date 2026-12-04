@@ -369,7 +369,7 @@ internal enum class ExperienceMode(val prefKey: String) {
     }
 }
 
-internal enum class AestheticSubSlider { STRENGTH, BRIGHTNESS }
+internal enum class AestheticSubSlider { STRENGTH, BRIGHTNESS, FILM_FX }
 
 internal enum class FlashMode { OFF, AUTO, ON, TORCH }
 
@@ -379,8 +379,8 @@ internal enum class ControlTab { BD, POZ, RENK, OLCUM }
 // Beyaz dengesi alt tekil kaydırıcı seçimi (önizleme yüksekliğini korur)
 internal enum class WbSubSlider { KELVIN, TINT }
 
-// Renk çipi üst modları: Genel (Doygunluk/Kontrast), Renk Bantları (Histogram Mikseri), Pipet
-internal enum class ColorPanelMode { GENEL, BANTLAR, PIPET }
+// Renk çipi üst modları: Genel, Renk Bantları, Pipet, Film FX & 3D LUT
+internal enum class ColorPanelMode { GENEL, BANTLAR, PIPET, FILM_LUT }
 
 // Renk çipi alt tekil kaydırıcı seçimi
 internal enum class ColorSubSlider { DOYGUNLUK, KONTRAST }
@@ -499,45 +499,157 @@ internal enum class GridGuideMode(val prefKey: String, val badgeLabel: String) {
     }
 }
 
-private fun encodePresetShareCode(preset: CameraPreset): String {
+internal fun lookGradeToJson(lg: LookGradeParams): JSONObject = JSONObject().apply {
+    fun putIfNonZero(key: String, v: Float, eps: Float = 0.003f) {
+        if (abs(v) > eps) put(key, ((v * 1000f).roundToInt()) / 1000.0)
+    }
+    putIfNonZero("ts", lg.tempShift)
+    putIfNonZero("ti", lg.tintShift)
+    putIfNonZero("ev", lg.exposureEv)
+    putIfNonZero("co", lg.contrast)
+    putIfNonZero("hi", lg.highlights)
+    putIfNonZero("sh", lg.shadows)
+    putIfNonZero("wh", lg.whites)
+    putIfNonZero("bl", lg.blacks)
+    putIfNonZero("vb", lg.vibrance)
+    putIfNonZero("sa", lg.saturation)
+    putIfNonZero("sp", lg.sharpness)
+    if (lg.shadowSat > 0.003f) {
+        put("shH", lg.shadowHue.roundToInt())
+        putIfNonZero("shS", lg.shadowSat)
+    }
+    if (lg.midtoneSat > 0.003f) {
+        put("mdH", lg.midtoneHue.roundToInt())
+        putIfNonZero("mdS", lg.midtoneSat)
+    }
+    if (lg.highlightSat > 0.003f) {
+        put("hiH", lg.highlightHue.roundToInt())
+        putIfNonZero("hiS", lg.highlightSat)
+    }
+    if (lg.monochromeMix > 0.004f) {
+        putIfNonZero("mm", lg.monochromeMix)
+        putIfNonZero("bR", lg.bwWeightR)
+        putIfNonZero("bG", lg.bwWeightG)
+        putIfNonZero("bB", lg.bwWeightB)
+    }
+    putIfNonZero("hal", lg.halation)
+    putIfNonZero("grn", lg.grain)
+    putIfNonZero("vig", lg.vignette)
+    if (lg.dateStampEnabled) put("dt", true)
+}
+
+internal fun jsonToLookGrade(obj: JSONObject?): LookGradeParams {
+    if (obj == null) return LookGradeParams()
+    return LookGradeParams(
+        tempShift = obj.optDouble("ts", 0.0).toFloat().coerceIn(-1f, 1f),
+        tintShift = obj.optDouble("ti", 0.0).toFloat().coerceIn(-1f, 1f),
+        exposureEv = obj.optDouble("ev", 0.0).toFloat().coerceIn(-1.5f, 1.5f),
+        contrast = obj.optDouble("co", 0.0).toFloat().coerceIn(-0.6f, 0.6f),
+        highlights = obj.optDouble("hi", 0.0).toFloat().coerceIn(-1f, 1f),
+        shadows = obj.optDouble("sh", 0.0).toFloat().coerceIn(-1f, 1f),
+        whites = obj.optDouble("wh", 0.0).toFloat().coerceIn(-1f, 1f),
+        blacks = obj.optDouble("bl", 0.0).toFloat().coerceIn(-1f, 1f),
+        vibrance = obj.optDouble("vb", 0.0).toFloat().coerceIn(-1f, 1f),
+        saturation = obj.optDouble("sa", 0.0).toFloat().coerceIn(-1f, 1f),
+        sharpness = obj.optDouble("sp", 0.0).toFloat().coerceIn(0f, 0.8f),
+        shadowHue = obj.optDouble("shH", 0.0).toFloat().coerceIn(0f, 360f),
+        shadowSat = obj.optDouble("shS", 0.0).toFloat().coerceIn(0f, 0.5f),
+        midtoneHue = obj.optDouble("mdH", 0.0).toFloat().coerceIn(0f, 360f),
+        midtoneSat = obj.optDouble("mdS", 0.0).toFloat().coerceIn(0f, 0.5f),
+        highlightHue = obj.optDouble("hiH", 0.0).toFloat().coerceIn(0f, 360f),
+        highlightSat = obj.optDouble("hiS", 0.0).toFloat().coerceIn(0f, 0.5f),
+        monochromeMix = obj.optDouble("mm", 0.0).toFloat().coerceIn(0f, 1f),
+        bwWeightR = obj.optDouble("bR", 0.34).toFloat().coerceIn(0f, 1f),
+        bwWeightG = obj.optDouble("bG", 0.56).toFloat().coerceIn(0f, 1f),
+        bwWeightB = obj.optDouble("bB", 0.10).toFloat().coerceIn(0f, 1f),
+        halation = obj.optDouble("hal", 0.0).toFloat().coerceIn(0f, 1f),
+        grain = obj.optDouble("grn", 0.0).toFloat().coerceIn(0f, 1f),
+        vignette = obj.optDouble("vig", 0.0).toFloat().coerceIn(0f, 1f),
+        dateStampEnabled = obj.optBoolean("dt", false)
+    )
+}
+
+internal fun targetedColorToJson(tc: TargetedColorConfig): JSONObject = JSONObject().apply {
+    put("th", ((tc.targetHue * 10f).roundToInt()) / 10.0)
+    put("ts", ((tc.targetSat * 100f).roundToInt()) / 100.0)
+    put("tl", ((tc.targetLum * 100f).roundToInt()) / 100.0)
+    put("dh", ((tc.deltaHue * 10f).roundToInt()) / 10.0)
+    put("ds", ((tc.deltaSat * 100f).roundToInt()) / 100.0)
+    put("dl", ((tc.deltaLum * 100f).roundToInt()) / 100.0)
+    put("hw", tc.hueWidth.roundToInt())
+    put("hf", tc.hueFeather.roundToInt())
+    if (tc.colorPop) put("pop", true)
+    put("col", tc.previewColorInt)
+}
+
+internal fun jsonToTargetedColor(obj: JSONObject?): TargetedColorConfig {
+    if (obj == null) return TargetedColorConfig()
+    val th = obj.optDouble("th", 0.0).toFloat().coerceIn(0f, 360f)
+    val preview = if (obj.has("col")) obj.optInt("col") else AndroidColor.HSVToColor(floatArrayOf(th, 0.85f, 0.9f))
+    return TargetedColorConfig(
+        targetHue = th,
+        targetSat = obj.optDouble("ts", 0.85).toFloat().coerceIn(0f, 1f),
+        targetLum = obj.optDouble("tl", 0.50).toFloat().coerceIn(0f, 1f),
+        deltaHue = obj.optDouble("dh", 0.0).toFloat().coerceIn(-180f, 180f),
+        deltaSat = obj.optDouble("ds", 0.0).toFloat().coerceIn(-1f, 1f),
+        deltaLum = obj.optDouble("dl", 0.0).toFloat().coerceIn(-1f, 1f),
+        hueWidth = obj.optDouble("hw", 22.0).toFloat().coerceIn(4f, 90f),
+        hueFeather = obj.optDouble("hf", 18.0).toFloat().coerceIn(4f, 90f),
+        isActive = true,
+        previewColorInt = preview,
+        colorPop = obj.optBoolean("pop", false)
+    )
+}
+
+internal fun encodePresetShareCode(preset: CameraPreset): String {
     val obj = JSONObject().apply {
-        put("n", preset.name)
-        put("k", preset.kelvin.toDouble())
-        put("t", preset.tint.toDouble())
-        put("c", preset.contrast.toDouble())
-        put("s", preset.saturation.toDouble())
-        put("sw", preset.channelSwap)
+        put("n", preset.name.take(24))
+        put("k", preset.kelvin.roundToInt())
+        if (abs(preset.tint) >= 0.5f) put("t", ((preset.tint * 10f).roundToInt()) / 10.0)
+        if (abs(preset.contrast - DEFAULT_CONTRAST) >= 0.005f) put("c", ((preset.contrast * 100f).roundToInt()) / 100.0)
+        if (abs(preset.saturation - DEFAULT_SATURATION) >= 0.005f) put("s", ((preset.saturation * 100f).roundToInt()) / 100.0)
+        if (preset.channelSwap) put("sw", true)
         if (preset.colorBands.hasAnyModification) {
             val arr = JSONArray()
             preset.colorBands.bands.forEach { b ->
                 arr.put(JSONObject().apply {
-                    put("h", b.deltaHue.toDouble())
-                    put("s", b.deltaSat.toDouble())
-                    put("l", b.deltaLum.toDouble())
+                    if (abs(b.deltaHue) > 0.4f) put("h", b.deltaHue.roundToInt())
+                    if (abs(b.deltaSat) > 0.008f) put("s", ((b.deltaSat * 100f).roundToInt()) / 100.0)
+                    if (abs(b.deltaLum) > 0.008f) put("l", ((b.deltaLum * 100f).roundToInt()) / 100.0)
                 })
             }
             put("b", arr)
         }
+        if (preset.lookGrade.isActive || preset.lookGrade.dateStampEnabled) {
+            put("lg", lookGradeToJson(preset.lookGrade))
+        }
+        if (preset.targetedColor.hasEffect) {
+            put("tc", targetedColorToJson(preset.targetedColor))
+        }
     }
     val b64 = Base64.encodeToString(obj.toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
-    return "SPECTRAS1:$b64"
+    return "SPECTRAS2:$b64"
 }
 
-private fun decodePresetShareCode(raw: String): CameraPreset? {
+internal fun decodePresetShareCode(raw: String): CameraPreset? {
     return try {
         val trimmed = raw.trim()
-        val jsonStr = if (trimmed.startsWith("SPECTRAS1:", ignoreCase = true)) {
-            String(Base64.decode(trimmed.substring(10).trim(), Base64.DEFAULT), Charsets.UTF_8)
-        } else if (trimmed.startsWith("{")) {
-            trimmed
-        } else {
-            return null
+        if (trimmed.isEmpty()) return null
+        val tokenRegex = Regex("SPECTRAS[12]:([A-Za-z0-9+/=_-]+)", RegexOption.IGNORE_CASE)
+        val match = tokenRegex.find(trimmed)
+        val jsonStr = when {
+            match != null -> {
+                val b64Part = match.groupValues[1].trim()
+                String(Base64.decode(b64Part, Base64.DEFAULT), Charsets.UTF_8)
+            }
+            trimmed.startsWith("{") -> trimmed
+            else -> return null
         }
         val obj = JSONObject(jsonStr)
         val name = (obj.optString("n").ifBlank { obj.optString("name") }).trim().ifBlank { "Imported" }.take(24)
         val kelvin = (if (obj.has("k")) obj.optDouble("k", 5500.0) else obj.optDouble("kelvin", 5500.0)).toFloat().coerceIn(KELVIN_MIN, KELVIN_MAX)
         val tint = (if (obj.has("t")) obj.optDouble("t", 0.0) else obj.optDouble("tint", 0.0)).toFloat().coerceIn(-100f, 100f)
-        val contrast = (if (obj.has("c")) obj.optDouble("c", DEFAULT_CONTRAST.toDouble()) else obj.optDouble("contrast", DEFAULT_CONTRAST.toDouble())).toFloat().coerceIn(0.6f, 2.0f)
+        val contrast = (if (obj.has("c")) obj.optDouble("c", DEFAULT_CONTRAST.toDouble()) else obj.optDouble("contrast", DEFAULT_CONTRAST.toDouble())).toFloat().coerceIn(0.5f, 2.0f)
         val sat = (if (obj.has("s")) obj.optDouble("s", DEFAULT_SATURATION.toDouble()) else obj.optDouble("saturation", DEFAULT_SATURATION.toDouble())).toFloat().coerceIn(0f, 2.2f)
         val swap = if (obj.has("sw")) obj.optBoolean("sw", false) else obj.optBoolean("channelSwap", false)
         val bandsArr = obj.optJSONArray("b") ?: obj.optJSONArray("colorBands")
@@ -555,6 +667,8 @@ private fun decodePresetShareCode(raw: String): CameraPreset? {
         } else {
             ColorBandsConfig()
         }
+        val lg = jsonToLookGrade(obj.optJSONObject("lg"))
+        val tc = jsonToTargetedColor(obj.optJSONObject("tc"))
         CameraPreset(
             name = name,
             kelvin = kelvin,
@@ -562,7 +676,9 @@ private fun decodePresetShareCode(raw: String): CameraPreset? {
             contrast = contrast,
             saturation = sat,
             channelSwap = swap,
-            colorBands = bands
+            colorBands = bands,
+            lookGrade = lg,
+            targetedColor = tc
         )
     } catch (_: Throwable) {
         null
@@ -664,6 +780,17 @@ private class CameraHolder {
     @Volatile var rawCaptureEnabled: Boolean = false
     var rawImageReader: ImageReader? = null
     @Volatile var lastStillCaptureResult: TotalCaptureResult? = null
+
+    // Hardware Manual Sensor (ISO & Shutter Speed / Long Exposure) + 3D .cube LUT state
+    @Volatile var supportsManualSensor: Boolean = false
+    @Volatile var isoRange: Range<Int> = Range(100, 3200)
+    @Volatile var shutterRangeNs: Range<Long> = Range(250_000L, 1_000_000_000L)
+    @Volatile var maxFrameDurationNs: Long = 1_000_000_000L
+    @Volatile var manualExposureActive: Boolean = false
+    @Volatile var manualIso: Int = 100
+    @Volatile var manualShutterNs: Long = 8_000_000L
+    @Volatile var currentActiveLut: CubeLutData? = null
+    @Volatile var currentLutIntensity: Float = 1f
 }
 
 private fun formatMegapixels(size: Size): String {
@@ -833,14 +960,24 @@ internal data class LookGradeParams(
     val monochromeMix: Float = 0f,   // 0..1 smooth blend into true channel-mixed B&W
     val bwWeightR: Float = 0.34f,
     val bwWeightG: Float = 0.56f,
-    val bwWeightB: Float = 0.10f
+    val bwWeightB: Float = 0.10f,
+    val halation: Float = 0f,        // 0..1 Cinestill 800T / Aerochrome warm highlight bloom
+    val grain: Float = 0f,           // 0..1 35mm silver-halide organic film grain
+    val vignette: Float = 0f,        // 0..1 smooth optical lens falloff
+    val dateStampEnabled: Boolean = false // '98 retro quartz date stamp
 ) {
     val hasSplitToning: Boolean
         get() = shadowSat > 0.003f || midtoneSat > 0.003f || highlightSat > 0.003f
 
+    val hasFilmFx: Boolean
+        get() = halation > 0.004f || grain > 0.004f || vignette > 0.004f || dateStampEnabled
+
     val isActive: Boolean
         get() = monochromeMix > 0.004f ||
             sharpness > 0.004f ||
+            halation > 0.004f ||
+            grain > 0.004f ||
+            vignette > 0.004f ||
             hasSplitToning ||
             abs(tempShift) > 0.004f || abs(tintShift) > 0.004f ||
             abs(exposureEv) > 0.004f || abs(contrast) > 0.004f ||
@@ -851,7 +988,7 @@ internal data class LookGradeParams(
 
 internal fun scaleLookGrade(grade: LookGradeParams, strength: Float): LookGradeParams {
     val s = strength.coerceIn(0f, 1f)
-    if (s <= 0.005f || !grade.isActive) return LookGradeParams()
+    if (s <= 0.005f || !grade.isActive) return LookGradeParams(dateStampEnabled = grade.dateStampEnabled)
     if (s >= 0.995f) return grade
     return grade.copy(
         tempShift = grade.tempShift * s,
@@ -868,7 +1005,10 @@ internal fun scaleLookGrade(grade: LookGradeParams, strength: Float): LookGradeP
         shadowSat = grade.shadowSat * s,
         midtoneSat = grade.midtoneSat * s,
         highlightSat = grade.highlightSat * s,
-        monochromeMix = grade.monochromeMix * s
+        monochromeMix = grade.monochromeMix * s,
+        halation = grade.halation * s,
+        grain = grade.grain * s,
+        vignette = grade.vignette * s
     )
 }
 
@@ -902,6 +1042,7 @@ internal data class CameraPreset(
     val channelSwap: Boolean = false,
     val colorBands: ColorBandsConfig = ColorBandsConfig(),
     val lookGrade: LookGradeParams = LookGradeParams(),
+    val targetedColor: TargetedColorConfig = TargetedColorConfig(),
     val accentHex: Long = 0xFFF5A623L,
     val isBuiltIn: Boolean = false
 )
@@ -2007,19 +2148,31 @@ internal fun applyTargetedHslToBitmap(
     config: TargetedColorConfig,
     colorBands: ColorBandsConfig = ColorBandsConfig(),
     channelSwap: Boolean = false,
-    lookGrade: LookGradeParams = LookGradeParams()
+    lookGrade: LookGradeParams = LookGradeParams(),
+    activeLut: CubeLutData? = null,
+    lutIntensity: Float = 1f,
+    bakeDateStamp: Boolean = false
 ): Bitmap {
     val hasPoint = config.hasEffect
     val isColorPop = config.colorPop
     val hasBands = colorBands.hasAnyModification
     val hasLook = lookGrade.isActive
-    if (!hasLook && !channelSwap && !hasPoint && !hasBands) {
+    val doLut = activeLut != null && lutIntensity > 0.004f
+    val doDate = bakeDateStamp && lookGrade.dateStampEnabled
+    if (!hasLook && !channelSwap && !hasPoint && !hasBands && !doLut && !doDate) {
         return bitmap
     }
     val work = if (bitmap.isMutable) bitmap else bitmap.copy(Bitmap.Config.ARGB_8888, true)
     val w = work.width
     val h = work.height
     if (w <= 0 || h <= 0) return work
+
+    val halationField = if (hasLook && lookGrade.halation > 0.004f) {
+        HalationBlurField.fromBitmap(work, lookGrade.halation)
+    } else null
+    val doHalation = halationField != null
+    val doVignette = hasLook && lookGrade.vignette > 0.004f
+    val doGrain = hasLook && lookGrade.grain > 0.004f
 
     val doSharp = hasLook && lookGrade.sharpness > 0.004f && w >= 3 && h >= 3
     val sharpAmt = lookGrade.sharpness * 1.35f
@@ -2310,6 +2463,45 @@ internal fun applyTargetedHslToBitmap(
                     bf += (mono - bf) * monoMix
                 }
 
+                // Stage G: 3D .cube LUT trilinear lookup
+                if (doLut && activeLut != null) {
+                    CubeLutEngine.sampleTrilinearCpu(activeLut, rf, gf, bf, lutIntensity, rgbTmp)
+                    rf = rgbTmp[0]
+                    gf = rgbTmp[1]
+                    bf = rgbTmp[2]
+                }
+
+                // Stage H: Cinestill 800T / Aerochrome Optical Halation + Vignette + 35mm Film Grain
+                if (doHalation || doVignette || doGrain) {
+                    val gy = y + ry
+                    val normX = rx.toFloat() / (w - 1).coerceAtLeast(1).toFloat()
+                    val normY = gy.toFloat() / (h - 1).coerceAtLeast(1).toFloat()
+
+                    if (doHalation && halationField != null) {
+                        val bloom = (halationField.sample(normX, normY) * lookGrade.halation * 0.88f).coerceIn(0f, 0.92f)
+                        if (bloom > 0.002f) {
+                            rf = 1f - (1f - rf) * (1f - 1.0f * bloom)
+                            gf = 1f - (1f - gf) * (1f - 0.25f * bloom)
+                            bf = 1f - (1f - bf) * (1f - 0.06f * bloom)
+                        }
+                    }
+
+                    if (doVignette) {
+                        val vig = FilmOpticsAndDateStamp.computeOpticalVignetteFactor(normX, normY, lookGrade.vignette)
+                        rf = (rf * vig).coerceIn(0f, 1f)
+                        gf = (gf * vig).coerceIn(0f, 1f)
+                        bf = (bf * vig).coerceIn(0f, 1f)
+                    }
+
+                    if (doGrain) {
+                        val gl = 0.2126f * rf + 0.7152f * gf + 0.0722f * bf
+                        val gDelta = FilmOpticsAndDateStamp.computeFilmGrainDelta(rx, gy, w, h, gl, lookGrade.grain)
+                        rf = (rf + gDelta).coerceIn(0f, 1f)
+                        gf = (gf + gDelta).coerceIn(0f, 1f)
+                        bf = (bf + gDelta).coerceIn(0f, 1f)
+                    }
+                }
+
                 val ri = (rf * 255.0f).roundToInt().coerceIn(0, 255)
                 val gi = (gf * 255.0f).roundToInt().coerceIn(0, 255)
                 val bi = (bf * 255.0f).roundToInt().coerceIn(0, 255)
@@ -2318,6 +2510,9 @@ internal fun applyTargetedHslToBitmap(
         }
         work.setPixels(outBuf, 0, w, 0, y, w, rows)
         y += rows
+    }
+    if (doDate) {
+        FilmOpticsAndDateStamp.drawRetroQuartzDateStamp(android.graphics.Canvas(work), w, h)
     }
     return work
 }
@@ -2397,6 +2592,8 @@ private fun calculateAutoContrastFromPreview(
 
 private const val HSL_SKSL = """
     uniform shader uContent;
+    uniform shader uLut;
+    uniform vec2 uResolution;
     uniform float uLookActive;
     uniform float uLookSharpness;
     uniform vec3 uLookWbGains;
@@ -2414,6 +2611,11 @@ private const val HSL_SKSL = """
     uniform vec3 uSplitHigh;
     uniform float uMonoMix;
     uniform vec3 uBwWeights;
+    uniform float uHalation;
+    uniform float uGrain;
+    uniform float uVignette;
+    uniform float uLutIntensity;
+    uniform float uSplitWipePos;
     uniform float uChannelSwap;
     uniform float uTargetHue;
     uniform float uHueWidth;
@@ -2494,9 +2696,16 @@ private const val HSL_SKSL = """
         return vec3(uBandHueC.w, uBandSatC.w, uBandLumC.w);
     }
 
+    float highlightEnergy(vec3 c) {
+        float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        float pk = max(max(c.r, c.g), c.b);
+        return clamp((lum * 0.65 + pk * 0.35 - 0.70) / 0.30, 0.0, 1.0);
+    }
+
     vec4 main(vec2 fragCoord) {
         vec4 color = uContent.eval(fragCoord);
-        vec3 rgb = color.rgb;
+        vec3 origSourceRgb = color.rgb;
+        vec3 rgb = origSourceRgb;
 
         // A) Edge-guarded luminance-only optical unsharp mask (keeps skin smooth & eyes razor-sharp)
         if (uLookSharpness > 0.004) {
@@ -2569,7 +2778,7 @@ private const val HSL_SKSL = """
             rgb = rgb.bgr;
         }
 
-        // 1) 12-Bantlı Sık Renk Histogramı Mikseri (30° uniform aralık + çan-eğrisi parlaklık koruması)
+        // 1) 12-Bantlı Sık Renk Histogramı Mikseri
         if (uBandsActive > 0.5) {
             vec3 hsl = rgb2hsl(rgb);
             float satClamp = clamp((hsl.y - 0.05) / 0.14, 0.0, 1.0);
@@ -2660,7 +2869,66 @@ private const val HSL_SKSL = """
             rgb = mix(rgb, vec3(mono), clamp(uMonoMix, 0.0, 1.0));
         }
 
-        // G) Live Viewfinder Focus Peaking (manual focus sharpness highlight, never baked into JPEG)
+        // G) 3D .cube LUT trilinear lookup on 1024x32 pixel atlas
+        if (uLutIntensity > 0.004) {
+            float bScaled = clamp(rgb.b, 0.0, 1.0) * 31.0;
+            float b0 = floor(bScaled);
+            float b1 = min(b0 + 1.0, 31.0);
+            float bf = bScaled - b0;
+            float rOff = 0.5 + clamp(rgb.r, 0.0, 1.0) * 31.0;
+            float gPx = 0.5 + clamp(rgb.g, 0.0, 1.0) * 31.0;
+            vec3 lut0 = uLut.eval(vec2(b0 * 32.0 + rOff, gPx)).rgb;
+            vec3 lut1 = uLut.eval(vec2(b1 * 32.0 + rOff, gPx)).rgb;
+            rgb = mix(rgb, mix(lut0, lut1, bf), clamp(uLutIntensity, 0.0, 1.0));
+        }
+
+        // H) Cinestill 800T / Aerochrome Optical Halation + Vignette + 35mm Film Grain
+        vec2 safeRes = max(uResolution, vec2(1.0, 1.0));
+        vec2 uv = fragCoord / safeRes;
+        if (uHalation > 0.004) {
+            float r1 = max(min(safeRes.x, safeRes.y) * 0.009, 4.0);
+            float r2 = r1 * 2.1;
+            float hSum = highlightEnergy(uContent.eval(fragCoord + vec2( r1, 0.0)).rgb)
+                       + highlightEnergy(uContent.eval(fragCoord + vec2(-r1, 0.0)).rgb)
+                       + highlightEnergy(uContent.eval(fragCoord + vec2(0.0,  r1)).rgb)
+                       + highlightEnergy(uContent.eval(fragCoord + vec2(0.0, -r1)).rgb)
+                       + highlightEnergy(uContent.eval(fragCoord + vec2( r2,  r2)).rgb)
+                       + highlightEnergy(uContent.eval(fragCoord + vec2(-r2,  r2)).rgb)
+                       + highlightEnergy(uContent.eval(fragCoord + vec2( r2, -r2)).rgb)
+                       + highlightEnergy(uContent.eval(fragCoord + vec2(-r2, -r2)).rgb);
+            float bloom = clamp((hSum * 0.125) * uHalation * 0.88, 0.0, 0.92);
+            vec3 glow = vec3(1.0, 0.25, 0.06) * bloom;
+            rgb = vec3(1.0) - (vec3(1.0) - rgb) * (vec3(1.0) - glow);
+        }
+
+        if (uVignette > 0.004) {
+            float vd = length(uv - vec2(0.5, 0.5));
+            float vig = 1.0 - smoothstep(0.26, 0.80, vd) * uVignette * 0.68;
+            rgb *= clamp(vig, 0.15, 1.0);
+        }
+
+        if (uGrain > 0.004) {
+            vec2 gCell = floor(uv * vec2(780.0, 1380.0));
+            float n1 = fract(sin(dot(gCell, vec2(12.9898, 78.233))) * 43758.5453);
+            float n2 = fract(sin(dot(gCell + vec2(3.1, 7.7), vec2(39.346, 11.135))) * 24634.6345);
+            float tri = (n1 + n2) - 1.0;
+            float gl = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+            float hiFade = 1.0 - smoothstep(0.80, 1.0, gl) * 0.68;
+            float shFade = 0.38 + 0.62 * smoothstep(0.0, 0.12, gl);
+            rgb = clamp(rgb + vec3(tri * uGrain * 0.115 * hiFade * shFade), 0.0, 1.0);
+        }
+
+        // I) Live Split-Screen Wipe (Before on left, After on right)
+        if (uSplitWipePos > 0.01 && uSplitWipePos < 0.99) {
+            if (uv.x < uSplitWipePos) {
+                rgb = origSourceRgb;
+            }
+            if (abs(uv.x - uSplitWipePos) * safeRes.x < 1.8) {
+                rgb = mix(rgb, vec3(0.88, 1.0, 0.98), 0.92);
+            }
+        }
+
+        // J) Live Viewfinder Focus Peaking (manual focus sharpness highlight, never baked into JPEG)
         if (uFocusPeaking > 0.5) {
             float lN = dot(uContent.eval(fragCoord + vec2(0.0, -2.0)).rgb, vec3(0.2126, 0.7152, 0.0722));
             float lS = dot(uContent.eval(fragCoord + vec2(0.0,  2.0)).rgb, vec3(0.2126, 0.7152, 0.0722));
@@ -2684,7 +2952,10 @@ private fun updateTextureViewShader(
     bypass: Boolean = false,
     preTiramisuGlRenderer: PreTiramisuGlPreviewRenderer? = null,
     focusPeaking: Boolean = false,
-    forceGlPipeline: Boolean = false
+    forceGlPipeline: Boolean = false,
+    activeLut: CubeLutData? = null,
+    lutIntensity: Float = 1f,
+    splitWipePos: Float = -1f
 ) {
     if (view == null) return
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !forceGlPipeline) {
@@ -2693,11 +2964,18 @@ private fun updateTextureViewShader(
             val hasBands = !bypass && colorBands.hasAnyModification
             val hasLook = !bypass && lookGrade.isActive
             val activeSwap = !bypass && channelSwap
-            if (!hasLook && !activeSwap && !hasPoint && !hasBands && !focusPeaking) {
+            val hasLut = !bypass && activeLut != null && lutIntensity > 0.004f
+            if (!hasLook && !activeSwap && !hasPoint && !hasBands && !hasLut && !focusPeaking) {
                 view.setRenderEffect(null)
                 return
             }
             val shader = RuntimeShader(HSL_SKSL)
+            shader.setInputShader("uLut", CubeLutEngine.createAgslLutShader(if (hasLut) activeLut else null))
+            shader.setFloatUniform(
+                "uResolution",
+                view.width.coerceAtLeast(1).toFloat(),
+                view.height.coerceAtLeast(1).toFloat()
+            )
             val (wbR, wbG, wbB) = if (hasLook) computeLookWbGains(lookGrade.tempShift, lookGrade.tintShift) else Triple(1f, 1f, 1f)
             val hasSplit = hasLook && lookGrade.hasSplitToning
             val (shR, shG, shB) = if (hasSplit) computeSplitWheelTint(lookGrade.shadowHue, lookGrade.shadowSat) else Triple(0f, 0f, 0f)
@@ -2721,6 +2999,11 @@ private fun updateTextureViewShader(
             shader.setFloatUniform("uSplitHigh", hiR, hiG, hiB)
             shader.setFloatUniform("uMonoMix", if (hasLook) lookGrade.monochromeMix else 0.0f)
             shader.setFloatUniform("uBwWeights", lookGrade.bwWeightR, lookGrade.bwWeightG, lookGrade.bwWeightB)
+            shader.setFloatUniform("uHalation", if (hasLook) lookGrade.halation else 0.0f)
+            shader.setFloatUniform("uGrain", if (hasLook) lookGrade.grain else 0.0f)
+            shader.setFloatUniform("uVignette", if (hasLook) lookGrade.vignette else 0.0f)
+            shader.setFloatUniform("uLutIntensity", if (hasLut) lutIntensity.coerceIn(0f, 1f) else 0.0f)
+            shader.setFloatUniform("uSplitWipePos", if (!bypass) splitWipePos else -1.0f)
 
             shader.setFloatUniform("uChannelSwap", if (activeSwap) 1.0f else 0.0f)
             shader.setFloatUniform("uTargetHue", config.targetHue)
@@ -2759,7 +3042,10 @@ private fun updateTextureViewShader(
             channelSwap = channelSwap,
             lookGrade = lookGrade,
             bypass = bypass,
-            focusPeaking = focusPeaking
+            focusPeaking = focusPeaking,
+            activeLut = activeLut,
+            lutIntensity = lutIntensity,
+            splitWipePos = splitWipePos
         )
     }
 }
@@ -3277,7 +3563,8 @@ private val PRESERVED_EXIF_TAGS = arrayOf(
 private fun writeExifToFile(
     destFile: File,
     exifOrientation: Int,
-    sourceExifBytes: ByteArray?
+    sourceExifBytes: ByteArray?,
+    presetRecipeComment: String? = null
 ) {
     try {
         val dst = ExifInterface(destFile.absolutePath)
@@ -3298,6 +3585,11 @@ private fun writeExifToFile(
             dst.setAttribute(ExifInterface.TAG_ORIENTATION, exifOrientation.toString())
             changed = true
         }
+        if (!presetRecipeComment.isNullOrBlank()) {
+            dst.setAttribute(ExifInterface.TAG_USER_COMMENT, presetRecipeComment)
+            dst.setAttribute(ExifInterface.TAG_IMAGE_DESCRIPTION, presetRecipeComment)
+            changed = true
+        }
         if (changed) {
             dst.saveAttributes()
         }
@@ -3309,6 +3601,7 @@ internal fun saveOutputToGallery(
     rawBytes: ByteArray?,
     processedBitmap: Bitmap?,
     exifOrientation: Int,
+    presetRecipeComment: String? = null,
     onSavedUri: ((Uri) -> Unit)? = null
 ): Boolean = saveOutputToGalleryWithExif(
     context = context,
@@ -3316,6 +3609,7 @@ internal fun saveOutputToGallery(
     processedBitmap = processedBitmap,
     exifOrientation = exifOrientation,
     sourceExifBytes = null,
+    presetRecipeComment = presetRecipeComment,
     onSavedUri = onSavedUri
 )
 
@@ -3325,6 +3619,7 @@ private fun saveOutputToGalleryWithExif(
     processedBitmap: Bitmap?,
     exifOrientation: Int,
     sourceExifBytes: ByteArray? = null,
+    presetRecipeComment: String? = null,
     onSavedUri: ((Uri) -> Unit)? = null
 ): Boolean {
     var tempOut: File? = null
@@ -3353,7 +3648,7 @@ private fun saveOutputToGalleryWithExif(
                     processedBitmap.compress(Bitmap.CompressFormat.JPEG, 95, fos)
                     fos.flush()
                 }
-                writeExifToFile(outTemp, exifOrientation, sourceExifBytes)
+                writeExifToFile(outTemp, exifOrientation, sourceExifBytes, presetRecipeComment)
                 val outStream = resolver.openOutputStream(targetUri)
                     ?: throw IllegalStateException("openOutputStream returned null")
                 outStream.use { out ->
@@ -3387,7 +3682,7 @@ private fun saveOutputToGalleryWithExif(
                     processedBitmap.compress(Bitmap.CompressFormat.JPEG, 95, fos)
                     fos.flush()
                 }
-                writeExifToFile(outFile, exifOrientation, sourceExifBytes)
+                writeExifToFile(outFile, exifOrientation, sourceExifBytes, presetRecipeComment)
             } else if (rawBytes != null) {
                 FileOutputStream(outFile).use { fos ->
                     fos.write(rawBytes)
@@ -3798,11 +4093,91 @@ fun CameraScreen(
     var isShutterPressed by remember { mutableStateOf(false) }
 
     val savedPresets = remember { mutableStateListOf<CameraPreset>() }
+    var presetReloadNonce by remember { mutableIntStateOf(0) }
+    val savedLuts = remember { mutableStateListOf<CubeLutData>() }
+    var activeLut by remember { mutableStateOf<CubeLutData?>(null) }
+    var lutIntensity by remember { mutableFloatStateOf(1f) }
+
+    var splitWipeActive by remember { mutableStateOf(false) }
+    var splitWipePos by remember { mutableFloatStateOf(0.50f) }
+
+    var supportsManualSensor by remember { mutableStateOf(false) }
+    var isoRange by remember { mutableStateOf(Range(100, 3200)) }
+    var shutterRangeNs by remember { mutableStateOf(Range(250_000L, 1_000_000_000L)) }
+    var exposureSubMode by remember { mutableStateOf(ExposureControlSubMode.AUTO_EV) }
+    var manualExposureActive by remember { mutableStateOf(false) }
+    var manualIso by remember { mutableIntStateOf(100) }
+    var manualShutterNs by remember { mutableLongStateOf(8_000_000L) }
+    var liveSensorIso by remember { mutableIntStateOf(100) }
+    var liveSensorShutterNs by remember { mutableLongStateOf(8_000_000L) }
 
     fun showStatus(message: String) {
         Log.d("CameraScreen", message)
         statusBannerText = message
         statusBannerNonce++
+    }
+
+    val cubePickerLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val imported = withContext(Dispatchers.IO) {
+                    CubeLutEngine.importCubeFromUri(context, uri)
+                }
+                if (imported != null) {
+                    savedLuts.add(0, imported)
+                    activeLut = imported
+                    lutIntensity = 1f
+                    showStatus(context.getString(R.string.status_lut_imported, imported.name))
+                } else {
+                    showStatus(context.getString(R.string.status_lut_failed))
+                }
+            }
+        }
+    }
+
+    val qrScanImageLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.GetContent()
+    ) { uri: Uri? ->
+        if (uri != null) {
+            coroutineScope.launch {
+                val scanned = withContext(Dispatchers.Default) {
+                    PresetQrRecipeEngine.decodePresetFromUri(context, uri)
+                }
+                if (scanned != null) {
+                    savedPresets.removeAll { it.name.equals(scanned.name, ignoreCase = true) }
+                    savedPresets.add(0, scanned)
+                    val arr = JSONArray()
+                    savedPresets.forEach { p ->
+                        arr.put(JSONObject().apply {
+                            put("code", encodePresetShareCode(p))
+                        })
+                    }
+                    sharedPrefs.edit { putString("presets_list_v2", arr.toString()) }
+                    isAutoMode = false
+                    kelvinValue = scanned.kelvin
+                    tintValue = scanned.tint
+                    contrastValue = scanned.contrast
+                    saturationValue = scanned.saturation
+                    channelSwapEnabled = scanned.channelSwap
+                    colorBandsConfig = scanned.colorBands
+                    activeLookGrade = scanned.lookGrade
+                    targetedColorConfig = scanned.targetedColor
+                    presetReloadNonce++
+                    showPresetsListDialog = false
+                    showStatus(context.getString(R.string.status_qr_recipe_loaded, scanned.name))
+                } else {
+                    showStatus(context.getString(R.string.status_qr_recipe_not_found))
+                }
+            }
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val loadedLuts = withContext(Dispatchers.IO) { CubeLutEngine.loadSavedLuts(context) }
+        savedLuts.clear()
+        savedLuts.addAll(loadedLuts)
     }
 
     LaunchedEffect(statusBannerNonce) {
@@ -3844,6 +4219,10 @@ fun CameraScreen(
         colorBandsConfig,
         channelSwapEnabled,
         activeLookGrade,
+        activeLut,
+        lutIntensity,
+        splitWipeActive,
+        splitWipePos,
         experienceMode,
         isAutoMode,
         isComparingAuto,
@@ -3860,13 +4239,16 @@ fun CameraScreen(
         holder.currentColorBands = colorBandsConfig
         holder.currentChannelSwap = channelSwapEnabled
         holder.currentLookGrade = activeLookGrade
+        holder.currentActiveLut = activeLut
+        holder.currentLutIntensity = lutIntensity
         holder.currentExperienceMode = experienceMode
         holder.isVideoMode = isVideoMode
         holder.videoQuality = videoQuality
         holder.videoCodec = videoCodec
         val applyShaderInAuto = (experienceMode == ExperienceMode.AESTHETIC) ||
             (experienceMode == ExperienceMode.COLOR_SWAP) ||
-            activeLookGrade.isActive
+            activeLookGrade.isActive ||
+            activeLut != null
         val bypassShader = isComparingAuto || (isAutoMode && !applyShaderInAuto)
         val livePeaking = manualFocusUiEnabled && supportsManualFocus && manualFocusActive && focusPeakingEnabled
         updateTextureViewShader(
@@ -3878,11 +4260,14 @@ fun CameraScreen(
             bypass = bypassShader,
             preTiramisuGlRenderer = preTiramisuGlRenderer,
             focusPeaking = livePeaking,
-            forceGlPipeline = isVideoMode
+            forceGlPipeline = isVideoMode,
+            activeLut = activeLut,
+            lutIntensity = lutIntensity,
+            splitWipePos = if (splitWipeActive) splitWipePos else -1f
         )
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && preTiramisuGlRenderer.isFailed && !shownPreTiramisuHslNotice && (!isAutoMode || applyShaderInAuto)) {
             val hasGrading = activeLookGrade.isActive || channelSwapEnabled || colorBandsConfig.hasAnyModification ||
-                targetedColorConfig.hasEffect
+                targetedColorConfig.hasEffect || activeLut != null
             if (hasGrading) {
                 shownPreTiramisuHslNotice = true
                 showStatus(context.getString(R.string.status_pre_tiramisu_hsl))
@@ -3911,19 +4296,39 @@ fun CameraScreen(
                     }
                     put("bands", bandsArr)
                 }
+                if (preset.lookGrade.isActive || preset.lookGrade.dateStampEnabled) {
+                    put("lg", lookGradeToJson(preset.lookGrade))
+                }
+                if (preset.targetedColor.hasEffect) {
+                    put("tc", targetedColorToJson(preset.targetedColor))
+                }
             })
         }
-        sharedPrefs.edit { putString("presets_list", jsonArray.toString()) }
+        sharedPrefs.edit {
+            putString("presets_list", jsonArray.toString())
+            remove("presets_list_v2")
+        }
     }
 
     fun loadPresets() {
         savedPresets.clear()
+        val v2Str = sharedPrefs.getString("presets_list_v2", null)
+        if (!v2Str.isNullOrBlank()) {
+            try {
+                val arr = JSONArray(v2Str)
+                for (i in 0 until arr.length()) {
+                    val code = arr.optJSONObject(i)?.optString("code").orEmpty()
+                    decodePresetShareCode(code)?.let { savedPresets.add(it) }
+                }
+            } catch (_: Exception) {}
+        }
         val jsonString = sharedPrefs.getString("presets_list", "[]") ?: "[]"
         try {
             val jsonArray = JSONArray(jsonString)
             for (i in 0 until jsonArray.length()) {
                 val obj = jsonArray.getJSONObject(i)
                 val name = obj.getString("name")
+                if (savedPresets.any { it.name.equals(name, ignoreCase = true) }) continue
                 val bandsArr = obj.optJSONArray("bands")
                 val bandsConfig = if (bandsArr != null && bandsArr.length() == 12) {
                     ColorBandsConfig(
@@ -3979,7 +4384,9 @@ fun CameraScreen(
                         contrast = obj.optDouble("contrast", DEFAULT_CONTRAST.toDouble()).toFloat(),
                         saturation = obj.optDouble("saturation", DEFAULT_SATURATION.toDouble()).toFloat(),
                         channelSwap = obj.optBoolean("channelSwap", false),
-                        colorBands = bandsConfig
+                        colorBands = bandsConfig,
+                        lookGrade = jsonToLookGrade(obj.optJSONObject("lg")),
+                        targetedColor = jsonToTargetedColor(obj.optJSONObject("tc"))
                     )
                 )
             }
@@ -4002,10 +4409,15 @@ fun CameraScreen(
         holder.currentTargetedColor = targetedColorConfig
         holder.currentColorBands = colorBandsConfig
         holder.currentLookGrade = activeLookGrade
+        holder.currentActiveLut = activeLut
+        holder.currentLutIntensity = lutIntensity
         holder.currentExperienceMode = experienceMode
         holder.currentChannelSwap = channelSwapEnabled
         holder.currentAeLock = aeLockEnabled
         holder.currentZoomRatio = zoomRatio
+        holder.manualExposureActive = !isAutoMode && supportsManualSensor && manualExposureActive
+        holder.manualIso = manualIso
+        holder.manualShutterNs = manualShutterNs
         holder.manualFocusActive = manualFocusUiEnabled && supportsManualFocus && manualFocusActive
         holder.manualFocusDiopters = if (minFocusDistance > 0f) {
             (minFocusDistance * (1f - manualFocusSlider).coerceIn(0f, 1f).pow(2f))
@@ -4033,41 +4445,72 @@ fun CameraScreen(
     ) {
         builder.set(CaptureRequest.CONTROL_MODE, CaptureRequest.CONTROL_MODE_AUTO)
         val desiredFlash = if (holder.hasFlash) holder.flashMode else FlashMode.OFF
-        when (desiredFlash) {
-            FlashMode.TORCH -> {
-                builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
-                builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
-            }
-            FlashMode.AUTO -> {
-                if (holder.availableAeModes.contains(CaptureRequest.CONTROL_AE_MODE_ON_AUTO_FLASH)) {
-                    // Arm AE auto-flash on BOTH preview & still capture so AE continuously evaluates ambient light
-                    builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON_AUTO_FLASH)
-                    builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_OFF)
+        val useManualSensor = !auto &&
+            holder.manualExposureActive &&
+            holder.supportsManualSensor &&
+            !compatibilityFallback &&
+            !(isStillCapture && (desiredFlash == FlashMode.ON || desiredFlash == FlashMode.AUTO))
+
+        if (useManualSensor) {
+            try {
+                builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_OFF)
+                builder.set(
+                    CaptureRequest.FLASH_MODE,
+                    if (desiredFlash == FlashMode.TORCH) CaptureRequest.FLASH_MODE_TORCH
+                    else CaptureRequest.FLASH_MODE_OFF
+                )
+                val clampedIso = holder.manualIso.coerceIn(holder.isoRange.lower, holder.isoRange.upper)
+                val fullShutterNs = holder.manualShutterNs.coerceIn(holder.shutterRangeNs.lower, holder.shutterRangeNs.upper)
+                // Keep viewfinder responsive up to 1/3s while giving full sensor exposure (1s–4s light trails) on still capture!
+                val effectiveShutterNs = if (isStillCapture) {
+                    fullShutterNs
                 } else {
+                    fullShutterNs.coerceAtMost(333_333_333L).coerceIn(holder.shutterRangeNs.lower, holder.shutterRangeNs.upper)
+                }
+                builder.set(CaptureRequest.SENSOR_SENSITIVITY, clampedIso)
+                builder.set(CaptureRequest.SENSOR_EXPOSURE_TIME, effectiveShutterNs)
+                val frameDur = effectiveShutterNs.coerceAtMost(holder.maxFrameDurationNs)
+                if (frameDur > 0L) {
+                    builder.set(CaptureRequest.SENSOR_FRAME_DURATION, frameDur)
+                }
+            } catch (_: Exception) {
+                builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+            }
+        } else {
+            when (desiredFlash) {
+                FlashMode.TORCH -> {
+                    builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                    builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_TORCH)
+                }
+                FlashMode.AUTO -> {
+                    if (holder.availableAeModes.contains(CaptureRequest.CONTROL_AE_MODE_ON_AUTO_FLASH)) {
+                        builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON_AUTO_FLASH)
+                        builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_OFF)
+                    } else {
+                        builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                        builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_OFF)
+                    }
+                }
+                FlashMode.ON -> {
+                    if (holder.availableAeModes.contains(CaptureRequest.CONTROL_AE_MODE_ON_ALWAYS_FLASH)) {
+                        builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON_ALWAYS_FLASH)
+                        builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_OFF)
+                    } else {
+                        builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
+                        builder.set(
+                            CaptureRequest.FLASH_MODE,
+                            if (holder.pendingTorchFallbackActive) CaptureRequest.FLASH_MODE_TORCH
+                            else CaptureRequest.FLASH_MODE_OFF
+                        )
+                    }
+                }
+                FlashMode.OFF -> {
                     builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
                     builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_OFF)
                 }
-            }
-            FlashMode.ON -> {
-                if (holder.availableAeModes.contains(CaptureRequest.CONTROL_AE_MODE_ON_ALWAYS_FLASH)) {
-                    // Arm AE always-flash on BOTH preview & still capture with FLASH_MODE_OFF for true AE flash sync
-                    builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON_ALWAYS_FLASH)
-                    builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_OFF)
-                } else {
-                    builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
-                    builder.set(
-                        CaptureRequest.FLASH_MODE,
-                        if (holder.pendingTorchFallbackActive) CaptureRequest.FLASH_MODE_TORCH
-                        else CaptureRequest.FLASH_MODE_OFF
-                    )
-                }
-            }
-            FlashMode.OFF -> {
-                builder.set(CaptureRequest.CONTROL_AE_MODE, CaptureRequest.CONTROL_AE_MODE_ON)
-                builder.set(CaptureRequest.FLASH_MODE, CaptureRequest.FLASH_MODE_OFF)
             }
         }
-        if (isStillCapture && (desiredFlash == FlashMode.ON || desiredFlash == FlashMode.AUTO)) {
+        if (isStillCapture && !useManualSensor && (desiredFlash == FlashMode.ON || desiredFlash == FlashMode.AUTO)) {
             try {
                 builder.set(
                     CaptureRequest.CONTROL_AE_PRECAPTURE_TRIGGER,
@@ -4103,12 +4546,12 @@ fun CameraScreen(
                 }
             }
         }
-        if (holder.aeCompensationRange.upper > holder.aeCompensationRange.lower) {
+        if (!useManualSensor && holder.aeCompensationRange.upper > holder.aeCompensationRange.lower) {
             val clampedEv = exposureEv.coerceIn(holder.aeCompensationRange.lower, holder.aeCompensationRange.upper)
             builder.set(CaptureRequest.CONTROL_AE_EXPOSURE_COMPENSATION, clampedEv)
         }
         try {
-            val allowAeLock = !(isStillCapture && (desiredFlash == FlashMode.ON || desiredFlash == FlashMode.AUTO))
+            val allowAeLock = !useManualSensor && !(isStillCapture && (desiredFlash == FlashMode.ON || desiredFlash == FlashMode.AUTO))
             builder.set(CaptureRequest.CONTROL_AE_LOCK, if (allowAeLock) holder.currentAeLock else false)
         } catch (_: Exception) {
         }
@@ -4321,6 +4764,16 @@ fun CameraScreen(
                         }
                     }
                 }
+                if (!holder.manualExposureActive) {
+                    val sens = result[CaptureResult.SENSOR_SENSITIVITY]
+                    val expNs = result[CaptureResult.SENSOR_EXPOSURE_TIME]
+                    if (sens != null || expNs != null) {
+                        mainHandler.post {
+                            if (sens != null && sens > 0) liveSensorIso = sens
+                            if (expNs != null && expNs > 0L) liveSensorShutterNs = expNs
+                        }
+                    }
+                }
             }
         }
     }
@@ -4375,6 +4828,12 @@ fun CameraScreen(
             isStillCapture = false
         )
         submitRepeatingRequest(session, builder)
+    }
+
+    LaunchedEffect(presetReloadNonce) {
+        if (presetReloadNonce > 0) {
+            updatePreviewSettings()
+        }
     }
 
     fun measureAndApplyExposureMetering(applyEvAdjust: Boolean) {
@@ -4815,8 +5274,28 @@ fun CameraScreen(
                 if (zRange.upper >= 2.0f) add(2f)
             }
 
-            // RAW/DNG sensör desteği kontrolü (CFA + ActiveArray doğrulamasıyla tüm cihazlarda güvenli)
+            // RAW/DNG + Manuel ISO/Enstantane sensör desteği kontrolü
             val caps = chars.get(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES) ?: intArrayOf()
+            val sensRange = chars.get(CameraCharacteristics.SENSOR_INFO_SENSITIVITY_RANGE)
+            val expTimeRange = chars.get(CameraCharacteristics.SENSOR_INFO_EXPOSURE_TIME_RANGE)
+            val maxFrameDur = chars.get(CameraCharacteristics.SENSOR_INFO_MAX_FRAME_DURATION) ?: 1_000_000_000L
+            val canManualSensor = caps.contains(CameraCharacteristics.REQUEST_AVAILABLE_CAPABILITIES_MANUAL_SENSOR) &&
+                sensRange != null &&
+                expTimeRange != null &&
+                hwLevel != CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LEGACY
+            holder.supportsManualSensor = canManualSensor
+            if (sensRange != null) holder.isoRange = sensRange
+            if (expTimeRange != null) {
+                holder.shutterRangeNs = Range(
+                    expTimeRange.lower.coerceAtLeast(50_000L),
+                    expTimeRange.upper.coerceAtMost(8_000_000_000L)
+                )
+            }
+            holder.maxFrameDurationNs = maxFrameDur.coerceAtLeast(100_000_000L)
+            if (!canManualSensor) {
+                holder.manualExposureActive = false
+            }
+
             val hasCfa = chars.get(CameraCharacteristics.SENSOR_INFO_COLOR_FILTER_ARRANGEMENT) != null
             val hasActiveArr = chars.get(CameraCharacteristics.SENSOR_INFO_ACTIVE_ARRAY_SIZE) != null
             val rawSizes = if (
@@ -4835,6 +5314,13 @@ fun CameraScreen(
                 aeStep = step
                 availableZoomOptions = zoomOpts
                 supportsRaw = chosenRaw != null
+                supportsManualSensor = canManualSensor
+                if (sensRange != null) isoRange = sensRange
+                if (expTimeRange != null) shutterRangeNs = holder.shutterRangeNs
+                if (!canManualSensor && manualExposureActive) {
+                    manualExposureActive = false
+                    exposureSubMode = ExposureControlSubMode.AUTO_EV
+                }
                 supportsManualFocus = canManualFocus
                 minFocusDistance = if (canManualFocus) minFocusDist else 0f
                 focusDistanceCalibrated = holder.focusDistanceCalibrated
@@ -5127,7 +5613,8 @@ fun CameraScreen(
             }
         }
         coroutineScope.launch {
-            delay(7500)
+            val timeoutMs = maxOf(7500L, (holder.manualShutterNs / 1_000_000L) + 5500L)
+            delay(timeoutMs)
             if (holder.isTakingPhoto) {
                 holder.isTakingPhoto = false
                 holder.flashPrecaptureActive = false
@@ -5153,12 +5640,17 @@ fun CameraScreen(
             val snapColorBands = holder.currentColorBands
             val snapChannelSwap = holder.currentChannelSwap
             val snapLookGrade = holder.currentLookGrade
+            val snapActiveLut = holder.currentActiveLut
+            val snapLutIntensity = holder.currentLutIntensity
             val snapExpMode = holder.currentExperienceMode
-            val snapApplyColorGrading = !snapAuto || snapLookGrade.isActive ||
+            val snapApplyColorGrading = !snapAuto || snapLookGrade.isActive || snapLookGrade.dateStampEnabled ||
+                snapActiveLut != null ||
                 snapExpMode == ExperienceMode.AESTHETIC || snapExpMode == ExperienceMode.COLOR_SWAP
             coroutineScope.launch(Dispatchers.Default) {
                 val hasSelectiveHsl = snapApplyColorGrading && (
                     snapLookGrade.isActive ||
+                        snapLookGrade.dateStampEnabled ||
+                        (snapActiveLut != null && snapLutIntensity > 0.004f) ||
                         snapChannelSwap ||
                         snapTargetedColor.hasEffect ||
                         snapColorBands.hasAnyModification
@@ -5173,7 +5665,16 @@ fun CameraScreen(
                 val thumbBmp = decodeThumbnailFromBytes(bytes, context.cacheDir)
                 if (thumbBmp != null) {
                     val displayThumb = if (hasSelectiveHsl) {
-                        applyTargetedHslToBitmap(thumbBmp, snapTargetedColor, snapColorBands, snapChannelSwap, snapLookGrade)
+                        applyTargetedHslToBitmap(
+                            bitmap = thumbBmp,
+                            config = snapTargetedColor,
+                            colorBands = snapColorBands,
+                            channelSwap = snapChannelSwap,
+                            lookGrade = snapLookGrade,
+                            activeLut = snapActiveLut,
+                            lutIntensity = snapLutIntensity,
+                            bakeDateStamp = false
+                        )
                     } else {
                         thumbBmp
                     }
@@ -5187,6 +5688,7 @@ fun CameraScreen(
                         var decoded: Bitmap? = null
                         var graded: Bitmap? = null
                         var mirrored: Bitmap? = null
+                        var uprightStamped: Bitmap? = null
                         try {
                             val orientation = readExifOrientation(bytes, context.cacheDir)
                             val opts = BitmapFactory.Options().apply {
@@ -5196,11 +5698,20 @@ fun CameraScreen(
                             decoded = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts)
                             if (decoded != null) {
                                 graded = if (hasSelectiveHsl) {
-                                    applyTargetedHslToBitmap(decoded, snapTargetedColor, snapColorBands, snapChannelSwap, snapLookGrade)
+                                    applyTargetedHslToBitmap(
+                                        bitmap = decoded,
+                                        config = snapTargetedColor,
+                                        colorBands = snapColorBands,
+                                        channelSwap = snapChannelSwap,
+                                        lookGrade = snapLookGrade,
+                                        activeLut = snapActiveLut,
+                                        lutIntensity = snapLutIntensity,
+                                        bakeDateStamp = false
+                                    )
                                 } else {
                                     decoded
                                 }
-                                val finalBmp = if (snapMirrorFront) {
+                                val afterMirror = if (snapMirrorFront) {
                                     val m = Matrix()
                                     if (orientation == ExifInterface.ORIENTATION_ROTATE_90 || orientation == ExifInterface.ORIENTATION_ROTATE_270) {
                                         m.postScale(1f, -1f)
@@ -5212,20 +5723,50 @@ fun CameraScreen(
                                 } else {
                                     graded
                                 }
-                                saveOutputToGalleryWithExif(context, null, finalBmp, orientation, sourceExifBytes = bytes, onSavedUri = onSaved)
+                                var saveOrientation = orientation
+                                val finalBmp = if (snapLookGrade.dateStampEnabled) {
+                                    val rotDeg = when (orientation) {
+                                        ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                                        ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                                        ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                                        else -> 0f
+                                    }
+                                    val up = if (rotDeg != 0f) {
+                                        val rm = Matrix().apply { postRotate(rotDeg) }
+                                        Bitmap.createBitmap(afterMirror, 0, 0, afterMirror.width, afterMirror.height, rm, true)
+                                    } else if (afterMirror.isMutable) {
+                                        afterMirror
+                                    } else {
+                                        afterMirror.copy(Bitmap.Config.ARGB_8888, true)
+                                    }
+                                    uprightStamped = up
+                                    saveOrientation = ExifInterface.ORIENTATION_NORMAL
+                                    FilmOpticsAndDateStamp.drawRetroQuartzDateStamp(
+                                        android.graphics.Canvas(up),
+                                        up.width,
+                                        up.height
+                                    )
+                                    up
+                                } else {
+                                    afterMirror
+                                }
+                                saveOutputToGalleryWithExif(context, null, finalBmp, saveOrientation, sourceExifBytes = bytes, onSavedUri = onSaved)
                             } else {
-                                saveOutputToGallery(context, bytes, null, ExifInterface.ORIENTATION_NORMAL, onSaved)
+                                saveOutputToGallery(context, bytes, null, ExifInterface.ORIENTATION_NORMAL, onSavedUri = onSaved)
                             }
                         } catch (e: Throwable) {
                             Log.e("CameraScreen", "Post-processing failed", e)
-                            saveOutputToGallery(context, bytes, null, ExifInterface.ORIENTATION_NORMAL, onSaved)
+                            saveOutputToGallery(context, bytes, null, ExifInterface.ORIENTATION_NORMAL, onSavedUri = onSaved)
                         } finally {
+                            if (uprightStamped != null && uprightStamped !== mirrored && uprightStamped !== graded && uprightStamped !== decoded) {
+                                uprightStamped.recycle()
+                            }
                             if (mirrored != null && mirrored !== graded && mirrored !== decoded) mirrored.recycle()
                             if (graded != null && graded !== decoded) graded.recycle()
                             decoded?.recycle()
                         }
                     } else {
-                        saveOutputToGallery(context, bytes, null, ExifInterface.ORIENTATION_NORMAL, onSaved)
+                        saveOutputToGallery(context, bytes, null, ExifInterface.ORIENTATION_NORMAL, onSavedUri = onSaved)
                     }
                 }
 
@@ -5746,12 +6287,14 @@ fun CameraScreen(
 
     // Her ayar kategorisinde varsayılan dışına çıkılıp çıkılmadığını gösteren durumlar
     val isWbModified = !isAutoMode && (abs(kelvinValue - liveAutoKelvin) > 120f || abs(tintValue - liveAutoTint) > 3f)
-    val isEvModified = exposureEvIndex != 0 || aeLockEnabled
+    val isEvModified = exposureEvIndex != 0 || aeLockEnabled || manualExposureActive
     val isColorModified = abs(saturationValue - DEFAULT_SATURATION) > 0.02f ||
         abs(contrastValue - DEFAULT_CONTRAST) > 0.02f ||
         channelSwapEnabled ||
         targetedColorConfig.isActive ||
-        colorBandsConfig.hasAnyModification
+        colorBandsConfig.hasAnyModification ||
+        activeLookGrade.hasFilmFx ||
+        activeLut != null
     val isMeteringModified = meteringMode == ExposureMeteringMode.BOX_SPOT
     val hasAnyManualChange = isWbModified || isEvModified || isColorModified || isMeteringModified
 
@@ -6007,20 +6550,34 @@ fun CameraScreen(
         isPickerActive = false
         isColorPipetteActive = false
         isExposureBoxPicking = false
+        val prevHal = activeLookGrade.halation
+        val prevGrn = activeLookGrade.grain
+        val prevVig = activeLookGrade.vignette
+        val prevDate = activeLookGrade.dateStampEnabled
         // ALWAYS keep Camera2 in hardware Auto-HDR + AWB_AUTO so preview & photos stay razor-sharp!
-        // All aesthetic color grading runs at 60fps in our AGSL GPU shader + identical full-res JPEG processor.
         isAutoMode = true
         kelvinValue = 5500f
         tintValue = 0f
         contrastValue = DEFAULT_CONTRAST
         saturationValue = DEFAULT_SATURATION
         if (preset.name == "Natural" || s <= 0.01f) {
-            activeLookGrade = LookGradeParams()
+            activeLookGrade = LookGradeParams(
+                halation = prevHal,
+                grain = prevGrn,
+                vignette = prevVig,
+                dateStampEnabled = prevDate
+            )
             channelSwapEnabled = false
             colorBandsConfig = ColorBandsConfig()
             targetedColorConfig = TargetedColorConfig()
         } else {
-            activeLookGrade = scaleLookGrade(preset.lookGrade, s)
+            val scaled = scaleLookGrade(preset.lookGrade, s)
+            activeLookGrade = scaled.copy(
+                halation = maxOf(scaled.halation, prevHal),
+                grain = maxOf(scaled.grain, prevGrn),
+                vignette = maxOf(scaled.vignette, prevVig),
+                dateStampEnabled = prevDate || scaled.dateStampEnabled
+            )
             channelSwapEnabled = preset.channelSwap && s >= 0.5f
             colorBandsConfig = scaleColorBands(preset.colorBands, s)
             targetedColorConfig = TargetedColorConfig()
@@ -6033,6 +6590,7 @@ fun CameraScreen(
         isColorPipetteActive = false
         isExposureBoxPicking = false
         val isPureShaderLook = preset.lookGrade.isActive &&
+            !preset.targetedColor.hasEffect &&
             abs(preset.kelvin - 5500f) < 1f &&
             abs(preset.tint) < 0.5f &&
             abs(preset.contrast - DEFAULT_CONTRAST) < 0.01f &&
@@ -6045,7 +6603,7 @@ fun CameraScreen(
         channelSwapEnabled = preset.channelSwap
         colorBandsConfig = preset.colorBands
         activeLookGrade = preset.lookGrade
-        targetedColorConfig = TargetedColorConfig()
+        targetedColorConfig = preset.targetedColor
         updatePreviewSettings()
         if (announce) {
             showStatus(context.getString(R.string.status_preset_applied, preset.name))
@@ -6137,6 +6695,16 @@ fun CameraScreen(
             openPickerOnStart = studioOpenPickerOnStart,
             onPickerStartConsumed = { studioOpenPickerOnStart = false },
             savedPresets = savedPresets.toList(),
+            savedLuts = savedLuts.toList(),
+            onLutImported = { lut ->
+                savedLuts.removeAll { it.id == lut.id }
+                savedLuts.add(0, lut)
+            },
+            onLutDeleted = { lut ->
+                if (activeLut?.id == lut.id) activeLut = null
+                savedLuts.remove(lut)
+                CubeLutEngine.deleteSavedLut(context, lut.id)
+            },
             onSaveCustomPreset = { preset ->
                 savedPresets.removeAll { it.name.equals(preset.name, ignoreCase = true) }
                 savedPresets.add(preset)
@@ -6154,6 +6722,11 @@ fun CameraScreen(
                 isStudioMode = false
             },
             onPhotoSaved = { savedUri ->
+                lastCapturedIsVideo = false
+                lastCapturedUri = savedUri
+            },
+            onVideoSaved = { savedUri ->
+                lastCapturedIsVideo = true
                 lastCapturedUri = savedUri
             }
         )
@@ -6500,9 +7073,12 @@ fun CameraScreen(
                                                     colorBands = colorBandsConfig,
                                                     channelSwap = channelSwapEnabled,
                                                     lookGrade = activeLookGrade,
-                                                    bypass = isComparingAuto || (isAutoMode && experienceMode != ExperienceMode.AESTHETIC && experienceMode != ExperienceMode.COLOR_SWAP && !activeLookGrade.isActive),
+                                                    bypass = isComparingAuto || (isAutoMode && experienceMode != ExperienceMode.AESTHETIC && experienceMode != ExperienceMode.COLOR_SWAP && !activeLookGrade.isActive && activeLut == null),
                                                     preTiramisuGlRenderer = preTiramisuGlRenderer,
-                                                    forceGlPipeline = isVideoMode
+                                                    forceGlPipeline = isVideoMode,
+                                                    activeLut = activeLut,
+                                                    lutIntensity = lutIntensity,
+                                                    splitWipePos = if (splitWipeActive) splitWipePos else -1f
                                                 )
                                                 showStatus(context.getString(R.string.status_color_picked, getHueName(context, hsv[0])))
                                             } finally {
@@ -6803,6 +7379,30 @@ fun CameraScreen(
                     }
                 }
 
+                if (activeLookGrade.dateStampEnabled && !isComparingAuto && !isVideoMode && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    Text(
+                        text = FilmOpticsAndDateStamp.formatRetroQuartzDate(),
+                        color = Color(0xFFFFA634),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.ExtraBold,
+                        fontFamily = FontFamily.Monospace,
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(end = 14.dp, bottom = 52.dp)
+                            .background(Color.Black.copy(alpha = 0.28f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 5.dp, vertical = 1.dp)
+                    )
+                }
+
+                if (splitWipeActive) {
+                    LiveSplitWipeOverlay(
+                        splitPos = splitWipePos,
+                        onSplitPosChange = { splitWipePos = it },
+                        drawDividerLineInCompose = false,
+                        modifier = Modifier.fillMaxSize()
+                    )
+                }
+
                 // Önizleme üst HUD satırı: Estetik modda tertemiz vizör; IR Lab ve Pro modda canlı telemetri + RGB histogram
                 Column(
                     modifier = Modifier
@@ -6852,7 +7452,21 @@ fun CameraScreen(
                                     }
                                 )
                             }
-                            if (aeRange.upper > aeRange.lower) {
+                            if (supportsManualSensor && manualExposureActive && !isAutoMode) {
+                                Text(
+                                    text = "·",
+                                    color = IrPalette.TextTertiary,
+                                    fontSize = 11.sp
+                                )
+                                StatusTelemetryChip(
+                                    text = "ISO $manualIso · ${formatShutterSpeed(manualShutterNs)}",
+                                    accentColor = if (activeTab == ControlTab.POZ && !isDeckCollapsed) IrPalette.IrAmber else IrPalette.IrTeal,
+                                    enabled = cameraReady,
+                                    onClick = {
+                                        openProControl(ControlTab.POZ)
+                                    }
+                                )
+                            } else if (aeRange.upper > aeRange.lower) {
                                 Text(
                                     text = "·",
                                     color = IrPalette.TextTertiary,
@@ -7132,59 +7746,69 @@ fun CameraScreen(
                             .padding(horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Sol slot: PRO modda basılı tutunca OTO önizlemesi gösteren Karşılaştır düğmesi
+                        // Sol slot: PRO modda basılı tutunca OTO önizlemesi gösteren Karşılaştır düğmesi + Split Wipe
                         Box(
                             modifier = Modifier.weight(1f),
                             contentAlignment = Alignment.CenterStart
                         ) {
                             val canCompare = !isAutoMode || activeLookGrade.isActive || colorBandsConfig.hasAnyModification || channelSwapEnabled ||
+                                activeLut != null ||
                                 (targetedColorConfig.isActive && (targetedColorConfig.colorPop || abs(targetedColorConfig.deltaHue) > 0.5f || abs(targetedColorConfig.deltaSat) > 0.02f || abs(targetedColorConfig.deltaLum) > 0.02f))
                             if (canCompare) {
-                                Box(
-                                    modifier = Modifier
-                                        .sizeIn(minWidth = 40.dp, minHeight = 36.dp)
-                                        .pointerInput(cameraReady, isAutoMode) {
-                                            detectTapGestures(
-                                                onPress = {
-                                                    isComparingAuto = true
-                                                    if (!isAutoMode) updatePreviewSettings()
-                                                    tryAwaitRelease()
-                                                    isComparingAuto = false
-                                                    if (!isAutoMode) updatePreviewSettings()
-                                                }
-                                            )
-                                        },
-                                    contentAlignment = Alignment.CenterStart
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
-                                    Row(
+                                    Box(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(50))
-                                            .background(
-                                                if (isComparingAuto) IrPalette.IrEmerald
-                                                else IrPalette.HudScrim
-                                            )
-                                            .border(
-                                                0.8.dp,
-                                                if (isComparingAuto) IrPalette.IrEmerald else Color.White.copy(alpha = 0.20f),
-                                                RoundedCornerShape(50)
-                                            )
-                                            .padding(horizontal = 9.dp, vertical = 5.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                            .sizeIn(minWidth = 40.dp, minHeight = 36.dp)
+                                            .pointerInput(cameraReady, isAutoMode) {
+                                                detectTapGestures(
+                                                    onPress = {
+                                                        isComparingAuto = true
+                                                        if (!isAutoMode) updatePreviewSettings()
+                                                        tryAwaitRelease()
+                                                        isComparingAuto = false
+                                                        if (!isAutoMode) updatePreviewSettings()
+                                                    }
+                                                )
+                                            },
+                                        contentAlignment = Alignment.CenterStart
                                     ) {
-                                        CompareEyeIcon(
-                                            tint = if (isComparingAuto) Color.Black else IrPalette.TextPrimary,
-                                            modifier = Modifier.size(13.dp)
-                                        )
-                                        Text(
-                                            text = strCompare,
-                                            color = if (isComparingAuto) Color.Black else IrPalette.TextPrimary,
-                                            fontSize = 11.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
+                                        Row(
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(50))
+                                                .background(
+                                                    if (isComparingAuto) IrPalette.IrEmerald
+                                                    else IrPalette.HudScrim
+                                                )
+                                                .border(
+                                                    0.8.dp,
+                                                    if (isComparingAuto) IrPalette.IrEmerald else Color.White.copy(alpha = 0.20f),
+                                                    RoundedCornerShape(50)
+                                                )
+                                                .padding(horizontal = 9.dp, vertical = 5.dp),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                        ) {
+                                            CompareEyeIcon(
+                                                tint = if (isComparingAuto) Color.Black else IrPalette.TextPrimary,
+                                                modifier = Modifier.size(13.dp)
+                                            )
+                                            Text(
+                                                text = strCompare,
+                                                color = if (isComparingAuto) Color.Black else IrPalette.TextPrimary,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
                                     }
+                                    SplitWipeTogglePill(
+                                        active = splitWipeActive,
+                                        onToggle = { splitWipeActive = !splitWipeActive }
+                                    )
                                 }
                             }
                         }
@@ -7485,70 +8109,159 @@ fun CameraScreen(
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         val hasActiveFilter = selectedAestheticPreset.name != "Natural"
-                        AnimatedVisibility(visible = !isDeckCollapsed && (hasActiveFilter || aeRange.upper > aeRange.lower)) {
+                        val hasAeRange = aeRange.upper > aeRange.lower
+                        AnimatedVisibility(visible = !isDeckCollapsed && (hasActiveFilter || hasAeRange || aestheticSubSlider == AestheticSubSlider.FILM_FX)) {
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                if (hasActiveFilter && aeRange.upper > aeRange.lower) {
+                                val aesOptions = buildList {
+                                    if (hasActiveFilter) {
+                                        add(AestheticSubSlider.STRENGTH to "${stringResource(R.string.slider_filter_strength)} · ${(aestheticFilterStrength * 100f).roundToInt()}%")
+                                    }
+                                    if (hasAeRange) {
+                                        add(AestheticSubSlider.BRIGHTNESS to "${stringResource(R.string.slider_soft_light)} · ${formatSignedDecimal(evDisplayVal, appLocale)}")
+                                    }
+                                    add(AestheticSubSlider.FILM_FX to if (activeLookGrade.hasFilmFx || activeLut != null) "Film·LUT •" else "Film·LUT")
+                                }
+                                if (aesOptions.size > 1) {
                                     SegmentedChoiceRow(
-                                        options = listOf(
-                                            AestheticSubSlider.STRENGTH to "${stringResource(R.string.slider_filter_strength)} · ${(aestheticFilterStrength * 100f).roundToInt()}%",
-                                            AestheticSubSlider.BRIGHTNESS to "${stringResource(R.string.slider_soft_light)} · ${formatSignedDecimal(evDisplayVal, appLocale)}"
-                                        ),
-                                        selected = aestheticSubSlider,
+                                        options = aesOptions,
+                                        selected = if (aestheticSubSlider == AestheticSubSlider.STRENGTH && !hasActiveFilter && hasAeRange) AestheticSubSlider.BRIGHTNESS else aestheticSubSlider,
                                         enabled = cameraReady,
                                         modifier = Modifier.alpha(ghostChromeAlpha),
                                         onSelect = { aestheticSubSlider = it }
                                     )
                                 }
-                                if (hasActiveFilter && (aestheticSubSlider == AestheticSubSlider.STRENGTH || aeRange.upper <= aeRange.lower)) {
-                                    ProGradientSliderRow(
-                                        label = "${selectedAestheticPreset.name} · ${stringResource(R.string.slider_filter_strength)}",
-                                        valueBadge = "${(aestheticFilterStrength * 100f).roundToInt()}%",
-                                        isModified = aestheticFilterStrength < 0.98f,
-                                        value = aestheticFilterStrength,
-                                        defaultValue = 1.0f,
-                                        snapTolerance = 0.04f,
-                                        valueRange = 0f..1f,
-                                        enabled = cameraReady,
-                                        gradient = Brush.horizontalGradient(
-                                            listOf(Color(0xFF475569), Color(selectedAestheticPreset.accentHex))
-                                        ),
-                                        onDraggingChange = { isAnySliderDragging = it },
-                                        onStepMinus = { applyAestheticPreset(selectedAestheticPreset, (aestheticFilterStrength - 0.1f).coerceIn(0f, 1f)) },
-                                        onStepPlus = { applyAestheticPreset(selectedAestheticPreset, (aestheticFilterStrength + 0.1f).coerceIn(0f, 1f)) },
-                                        onReset = { applyAestheticPreset(selectedAestheticPreset, 1.0f) },
-                                        onValueChange = { applyAestheticPreset(selectedAestheticPreset, it) }
-                                    )
-                                } else if (aeRange.upper > aeRange.lower) {
-                                    ProGradientSliderRow(
-                                        label = stringResource(R.string.slider_soft_light),
-                                        valueBadge = formatSignedDecimal(evDisplayVal, appLocale),
-                                        isModified = exposureEvIndex != 0,
-                                        value = exposureEvIndex.toFloat(),
-                                        defaultValue = 0f,
-                                        snapTolerance = 0.45f,
-                                        valueRange = aeRange.lower.toFloat()..aeRange.upper.toFloat(),
-                                        enabled = cameraReady,
-                                        gradient = Brush.horizontalGradient(
-                                            listOf(Color(0xFF1E293B), Color(0xFFCBD5E1), Color(0xFFFEF08A))
-                                        ),
-                                        onDraggingChange = { isAnySliderDragging = it },
-                                        onStepMinus = {
-                                            exposureEvIndex = (exposureEvIndex - 1).coerceIn(aeRange.lower, aeRange.upper)
-                                            updatePreviewSettings()
-                                        },
-                                        onStepPlus = {
-                                            exposureEvIndex = (exposureEvIndex + 1).coerceIn(aeRange.lower, aeRange.upper)
-                                            updatePreviewSettings()
-                                        },
-                                        onReset = {
-                                            exposureEvIndex = 0
-                                            updatePreviewSettings()
-                                        },
-                                        onValueChange = {
-                                            exposureEvIndex = it.roundToInt().coerceIn(aeRange.lower, aeRange.upper)
-                                            updatePreviewSettings()
+                                when (aestheticSubSlider) {
+                                    AestheticSubSlider.FILM_FX -> {
+                                        FilmFxAndLutDeckSection(
+                                            lookGrade = activeLookGrade,
+                                            onUpdateLookGrade = { activeLookGrade = it },
+                                            savedLuts = savedLuts,
+                                            activeLut = activeLut,
+                                            lutIntensity = lutIntensity,
+                                            onSelectLut = { activeLut = it },
+                                            onLutIntensityChange = { lutIntensity = it },
+                                            onImportCubeClick = { cubePickerLauncher.launch("*/*") },
+                                            onExportCubeClick = {
+                                                val cfg = PhotoEditConfig(
+                                                    kelvin = kelvinValue,
+                                                    tint = tintValue,
+                                                    contrast = contrastValue,
+                                                    saturation = saturationValue,
+                                                    channelSwap = channelSwapEnabled,
+                                                    colorBands = colorBandsConfig,
+                                                    targetedColor = targetedColorConfig,
+                                                    lookGrade = activeLookGrade
+                                                )
+                                                coroutineScope.launch(Dispatchers.IO) {
+                                                    CubeLutEngine.exportGradeAsCube(
+                                                        context = context,
+                                                        title = "SpectraS_${selectedAestheticPreset.name}_${System.currentTimeMillis() / 1000L}",
+                                                        config = cfg,
+                                                        activeLut = activeLut,
+                                                        lutIntensity = lutIntensity,
+                                                        shareAfterSave = true
+                                                    )
+                                                }
+                                            },
+                                            onDeleteLut = { lut ->
+                                                if (activeLut?.id == lut.id) activeLut = null
+                                                savedLuts.remove(lut)
+                                                CubeLutEngine.deleteSavedLut(context, lut.id)
+                                            },
+                                            enabled = cameraReady,
+                                            ghostAlpha = ghostChromeAlpha,
+                                            onDraggingChange = { isAnySliderDragging = it }
+                                        )
+                                    }
+
+                                    AestheticSubSlider.STRENGTH -> {
+                                        if (hasActiveFilter) {
+                                            ProGradientSliderRow(
+                                                label = "${selectedAestheticPreset.name} · ${stringResource(R.string.slider_filter_strength)}",
+                                                valueBadge = "${(aestheticFilterStrength * 100f).roundToInt()}%",
+                                                isModified = aestheticFilterStrength < 0.98f,
+                                                value = aestheticFilterStrength,
+                                                defaultValue = 1.0f,
+                                                snapTolerance = 0.04f,
+                                                valueRange = 0f..1f,
+                                                enabled = cameraReady,
+                                                gradient = Brush.horizontalGradient(
+                                                    listOf(Color(0xFF475569), Color(selectedAestheticPreset.accentHex))
+                                                ),
+                                                onDraggingChange = { isAnySliderDragging = it },
+                                                onStepMinus = { applyAestheticPreset(selectedAestheticPreset, (aestheticFilterStrength - 0.1f).coerceIn(0f, 1f)) },
+                                                onStepPlus = { applyAestheticPreset(selectedAestheticPreset, (aestheticFilterStrength + 0.1f).coerceIn(0f, 1f)) },
+                                                onReset = { applyAestheticPreset(selectedAestheticPreset, 1.0f) },
+                                                onValueChange = { applyAestheticPreset(selectedAestheticPreset, it) }
+                                            )
+                                        } else if (hasAeRange) {
+                                            ProGradientSliderRow(
+                                                label = stringResource(R.string.slider_soft_light),
+                                                valueBadge = formatSignedDecimal(evDisplayVal, appLocale),
+                                                isModified = exposureEvIndex != 0,
+                                                value = exposureEvIndex.toFloat(),
+                                                defaultValue = 0f,
+                                                snapTolerance = 0.45f,
+                                                valueRange = aeRange.lower.toFloat()..aeRange.upper.toFloat(),
+                                                enabled = cameraReady,
+                                                gradient = Brush.horizontalGradient(
+                                                    listOf(Color(0xFF1E293B), Color(0xFFCBD5E1), Color(0xFFFEF08A))
+                                                ),
+                                                onDraggingChange = { isAnySliderDragging = it },
+                                                onStepMinus = {
+                                                    exposureEvIndex = (exposureEvIndex - 1).coerceIn(aeRange.lower, aeRange.upper)
+                                                    updatePreviewSettings()
+                                                },
+                                                onStepPlus = {
+                                                    exposureEvIndex = (exposureEvIndex + 1).coerceIn(aeRange.lower, aeRange.upper)
+                                                    updatePreviewSettings()
+                                                },
+                                                onReset = {
+                                                    exposureEvIndex = 0
+                                                    updatePreviewSettings()
+                                                },
+                                                onValueChange = {
+                                                    exposureEvIndex = it.roundToInt().coerceIn(aeRange.lower, aeRange.upper)
+                                                    updatePreviewSettings()
+                                                }
+                                            )
                                         }
-                                    )
+                                    }
+
+                                    AestheticSubSlider.BRIGHTNESS -> {
+                                        if (hasAeRange) {
+                                            ProGradientSliderRow(
+                                                label = stringResource(R.string.slider_soft_light),
+                                                valueBadge = formatSignedDecimal(evDisplayVal, appLocale),
+                                                isModified = exposureEvIndex != 0,
+                                                value = exposureEvIndex.toFloat(),
+                                                defaultValue = 0f,
+                                                snapTolerance = 0.45f,
+                                                valueRange = aeRange.lower.toFloat()..aeRange.upper.toFloat(),
+                                                enabled = cameraReady,
+                                                gradient = Brush.horizontalGradient(
+                                                    listOf(Color(0xFF1E293B), Color(0xFFCBD5E1), Color(0xFFFEF08A))
+                                                ),
+                                                onDraggingChange = { isAnySliderDragging = it },
+                                                onStepMinus = {
+                                                    exposureEvIndex = (exposureEvIndex - 1).coerceIn(aeRange.lower, aeRange.upper)
+                                                    updatePreviewSettings()
+                                                },
+                                                onStepPlus = {
+                                                    exposureEvIndex = (exposureEvIndex + 1).coerceIn(aeRange.lower, aeRange.upper)
+                                                    updatePreviewSettings()
+                                                },
+                                                onReset = {
+                                                    exposureEvIndex = 0
+                                                    updatePreviewSettings()
+                                                },
+                                                onValueChange = {
+                                                    exposureEvIndex = it.roundToInt().coerceIn(aeRange.lower, aeRange.upper)
+                                                    updatePreviewSettings()
+                                                }
+                                            )
+                                        }
+                                    }
                                 }
                             }
                         }
@@ -7774,41 +8487,89 @@ fun CameraScreen(
                                 }
 
                                 ControlTab.POZ -> {
-                                    if (aeRange.upper > aeRange.lower) {
-                                        val minEv = aeRange.lower.toFloat()
-                                        val maxEv = aeRange.upper.toFloat()
-                                        val evBadge = "${formatSignedDecimal(evDisplayVal, appLocale)} $strEvShort"
-                                        ProGradientSliderRow(
-                                            label = stringResource(R.string.slider_exposure),
-                                            valueBadge = evBadge,
-                                            isModified = isEvModified,
-                                            value = exposureEvIndex.toFloat(),
-                                            defaultValue = 0f,
-                                            snapTolerance = 0.45f,
-                                            valueRange = minEv..maxEv,
+                                    val evSliderBlock: @Composable () -> Unit = {
+                                        if (aeRange.upper > aeRange.lower) {
+                                            val minEv = aeRange.lower.toFloat()
+                                            val maxEv = aeRange.upper.toFloat()
+                                            val evBadge = "${formatSignedDecimal(evDisplayVal, appLocale)} $strEvShort"
+                                            ProGradientSliderRow(
+                                                label = stringResource(R.string.slider_exposure),
+                                                valueBadge = evBadge,
+                                                isModified = exposureEvIndex != 0,
+                                                value = exposureEvIndex.toFloat(),
+                                                defaultValue = 0f,
+                                                snapTolerance = 0.45f,
+                                                valueRange = minEv..maxEv,
+                                                enabled = cameraReady,
+                                                gradient = Brush.horizontalGradient(
+                                                    colors = listOf(Color(0xFF1E293B), Color(0xFF94A3B8), Color(0xFFFEF08A))
+                                                ),
+                                                onDraggingChange = { isAnySliderDragging = it },
+                                                onStepMinus = {
+                                                    exposureEvIndex = (exposureEvIndex - 1).coerceIn(aeRange.lower, aeRange.upper)
+                                                    updatePreviewSettings()
+                                                },
+                                                onStepPlus = {
+                                                    exposureEvIndex = (exposureEvIndex + 1).coerceIn(aeRange.lower, aeRange.upper)
+                                                    updatePreviewSettings()
+                                                },
+                                                onReset = {
+                                                    exposureEvIndex = 0
+                                                    updatePreviewSettings()
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                },
+                                                onValueChange = {
+                                                    exposureEvIndex = it.roundToInt().coerceIn(aeRange.lower, aeRange.upper)
+                                                    updatePreviewSettings()
+                                                }
+                                            )
+                                        }
+                                    }
+
+                                    if (supportsManualSensor) {
+                                        ManualIsoShutterControls(
+                                            subMode = exposureSubMode,
+                                            onSubModeChange = { nextMode ->
+                                                exposureSubMode = nextMode
+                                                if (nextMode == ExposureControlSubMode.AUTO_EV) {
+                                                    if (manualExposureActive) {
+                                                        manualExposureActive = false
+                                                        updatePreviewSettings()
+                                                    }
+                                                } else if (!manualExposureActive) {
+                                                    manualIso = liveSensorIso.coerceIn(isoRange.lower, isoRange.upper)
+                                                    manualShutterNs = liveSensorShutterNs.coerceIn(shutterRangeNs.lower, shutterRangeNs.upper)
+                                                    manualExposureActive = true
+                                                    updatePreviewSettings()
+                                                }
+                                            },
+                                            manualExposureActive = manualExposureActive,
+                                            isoValue = manualIso,
+                                            isoRange = isoRange,
+                                            shutterNs = manualShutterNs,
+                                            shutterRangeNs = shutterRangeNs,
+                                            onUpdateIso = { newIso ->
+                                                manualIso = newIso.coerceIn(isoRange.lower, isoRange.upper)
+                                                manualExposureActive = true
+                                                updatePreviewSettings()
+                                            },
+                                            onUpdateShutterNs = { newNs ->
+                                                manualShutterNs = newNs.coerceIn(shutterRangeNs.lower, shutterRangeNs.upper)
+                                                manualExposureActive = true
+                                                updatePreviewSettings()
+                                            },
+                                            onSwitchToAutoEv = {
+                                                manualExposureActive = false
+                                                exposureSubMode = ExposureControlSubMode.AUTO_EV
+                                                updatePreviewSettings()
+                                            },
                                             enabled = cameraReady,
-                                            gradient = Brush.horizontalGradient(
-                                                colors = listOf(Color(0xFF1E293B), Color(0xFF94A3B8), Color(0xFFFEF08A))
-                                            ),
+                                            ghostAlpha = ghostChromeAlpha,
                                             onDraggingChange = { isAnySliderDragging = it },
-                                            onStepMinus = {
-                                                exposureEvIndex = (exposureEvIndex - 1).coerceIn(aeRange.lower, aeRange.upper)
-                                                updatePreviewSettings()
-                                            },
-                                            onStepPlus = {
-                                                exposureEvIndex = (exposureEvIndex + 1).coerceIn(aeRange.lower, aeRange.upper)
-                                                updatePreviewSettings()
-                                            },
-                                            onReset = {
-                                                exposureEvIndex = 0
-                                                updatePreviewSettings()
-                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            },
-                                            onValueChange = {
-                                                exposureEvIndex = it.roundToInt().coerceIn(aeRange.lower, aeRange.upper)
-                                                updatePreviewSettings()
-                                            }
+                                            autoEvContent = evSliderBlock
                                         )
+                                    } else {
+                                        evSliderBlock()
                                     }
 
                                     // Dengeli 3'lü pozlama araç satırı: Vurgu koruma + AE Kilit + Zebra uyarısı
@@ -7867,7 +8628,7 @@ fun CameraScreen(
                                 }
 
                                 ControlTab.RENK -> {
-                                    // 3'lü profesyonel renk stüdyosu seçicisi: [Genel | Bantlar (Histogram) | Pipet]
+                                    // 4'lü profesyonel renk stüdyosu seçicisi: [Genel | Bantlar | Pipet | Film/LUT]
                                     val bandsLabel = if (colorBandsConfig.hasAnyModification) {
                                         "${stringResource(R.string.color_mode_bands)} •"
                                     } else {
@@ -7878,11 +8639,17 @@ fun CameraScreen(
                                     } else {
                                         stringResource(R.string.color_mode_pipette)
                                     }
+                                    val filmLutLabel = if (activeLookGrade.hasFilmFx || activeLut != null) {
+                                        "Film·LUT •"
+                                    } else {
+                                        "Film·LUT"
+                                    }
                                     SegmentedChoiceRow(
                                         options = listOf(
                                             ColorPanelMode.GENEL to stringResource(R.string.color_mode_general),
                                             ColorPanelMode.BANTLAR to bandsLabel,
-                                            ColorPanelMode.PIPET to pipetteLabel
+                                            ColorPanelMode.PIPET to pipetteLabel,
+                                            ColorPanelMode.FILM_LUT to filmLutLabel
                                         ),
                                         selected = colorPanelMode,
                                         enabled = cameraReady,
@@ -8708,6 +9475,49 @@ fun CameraScreen(
                                                     }
                                                 )
                                             }
+                                        }
+
+                                        ColorPanelMode.FILM_LUT -> {
+                                            FilmFxAndLutDeckSection(
+                                                lookGrade = activeLookGrade,
+                                                onUpdateLookGrade = { activeLookGrade = it },
+                                                savedLuts = savedLuts,
+                                                activeLut = activeLut,
+                                                lutIntensity = lutIntensity,
+                                                onSelectLut = { activeLut = it },
+                                                onLutIntensityChange = { lutIntensity = it },
+                                                onImportCubeClick = { cubePickerLauncher.launch("*/*") },
+                                                onExportCubeClick = {
+                                                    val cfg = PhotoEditConfig(
+                                                        kelvin = kelvinValue,
+                                                        tint = tintValue,
+                                                        contrast = contrastValue,
+                                                        saturation = saturationValue,
+                                                        channelSwap = channelSwapEnabled,
+                                                        colorBands = colorBandsConfig,
+                                                        targetedColor = targetedColorConfig,
+                                                        lookGrade = activeLookGrade
+                                                    )
+                                                    coroutineScope.launch(Dispatchers.IO) {
+                                                        CubeLutEngine.exportGradeAsCube(
+                                                            context = context,
+                                                            title = "SpectraS_Cam_${System.currentTimeMillis() / 1000L}",
+                                                            config = cfg,
+                                                            activeLut = activeLut,
+                                                            lutIntensity = lutIntensity,
+                                                            shareAfterSave = true
+                                                        )
+                                                    }
+                                                },
+                                                onDeleteLut = { lut ->
+                                                    if (activeLut?.id == lut.id) activeLut = null
+                                                    savedLuts.remove(lut)
+                                                    CubeLutEngine.deleteSavedLut(context, lut.id)
+                                                },
+                                                enabled = cameraReady,
+                                                ghostAlpha = ghostChromeAlpha,
+                                                onDraggingChange = { isAnySliderDragging = it }
+                                            )
                                         }
                                     }
                                 }
@@ -9628,6 +10438,13 @@ fun CameraScreen(
                         aestheticFilterStrength = 1.0f
                         targetedColorConfig = TargetedColorConfig()
                         colorBandsConfig = ColorBandsConfig()
+                        activeLut = null
+                        lutIntensity = 1f
+                        splitWipeActive = false
+                        splitWipePos = 0.50f
+                        manualExposureActive = false
+                        exposureSubMode = ExposureControlSubMode.AUTO_EV
+                        aestheticSubSlider = AestheticSubSlider.STRENGTH
                         isPickerActive = false
                         isColorPipetteActive = false
                         exposureBoxNorm = Offset(0.5f, 0.5f)
@@ -9669,13 +10486,29 @@ fun CameraScreen(
                 ) {
                     Text(
                         text = stringResource(R.string.dialog_presets_title),
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.Bold
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
                     )
                     Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        horizontalArrangement = Arrangement.spacedBy(5.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Text(
+                            text = "QR",
+                            color = IrPalette.IrTeal,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(IrPalette.IrTeal.copy(alpha = 0.14f))
+                                .clickable {
+                                    qrScanImageLauncher.launch("image/*")
+                                }
+                                .padding(horizontal = 8.dp, vertical = 5.dp)
+                        )
                         Text(
                             text = "Import",
                             color = IrPalette.IrCyan,
@@ -9789,16 +10622,37 @@ fun CameraScreen(
                                     )
                                 }
                             }
-                            if (preset.channelSwap) {
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                if (preset.channelSwap) {
+                                    Text(
+                                        text = strBadgeSwap,
+                                        color = IrPalette.IrCyan,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace,
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .background(IrPalette.IrCyan.copy(alpha = 0.16f))
+                                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                                    )
+                                }
                                 Text(
-                                    text = strBadgeSwap,
-                                    color = IrPalette.IrCyan,
+                                    text = "QR",
+                                    color = IrPalette.IrTeal,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = FontFamily.Monospace,
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(6.dp))
-                                        .background(IrPalette.IrCyan.copy(alpha = 0.16f))
+                                        .background(IrPalette.IrTeal.copy(alpha = 0.14f))
+                                        .clickable {
+                                            coroutineScope.launch(Dispatchers.IO) {
+                                                PresetQrRecipeEngine.shareStandalonePresetQrCard(context, preset)
+                                            }
+                                        }
                                         .padding(horizontal = 6.dp, vertical = 3.dp)
                                 )
                             }
@@ -9860,6 +10714,26 @@ fun CameraScreen(
                                         text = "$strWbShort ${preset.kelvin.toInt()}K · $strTintShort ${formatSigned(preset.tint)} · C ${String.format(appLocale, "%.2f", preset.contrast)}x${if (preset.channelSwap) " · $strBadgeSwap" else ""}",
                                         color = IrPalette.TextSecondary,
                                         fontSize = 11.sp,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(7.dp))
+                                        .background(IrPalette.IrTeal.copy(alpha = 0.14f))
+                                        .clickable {
+                                            coroutineScope.launch(Dispatchers.IO) {
+                                                PresetQrRecipeEngine.shareStandalonePresetQrCard(context, preset)
+                                            }
+                                        }
+                                        .padding(horizontal = 6.dp, vertical = 4.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "QR",
+                                        color = IrPalette.IrTeal,
+                                        fontSize = 10.sp,
+                                        fontWeight = FontWeight.Bold,
                                         fontFamily = FontFamily.Monospace
                                     )
                                 }
@@ -9972,7 +10846,9 @@ fun CameraScreen(
                                     contrast = contrastValue,
                                     saturation = saturationValue,
                                     channelSwap = channelSwapEnabled,
-                                    colorBands = colorBandsConfig
+                                    colorBands = colorBandsConfig,
+                                    lookGrade = activeLookGrade,
+                                    targetedColor = targetedColorConfig
                                 )
                             )
                             savePresetsToStorage()

@@ -232,20 +232,37 @@ class SpectraSEngineUnitTest {
         assertNotNull(parsed)
         val (title, table) = parsed!!
         assertEquals("Test Invert", title)
-        assertEquals(2 * 2 * 2 * 3, table.size)
+        val expectedCanonicalSize = CubeLutEngine.LUT_SIZE * CubeLutEngine.LUT_SIZE * CubeLutEngine.LUT_SIZE * 3
+        assertEquals(expectedCanonicalSize, table.size)
 
         val out = FloatArray(3)
-        CubeLutEngine.sampleArbitrary3dTable(table, 2, 0f, 0f, 0f, out)
+        CubeLutEngine.sampleArbitrary3dTable(table, CubeLutEngine.LUT_SIZE, 0f, 0f, 0f, out)
         assertEquals(1f, out[0], 1e-4f)
         assertEquals(1f, out[1], 1e-4f)
         assertEquals(1f, out[2], 1e-4f)
 
-        CubeLutEngine.sampleArbitrary3dTable(table, 2, 1f, 1f, 1f, out)
+        CubeLutEngine.sampleArbitrary3dTable(table, CubeLutEngine.LUT_SIZE, 1f, 1f, 1f, out)
         assertEquals(0f, out[0], 1e-4f)
         assertEquals(0f, out[1], 1e-4f)
         assertEquals(0f, out[2], 1e-4f)
 
-        CubeLutEngine.sampleArbitrary3dTable(table, 2, 0.5f, 0.5f, 0.5f, out)
+        CubeLutEngine.sampleArbitrary3dTable(table, CubeLutEngine.LUT_SIZE, 0.25f, 0.5f, 0.75f, out)
+        assertEquals(0.75f, out[0], 1e-3f)
+        assertEquals(0.5f, out[1], 1e-3f)
+        assertEquals(0.25f, out[2], 1e-3f)
+
+        val miniTable = FloatArray(2 * 2 * 2 * 3)
+        var idx = 0
+        for (b in 0..1) {
+            for (g in 0..1) {
+                for (r in 0..1) {
+                    miniTable[idx++] = 1f - r
+                    miniTable[idx++] = 1f - g
+                    miniTable[idx++] = 1f - b
+                }
+            }
+        }
+        CubeLutEngine.sampleArbitrary3dTable(miniTable, 2, 0.5f, 0.5f, 0.5f, out)
         assertEquals(0.5f, out[0], 1e-4f)
         assertEquals(0.5f, out[1], 1e-4f)
         assertEquals(0.5f, out[2], 1e-4f)

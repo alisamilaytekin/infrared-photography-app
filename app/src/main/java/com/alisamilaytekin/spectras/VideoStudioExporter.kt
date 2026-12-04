@@ -129,7 +129,7 @@ internal object VideoStudioExporter {
         val shaderProgram = GlesGradingShaderProgram()
         var oesTexId = 0
 
-        try {
+        return try {
             onProgress(0.02f)
 
             // Retrieve container rotation fallback via MediaMetadataRetriever
@@ -263,8 +263,9 @@ internal object VideoStudioExporter {
             decoder.configure(vFmt, decoderSurface, null, 0)
             decoder.start()
 
-            muxer = MediaMuxer(tempFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            muxer.setOrientationHint(if (spec.rotate90CcwForLandscape) 90 else 0)
+            val activeMuxer = MediaMuxer(tempFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            muxer = activeMuxer
+            activeMuxer.setOrientationHint(if (spec.rotate90CcwForLandscape) 90 else 0)
 
             var muxerVideoTrack = -1
             var muxerAudioTrack = -1
@@ -299,22 +300,22 @@ internal object VideoStudioExporter {
                         }
                         outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                             if (!muxerStarted) {
-                                muxerVideoTrack = muxer.addTrack(encoder.outputFormat)
+                                muxerVideoTrack = activeMuxer.addTrack(encoder.outputFormat)
                                 if (audioFormat != null && audioTrackIdx >= 0) {
                                     muxerAudioTrack = try {
-                                        muxer.addTrack(audioFormat)
+                                        activeMuxer.addTrack(audioFormat)
                                     } catch (t: Throwable) {
                                         Log.w(TAG, "Audio track passthrough skipped", t)
                                         -1
                                     }
                                 }
-                                muxer.start()
+                                activeMuxer.start()
                                 muxerStarted = true
                             }
                         }
                         outIdx >= 0 -> {
                             val encodedBuf: ByteBuffer? = encoder.getOutputBuffer(outIdx)
-                            if ((encInfo.flags and MediaCodec.BufferFlagCodecConfigCompat) != 0) {
+                            if ((encInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
                                 encInfo.size = 0
                             }
                             if (encInfo.size > 0 && muxerStarted && muxerVideoTrack >= 0 && encodedBuf != null) {
@@ -324,7 +325,7 @@ internal object VideoStudioExporter {
                                 lastVideoPtsUs = encInfo.presentationTimeUs
                                 encodedBuf.position(encInfo.offset)
                                 encodedBuf.limit(encInfo.offset + encInfo.size)
-                                muxer.writeSampleData(muxerVideoTrack, encodedBuf, encInfo)
+                                activeMuxer.writeSampleData(muxerVideoTrack, encodedBuf, encInfo)
                             }
                             encoder.releaseOutputBuffer(outIdx, false)
                             if ((encInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
@@ -448,7 +449,7 @@ internal object VideoStudioExporter {
                             audioInfo.flags = if ((audioExtractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
                                 MediaCodec.BUFFER_FLAG_KEY_FRAME
                             } else 0
-                            muxer.writeSampleData(muxerAudioTrack, audioBuf, audioInfo)
+                            activeMuxer.writeSampleData(muxerAudioTrack, audioBuf, audioInfo)
                             lastAudioPtsUs = pts
                         }
                         audioExtractor.advance()
@@ -460,10 +461,10 @@ internal object VideoStudioExporter {
 
             onProgress(0.96f)
             if (muxerStarted) {
-                muxer.stop()
+                activeMuxer.stop()
                 muxerStarted = false
             }
-            muxer.release()
+            activeMuxer.release()
             muxer = null
 
             val savedUri = saveVideoFileToGallery(context, tempFile)
@@ -486,11 +487,11 @@ internal object VideoStudioExporter {
             try { videoExtractor?.release() } catch (_: Throwable) {}
             try { audioExtractor?.release() } catch (_: Throwable) {}
             try { pfd.close() } catch (_: Throwable) {}
-            if (muxer != null) {
+            muxer?.let { m ->
                 if (muxerStarted) {
-                    try { muxer.stop() } catch (_: Throwable) {}
+                    try { m.stop() } catch (_: Throwable) {}
                 }
-                try { muxer.release() } catch (_: Throwable) {}
+                try { m.release() } catch (_: Throwable) {}
             }
             if (eglDisplay != EGL14.EGL_NO_DISPLAY) {
                 try {
@@ -510,6 +511,4 @@ internal object VideoStudioExporter {
             }
         }
     }
-
-    private const val BufferFlagCodecConfigCompat = MediaCodec.BUFFER_FLAG_CODEC_CONFIG
 }

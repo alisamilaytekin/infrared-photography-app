@@ -3075,9 +3075,12 @@ internal fun PhotoEditorScreen(
                                                         modifier = Modifier.weight(1f),
                                                         leadingIcon = { tint -> SparkleAutoIcon(tint = tint, modifier = Modifier.size(13.dp)) },
                                                         onClick = {
-                                                            val (k, t) = computePhotoAutoWb(previewBmp)
-                                                            editConfig = editConfig.copy(kelvin = k, tint = t)
-                                                            showEditorStatus(context.getString(R.string.editor_auto_wb_done))
+                                                            val bmp = previewBmp
+                                                            if (bmp != null && !bmp.isRecycled) {
+                                                                val (k, t) = computePhotoAutoWb(bmp)
+                                                                editConfig = editConfig.copy(kelvin = k, tint = t)
+                                                                showEditorStatus(context.getString(R.string.editor_auto_wb_done))
+                                                            }
                                                         }
                                                     )
                                                     ActionPillButton(
@@ -3130,10 +3133,13 @@ internal fun PhotoEditorScreen(
                                                         modifier = Modifier.weight(1f),
                                                         leadingIcon = { tint -> SparkleAutoIcon(tint = tint, modifier = Modifier.size(13.dp)) },
                                                         onClick = {
-                                                            val rec = computePhotoAutoContrast(previewBmp)
-                                                            editConfig = editConfig.copy(contrast = rec)
-                                                            val fmt = String.format(appLocale, "%.2f", rec)
-                                                            showEditorStatus(context.getString(R.string.status_auto_contrast_fmt, fmt))
+                                                            val bmp = previewBmp
+                                                            if (bmp != null && !bmp.isRecycled) {
+                                                                val rec = computePhotoAutoContrast(bmp)
+                                                                editConfig = editConfig.copy(contrast = rec)
+                                                                val fmt = String.format(appLocale, "%.2f", rec)
+                                                                showEditorStatus(context.getString(R.string.status_auto_contrast_fmt, fmt))
+                                                            }
                                                         }
                                                     )
                                                     ActionPillButton(
@@ -3264,10 +3270,13 @@ internal fun PhotoEditorScreen(
                                                                 modifier = Modifier.weight(1f),
                                                                 leadingIcon = { tint -> SparkleAutoIcon(tint = tint, modifier = Modifier.size(12.dp)) },
                                                                 onClick = {
-                                                                    val rec = computePhotoAutoContrast(previewBmp)
-                                                                    editConfig = editConfig.copy(contrast = rec)
-                                                                    activeColorSubSlider = ColorSubSlider.KONTRAST
-                                                                    showEditorStatus(context.getString(R.string.status_auto_contrast_fmt, String.format(appLocale, "%.2f", rec)))
+                                                                    val bmp = previewBmp
+                                                                    if (bmp != null && !bmp.isRecycled) {
+                                                                        val rec = computePhotoAutoContrast(bmp)
+                                                                        editConfig = editConfig.copy(contrast = rec)
+                                                                        activeColorSubSlider = ColorSubSlider.KONTRAST
+                                                                        showEditorStatus(context.getString(R.string.status_auto_contrast_fmt, String.format(appLocale, "%.2f", rec)))
+                                                                    }
                                                                 }
                                                             )
                                                             ActionPillButton(

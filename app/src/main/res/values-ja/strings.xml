@@ -347,4 +347,9 @@
     <string name="reel_share_mp4">MP4共有</string>
     <string name="status_reel_saved">Reels MP4を保存しました</string>
     <string name="status_reel_failed">Reels動画を作成できませんでした</string>
+
+    <string name="status_video_quality_4k">動画画質: 4K UHD (2160p)</string>
+    <string name="status_video_quality_1080p">動画画質: 1080p フルHD</string>
+    <string name="status_video_codec_hevc">コーデック: HEVC (H.265 · 高画質/省容量)</string>
+    <string name="status_video_codec_h264">コーデック: H.264 High (高互換性)</string>
 </resources>

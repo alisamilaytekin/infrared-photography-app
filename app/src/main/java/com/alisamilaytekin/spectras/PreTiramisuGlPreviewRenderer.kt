@@ -98,6 +98,7 @@ internal class PreTiramisuGlPreviewRenderer {
     private var recordingEglSurface: EGLSurface = EGL14.EGL_NO_SURFACE
     private var recordingWidth: Int = 0
     private var recordingHeight: Int = 0
+    private var recordingRotate90Ccw: Boolean = false
     private var recordingStartNs: Long = -1L
     private var recordingFrameCallback: ((Long) -> Unit)? = null
 
@@ -133,6 +134,23 @@ internal class PreTiramisuGlPreviewRenderer {
                      1f, -1f, 1f, 0f,
                     -1f,  1f, 0f, 1f,
                      1f,  1f, 1f, 1f
+                )
+            )
+            position(0)
+        }
+
+    // Rotated 90° CCW in buffer so landscape-only H.264/HEVC encoders + orientationHint=90° play upright at full 1080p/4K
+    private val quadVerticesRot90Ccw: FloatBuffer = ByteBuffer
+        .allocateDirect(16 * 4)
+        .order(ByteOrder.nativeOrder())
+        .asFloatBuffer()
+        .apply {
+            put(
+                floatArrayOf(
+                    -1f, -1f, 0f, 1f,
+                     1f, -1f, 0f, 0f,
+                    -1f,  1f, 1f, 1f,
+                     1f,  1f, 1f, 0f
                 )
             )
             position(0)
@@ -309,6 +327,7 @@ internal class PreTiramisuGlPreviewRenderer {
         surface: Surface,
         width: Int,
         height: Int,
+        rotate90Ccw: Boolean = false,
         onFrameEncoded: (Long) -> Unit
     ): Boolean {
         if (isReleased || isFailed) return false
@@ -324,6 +343,7 @@ internal class PreTiramisuGlPreviewRenderer {
                         recordingEglSurface = recSurface
                         recordingWidth = width.coerceAtLeast(16)
                         recordingHeight = height.coerceAtLeast(16)
+                        recordingRotate90Ccw = rotate90Ccw
                         recordingStartNs = -1L
                         recordingFrameCallback = onFrameEncoded
                         attached = true
@@ -369,6 +389,7 @@ internal class PreTiramisuGlPreviewRenderer {
         recordingStartNs = -1L
         recordingWidth = 0
         recordingHeight = 0
+        recordingRotate90Ccw = false
         if (eglDisplay != EGL14.EGL_NO_DISPLAY && recordingEglSurface != EGL14.EGL_NO_SURFACE) {
             if (eglSurface != EGL14.EGL_NO_SURFACE) {
                 EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)
@@ -604,7 +625,13 @@ internal class PreTiramisuGlPreviewRenderer {
         return shader
     }
 
-    private fun renderPass(w: Int, h: Int, s: UniformSnapshot, allowFocusPeaking: Boolean) {
+    private fun renderPass(
+        w: Int,
+        h: Int,
+        s: UniformSnapshot,
+        allowFocusPeaking: Boolean,
+        rotate90Ccw: Boolean = false
+    ) {
         GLES20.glViewport(0, 0, w, h)
         val activeLook = !s.bypass && s.hasLook
         val activeSwap = !s.bypass && s.channelSwap
@@ -612,19 +639,20 @@ internal class PreTiramisuGlPreviewRenderer {
         val activeBands = !s.bypass && s.hasBands
         val activePeaking = allowFocusPeaking && s.focusPeaking
         val needsGrading = activeLook || activeSwap || activePoint || activeBands || activePeaking
+        val verts = if (rotate90Ccw) quadVerticesRot90Ccw else quadVertices
 
         if (!needsGrading && passthroughProgram != 0) {
             if (lastUsedProgram != passthroughProgram) {
                 GLES20.glUseProgram(passthroughProgram)
                 lastUsedProgram = passthroughProgram
             }
-            quadVertices.position(0)
+            verts.position(0)
             GLES20.glEnableVertexAttribArray(pPositionLoc)
-            GLES20.glVertexAttribPointer(pPositionLoc, 2, GLES20.GL_FLOAT, false, 16, quadVertices)
+            GLES20.glVertexAttribPointer(pPositionLoc, 2, GLES20.GL_FLOAT, false, 16, verts)
 
-            quadVertices.position(2)
+            verts.position(2)
             GLES20.glEnableVertexAttribArray(pTexCoordLoc)
-            GLES20.glVertexAttribPointer(pTexCoordLoc, 2, GLES20.GL_FLOAT, false, 16, quadVertices)
+            GLES20.glVertexAttribPointer(pTexCoordLoc, 2, GLES20.GL_FLOAT, false, 16, verts)
 
             GLES20.glUniformMatrix4fv(pTexMatrixLoc, 1, false, texMatrix, 0)
             GLES20.glActiveTexture(GLES20.GL_TEXTURE0)
@@ -642,13 +670,13 @@ internal class PreTiramisuGlPreviewRenderer {
                 lastUsedProgram = program
             }
 
-            quadVertices.position(0)
+            verts.position(0)
             GLES20.glEnableVertexAttribArray(aPositionLoc)
-            GLES20.glVertexAttribPointer(aPositionLoc, 2, GLES20.GL_FLOAT, false, 16, quadVertices)
+            GLES20.glVertexAttribPointer(aPositionLoc, 2, GLES20.GL_FLOAT, false, 16, verts)
 
-            quadVertices.position(2)
+            verts.position(2)
             GLES20.glEnableVertexAttribArray(aTexCoordLoc)
-            GLES20.glVertexAttribPointer(aTexCoordLoc, 2, GLES20.GL_FLOAT, false, 16, quadVertices)
+            GLES20.glVertexAttribPointer(aTexCoordLoc, 2, GLES20.GL_FLOAT, false, 16, verts)
 
             GLES20.glUniformMatrix4fv(uTexMatrixLoc, 1, false, texMatrix, 0)
             GLES20.glUniform2f(uTexelSizeLoc, 1.0f / w.toFloat(), 1.0f / h.toFloat())
@@ -729,7 +757,7 @@ internal class PreTiramisuGlPreviewRenderer {
             val h = surfaceDim[1].coerceAtLeast(1)
 
             val s = snapshot
-            renderPass(w, h, s, allowFocusPeaking = true)
+            renderPass(w, h, s, allowFocusPeaking = true, rotate90Ccw = false)
             EGL14.eglSwapBuffers(eglDisplay, eglSurface)
 
             // Secondary GPU pass directly into MediaCodec's EGLSurface while recording live video
@@ -739,7 +767,13 @@ internal class PreTiramisuGlPreviewRenderer {
                     val nowNs = System.nanoTime()
                     if (recordingStartNs < 0L) recordingStartNs = nowNs
                     val relPtsNs = (nowNs - recordingStartNs).coerceAtLeast(0L)
-                    renderPass(recordingWidth, recordingHeight, s, allowFocusPeaking = false)
+                    renderPass(
+                        w = recordingWidth,
+                        h = recordingHeight,
+                        s = s,
+                        allowFocusPeaking = false,
+                        rotate90Ccw = recordingRotate90Ccw
+                    )
                     EGLExt.eglPresentationTimeANDROID(eglDisplay, recSurface, relPtsNs)
                     EGL14.eglSwapBuffers(eglDisplay, recSurface)
                     EGL14.eglMakeCurrent(eglDisplay, eglSurface, eglSurface, eglContext)

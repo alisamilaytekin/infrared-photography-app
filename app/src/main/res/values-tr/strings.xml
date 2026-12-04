@@ -347,4 +347,9 @@
     <string name="reel_share_mp4">MP4 Paylaş</string>
     <string name="status_reel_saved">Reels MP4 galeriye kaydedildi</string>
     <string name="status_reel_failed">Reels videosu oluşturulamadı</string>
+
+    <string name="status_video_quality_4k">Video kalitesi: 4K UHD (2160p)</string>
+    <string name="status_video_quality_1080p">Video kalitesi: 1080p Full HD</string>
+    <string name="status_video_codec_hevc">Codec: HEVC (H.265 · daha keskin &amp; küçük)</string>
+    <string name="status_video_codec_h264">Codec: H.264 High (tam uyumluluk)</string>
 </resources>

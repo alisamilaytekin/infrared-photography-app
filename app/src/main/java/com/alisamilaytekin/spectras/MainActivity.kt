@@ -614,6 +614,9 @@ private class CameraHolder {
     @Volatile var previewFallbackLevel: Int = 0
     @Volatile var isTakingPhoto: Boolean = false
     @Volatile var isVideoMode: Boolean = false
+    @Volatile var videoQuality: VideoQualityOption = VideoQualityOption.FHD_1080P
+    @Volatile var videoCodec: VideoCodecOption = VideoCodecOption.H264
+    @Volatile var supports4kVideo: Boolean = false
     @Volatile var isClosingDevice: Boolean = false
     var pendingReopenSurfaceTexture: SurfaceTexture? = null
     var cameraGeneration: Int = 0
@@ -736,6 +739,41 @@ private fun choosePreviewSize(
         ?: candidates.minByOrNull { it.width.toLong() * it.height.toLong() }
         ?: previewSizes.minByOrNull { it.width.toLong() * it.height.toLong() }
         ?: targetJpeg
+}
+
+private fun cameraSupports4kStream(previewSizes: Array<Size>): Boolean {
+    return previewSizes.any { maxOf(it.width, it.height) >= 3840 && minOf(it.width, it.height) >= 2160 }
+}
+
+private fun chooseVideoPreviewSize(
+    previewSizes: Array<Size>,
+    quality: VideoQualityOption,
+    fallbackTier: Int
+): Size {
+    val target16x9 = 16f / 9f
+    val matching16x9 = previewSizes.filter {
+        it.height > 0 && abs((it.width.toFloat() / it.height.toFloat()) - target16x9) <= 0.04f
+    }
+    val pool = matching16x9.ifEmpty { previewSizes.toList() }
+
+    val (maxLong, maxShort) = when {
+        quality == VideoQualityOption.UHD_4K && fallbackTier == 0 -> 3840 to 2160
+        quality == VideoQualityOption.UHD_4K && fallbackTier == 1 -> 2560 to 1440
+        fallbackTier == 0 -> 1920 to 1080
+        fallbackTier == 1 -> 1280 to 720
+        else -> 960 to 540
+    }
+
+    val exactTarget = pool.firstOrNull {
+        maxOf(it.width, it.height) == maxLong && minOf(it.width, it.height) == maxShort
+    }
+    if (exactTarget != null) return exactTarget
+
+    return pool
+        .filter { maxOf(it.width, it.height) <= maxLong && minOf(it.width, it.height) <= maxShort }
+        .maxByOrNull { it.width.toLong() * it.height.toLong() }
+        ?: pool.minByOrNull { it.width.toLong() * it.height.toLong() }
+        ?: previewSizes.first()
 }
 
 private fun applyPreviewTransform(
@@ -3740,6 +3778,14 @@ fun CameraScreen(
     val preTiramisuGlRenderer = remember { PreTiramisuGlPreviewRenderer() }
     val liveVideoRecorder = remember(preTiramisuGlRenderer) { LiveVideoRecorder(context, preTiramisuGlRenderer) }
     var isVideoMode by remember { mutableStateOf(false) }
+    var videoQuality by remember {
+        mutableStateOf(VideoQualityOption.fromKey(sharedPrefs.getString("video_quality", null)))
+    }
+    var videoCodec by remember {
+        mutableStateOf(VideoCodecOption.fromKey(sharedPrefs.getString("video_codec", null)))
+    }
+    var supports4kVideo by remember { mutableStateOf(false) }
+    val supportsHevcVideo = remember { isHevcEncoderSupported() }
     var isRecordingVideo by remember { mutableStateOf(false) }
     var isFinalizingVideo by remember { mutableStateOf(false) }
     var videoRecordSeconds by remember { mutableIntStateOf(0) }
@@ -3806,7 +3852,9 @@ fun CameraScreen(
         supportsManualFocus,
         manualFocusActive,
         focusPeakingEnabled,
-        isVideoMode
+        isVideoMode,
+        videoQuality,
+        videoCodec
     ) {
         holder.currentTargetedColor = targetedColorConfig
         holder.currentColorBands = colorBandsConfig
@@ -3814,6 +3862,8 @@ fun CameraScreen(
         holder.currentLookGrade = activeLookGrade
         holder.currentExperienceMode = experienceMode
         holder.isVideoMode = isVideoMode
+        holder.videoQuality = videoQuality
+        holder.videoCodec = videoCodec
         val applyShaderInAuto = (experienceMode == ExperienceMode.AESTHETIC) ||
             (experienceMode == ExperienceMode.COLOR_SWAP) ||
             activeLookGrade.isActive
@@ -4681,7 +4731,18 @@ fun CameraScreen(
             }
 
             val previewSizes = map.getOutputSizes(SurfaceTexture::class.java) ?: arrayOf(chosenJpeg)
-            val chosenPreview = choosePreviewSize(previewSizes, chosenJpeg, holder.previewFallbackLevel)
+            val can4k = cameraSupports4kStream(previewSizes) && is4kVideoEncoderSupported(holder.videoCodec)
+            holder.supports4kVideo = can4k
+            val effectiveVideoQuality = if (holder.videoQuality == VideoQualityOption.UHD_4K && can4k) {
+                VideoQualityOption.UHD_4K
+            } else {
+                VideoQualityOption.FHD_1080P
+            }
+            val chosenPreview = if (holder.isVideoMode) {
+                chooseVideoPreviewSize(previewSizes, effectiveVideoQuality, holder.previewFallbackLevel)
+            } else {
+                choosePreviewSize(previewSizes, chosenJpeg, holder.previewFallbackLevel)
+            }
             val sensorOrientation = chars.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 90
             holder.activePreviewSize = chosenPreview
             holder.activeSensorOrientation = sensorOrientation
@@ -4690,10 +4751,12 @@ fun CameraScreen(
 
             surfaceTexture.setDefaultBufferSize(chosenPreview.width, chosenPreview.height)
             val swapped = sensorOrientation == 90 || sensorOrientation == 270
-            val uprightJpegW = if (swapped) chosenJpeg.height else chosenJpeg.width
-            val uprightJpegH = if (swapped) chosenJpeg.width else chosenJpeg.height
-            val ratio = (uprightJpegW.toFloat() / uprightJpegH.coerceAtLeast(1).toFloat()).coerceIn(0.4f, 2.0f)
+            val ratioBase = if (holder.isVideoMode) chosenPreview else chosenJpeg
+            val uprightW = if (swapped) ratioBase.height else ratioBase.width
+            val uprightH = if (swapped) ratioBase.width else ratioBase.height
+            val ratio = (uprightW.toFloat() / uprightH.coerceAtLeast(1).toFloat()).coerceIn(0.4f, 2.0f)
             mainHandler.post {
+                supports4kVideo = can4k
                 previewAspectRatio = ratio
                 textureViewInstance?.let { tv ->
                     tv.surfaceTexture?.setDefaultBufferSize(chosenPreview.width, chosenPreview.height)
@@ -4860,8 +4923,10 @@ fun CameraScreen(
                         holder.previewBuilder = builder
                         val sessionSurfaces = buildList {
                             add(surface)
-                            add(readerSurface)
-                            holder.rawImageReader?.surface?.let { add(it) }
+                            if (!holder.isVideoMode) {
+                                add(readerSurface)
+                                holder.rawImageReader?.surface?.let { add(it) }
+                            }
                         }
                         @Suppress("DEPRECATION")
                         camera.createCaptureSession(
@@ -5736,12 +5801,22 @@ fun CameraScreen(
 
     fun startVideoRecordingInternal(withAudio: Boolean) {
         if (!cameraReady || isRecordingVideo || isFinalizingVideo || liveVideoRecorder.isRecording) return
-        val preview = holder.activePreviewSize ?: Size(1280, 960)
+        val preview = holder.activePreviewSize ?: Size(1920, 1080)
         val sensorOri = holder.activeSensorOrientation
         val swapped = sensorOri == 90 || sensorOri == 270
         val uprightW = if (swapped) preview.height else preview.width
         val uprightH = if (swapped) preview.width else preview.height
         val orientationHint = holder.deviceOrientationDegrees.takeIf { it >= 0 } ?: 0
+        val effectiveQuality = if (videoQuality == VideoQualityOption.UHD_4K && supports4kVideo) {
+            VideoQualityOption.UHD_4K
+        } else {
+            VideoQualityOption.FHD_1080P
+        }
+        val activeCodec = if (videoCodec == VideoCodecOption.HEVC && supportsHevcVideo) {
+            VideoCodecOption.HEVC
+        } else {
+            VideoCodecOption.H264
+        }
 
         coroutineScope.launch {
             val started = withContext(Dispatchers.IO) {
@@ -5749,7 +5824,9 @@ fun CameraScreen(
                     desiredWidth = uprightW,
                     desiredHeight = uprightH,
                     orientationHintDegrees = orientationHint,
-                    recordAudio = withAudio
+                    recordAudio = withAudio,
+                    quality = effectiveQuality,
+                    preferredCodec = activeCodec
                 )
             }
             if (started) {
@@ -5823,19 +5900,57 @@ fun CameraScreen(
         if (wantVideo == isVideoMode || isRecordingVideo || isFinalizingVideo) return
         isVideoMode = wantVideo
         holder.isVideoMode = wantVideo
+        holder.previewFallbackLevel = 0
         if (wantVideo && timerCountdown > 0) {
             timerJob?.cancel()
             timerJob = null
             timerCountdown = 0
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-            // Android 13+: cleanly switch between AGSL (Photo) and GLES2 dual-surface (Video)
-            cameraHandler.post { closeCameraInternal(releaseReader = true) }
-            surfaceGeneration += 1
-        }
+        // Reconfigure camera session for crisp 1080p/4K 16:9 video stream (or full photo mode)
+        cameraHandler.post { closeCameraInternal(releaseReader = true) }
+        surfaceGeneration += 1
         showStatus(
             context.getString(
                 if (wantVideo) R.string.status_mode_video else R.string.status_mode_photo
+            )
+        )
+    }
+
+    fun toggleVideoQuality() {
+        if (isRecordingVideo || isFinalizingVideo || !supports4kVideo) return
+        val next = if (videoQuality == VideoQualityOption.UHD_4K) {
+            VideoQualityOption.FHD_1080P
+        } else {
+            VideoQualityOption.UHD_4K
+        }
+        videoQuality = next
+        holder.videoQuality = next
+        holder.previewFallbackLevel = 0
+        sharedPrefs.edit { putString("video_quality", next.prefKey) }
+        cameraHandler.post { closeCameraInternal(releaseReader = true) }
+        surfaceGeneration += 1
+        showStatus(
+            context.getString(
+                if (next == VideoQualityOption.UHD_4K) R.string.status_video_quality_4k
+                else R.string.status_video_quality_1080p
+            )
+        )
+    }
+
+    fun toggleVideoCodec() {
+        if (isRecordingVideo || isFinalizingVideo || !supportsHevcVideo) return
+        val next = if (videoCodec == VideoCodecOption.HEVC) {
+            VideoCodecOption.H264
+        } else {
+            VideoCodecOption.HEVC
+        }
+        videoCodec = next
+        holder.videoCodec = next
+        sharedPrefs.edit { putString("video_codec", next.prefKey) }
+        showStatus(
+            context.getString(
+                if (next == VideoCodecOption.HEVC) R.string.status_video_codec_hevc
+                else R.string.status_video_codec_h264
             )
         )
     }
@@ -8773,13 +8888,70 @@ fun CameraScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            // İnce Foto | Video geçiş çubuğu (+ Video modunda ses açık/kapalı düğmesi)
+            // İnce Foto | Video geçiş çubuğu (+ Video modunda 1080p/4K, H.264/HEVC ve ses açık/kapalı düğmeleri)
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center
             ) {
+                if (isVideoMode) {
+                    val is4kActive = videoQuality == VideoQualityOption.UHD_4K && supports4kVideo
+                    val isHevcActive = videoCodec == VideoCodecOption.HEVC && supportsHevcVideo
+                    Row(
+                        modifier = Modifier.align(Alignment.CenterStart),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(if (is4kActive) IrPalette.IrAmber.copy(alpha = 0.22f) else IrPalette.HudCard)
+                                .border(
+                                    0.8.dp,
+                                    if (is4kActive) IrPalette.IrAmber else IrPalette.BorderSubtle,
+                                    RoundedCornerShape(50)
+                                )
+                                .clickable(enabled = supports4kVideo && !isRecordingVideo && !isFinalizingVideo) {
+                                    toggleVideoQuality()
+                                }
+                                .padding(horizontal = 7.dp, vertical = 3.5.dp)
+                        ) {
+                            Text(
+                                text = if (is4kActive) "4K" else "1080p",
+                                color = if (is4kActive) IrPalette.IrAmber else IrPalette.TextPrimary,
+                                fontSize = 9.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                        if (supportsHevcVideo) {
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (isHevcActive) IrPalette.IrCyan.copy(alpha = 0.20f) else IrPalette.HudCard)
+                                    .border(
+                                        0.8.dp,
+                                        if (isHevcActive) IrPalette.IrCyan else IrPalette.BorderSubtle,
+                                        RoundedCornerShape(50)
+                                    )
+                                    .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
+                                        toggleVideoCodec()
+                                    }
+                                    .padding(horizontal = 7.dp, vertical = 3.5.dp)
+                            ) {
+                                Text(
+                                    text = if (isHevcActive) "HEVC" else "H.264",
+                                    color = if (isHevcActive) IrPalette.IrCyan else IrPalette.TextSecondary,
+                                    fontSize = 9.5.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))

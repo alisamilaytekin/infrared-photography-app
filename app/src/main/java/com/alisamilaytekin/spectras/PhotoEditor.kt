@@ -1657,7 +1657,7 @@ internal fun PhotoEditorScreen(
                 var srcBmp: Bitmap? = null
                 try {
                     srcBmp = if (uri != null) {
-                        decodeUprightBitmapFromUri(context, uri, maxEdge = 1440)
+                        decodeUprightBitmapFromUri(context, uri, maxEdge = 2160)
                     } else {
                         BitmapFactory.decodeResource(context.resources, R.drawable.mode_color_swap)
                     }
@@ -3646,7 +3646,7 @@ internal fun PhotoEditorScreen(
                                 .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
                             Text(
-                                text = "▶ MP4 · 30fps",
+                                text = "▶ 1080p · 30fps MP4",
                                 color = Color.White,
                                 fontSize = 9.5.sp,
                                 fontWeight = FontWeight.ExtraBold

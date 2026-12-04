@@ -347,4 +347,9 @@
     <string name="reel_share_mp4">Bagikan MP4</string>
     <string name="status_reel_saved">Reels MP4 tersimpan di galeri</string>
     <string name="status_reel_failed">Gagal membuat video Reels</string>
+
+    <string name="status_video_quality_4k">Kualitas video: 4K UHD (2160p)</string>
+    <string name="status_video_quality_1080p">Kualitas video: 1080p Full HD</string>
+    <string name="status_video_codec_hevc">Codec: HEVC (H.265 · lebih tajam)</string>
+    <string name="status_video_codec_h264">Codec: H.264 High (kompatibilitas penuh)</string>
 </resources>

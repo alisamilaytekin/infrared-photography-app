@@ -347,4 +347,9 @@
     <string name="reel_share_mp4">Compartir MP4</string>
     <string name="status_reel_saved">Reels MP4 guardado en la galería</string>
     <string name="status_reel_failed">No se pudo crear el video Reels</string>
+
+    <string name="status_video_quality_4k">Calidad de video: 4K UHD (2160p)</string>
+    <string name="status_video_quality_1080p">Calidad de video: 1080p Full HD</string>
+    <string name="status_video_codec_hevc">Códec: HEVC (H.265 · más nítido)</string>
+    <string name="status_video_codec_h264">Códec: H.264 High (máxima compatibilidad)</string>
 </resources>

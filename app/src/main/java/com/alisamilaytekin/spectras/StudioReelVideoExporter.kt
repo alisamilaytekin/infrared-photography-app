@@ -9,8 +9,6 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.graphics.Typeface
 import android.media.MediaCodec
-import android.media.MediaCodecInfo
-import android.media.MediaFormat
 import android.media.MediaMuxer
 import android.net.Uri
 import android.util.Log
@@ -70,25 +68,35 @@ internal object StudioReelVideoExporter {
 
         try {
             onProgress(0.04f)
-            // Compute crisp social-ready video dimensions aligned to 16px, verified against AVC encoder
+            // Compute crisp Full HD 1080p social-ready video dimensions (1080x1920 / 1080x1440 / 1920x1080)
             val aspect = sourceBitmap.width.toFloat() / sourceBitmap.height.coerceAtLeast(1).toFloat()
             val desiredW: Int
             val desiredH: Int
             if (aspect >= 1f) {
-                desiredH = 720
-                desiredW = (720f * aspect).roundToInt().coerceIn(720, 1280)
+                desiredH = 1080
+                desiredW = (1080f * aspect).roundToInt().coerceIn(1080, 1920)
             } else {
-                desiredW = 720
-                desiredH = (720f / aspect).roundToInt().coerceIn(720, 1280)
+                desiredW = 1080
+                desiredH = (1080f / aspect).roundToInt().coerceIn(1080, 1920)
             }
-            val (encW, encH) = chooseSupportedAvcSize(desiredW, desiredH)
+            val spec = chooseBestVideoEncodeSpec(
+                desiredWidth = desiredW,
+                desiredHeight = desiredH,
+                maxShortEdge = 1080,
+                preferredCodec = VideoCodecOption.H264
+            )
+            val encW = spec.encoderWidth
+            val encH = spec.encoderHeight
+            val rotateCanvasForLandscape = spec.rotate90CcwForLandscape
+            val logicalW = if (rotateCanvasForLandscape) encH else encW
+            val logicalH = if (rotateCanvasForLandscape) encW else encH
 
             // Fit photo into frame with sleek dark gallery framing + footer bar
-            val shortEdge = minOf(encW, encH)
-            val pad = (shortEdge * 0.025f).roundToInt().coerceAtLeast(12)
-            val footerH = (shortEdge * 0.095f).roundToInt().coerceAtLeast(52)
-            val availW = (encW - pad * 2).coerceAtLeast(64)
-            val availH = (encH - pad - footerH).coerceAtLeast(64)
+            val shortEdge = minOf(logicalW, logicalH)
+            val pad = (shortEdge * 0.025f).roundToInt().coerceAtLeast(16)
+            val footerH = (shortEdge * 0.095f).roundToInt().coerceAtLeast(64)
+            val availW = (logicalW - pad * 2).coerceAtLeast(64)
+            val availH = (logicalH - pad - footerH).coerceAtLeast(64)
 
             val scaleFit = minOf(
                 availW.toFloat() / sourceBitmap.width.coerceAtLeast(1),
@@ -96,10 +104,10 @@ internal object StudioReelVideoExporter {
             )
             val drawW = (sourceBitmap.width * scaleFit).roundToInt().coerceAtLeast(32)
             val drawH = (sourceBitmap.height * scaleFit).roundToInt().coerceAtLeast(32)
-            val photoLeft = ((encW - drawW) * 0.5f)
+            val photoLeft = ((logicalW - drawW) * 0.5f)
             val photoTop = pad + ((availH - drawH) * 0.5f)
             val photoRect = RectF(photoLeft, photoTop, photoLeft + drawW, photoTop + drawH)
-            val cornerR = (shortEdge * 0.024f).coerceIn(10f, 24f)
+            val cornerR = (shortEdge * 0.024f).coerceIn(12f, 32f)
             val photoClipPath = Path().apply { addRoundRect(photoRect, cornerR, cornerR, Path.Direction.CW) }
 
             scaledOrig = Bitmap.createScaledBitmap(sourceBitmap, drawW, drawH, true)
@@ -140,21 +148,17 @@ internal object StudioReelVideoExporter {
                 StudioReelStyle.COLOR_POP_REVEAL -> 114  // 3.8s
             }
 
-            // Configure hardware H.264 encoder
-            val format = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, encW, encH).apply {
-                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, 6_500_000)
-                setInteger(MediaFormat.KEY_FRAME_RATE, FPS)
-                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
-            }
-            val enc = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-            enc.configure(format, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            // Configure hardware Full HD H.264 High Profile encoder
+            val (enc, _) = createConfiguredVideoEncoder(spec, fps = FPS)
             val surf = enc.createInputSurface()
             enc.start()
             codec = enc
             inputSurface = surf
 
             val m = MediaMuxer(tempFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
+            if (rotateCanvasForLandscape) {
+                m.setOrientationHint(90)
+            }
             muxer = m
             var videoTrackIndex = -1
             var writtenFrames = 0L
@@ -216,27 +220,27 @@ internal object StudioReelVideoExporter {
             val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = AndroidColor.argb(65, 255, 255, 255)
                 this.style = Paint.Style.STROKE
-                strokeWidth = 2.2f
+                strokeWidth = (shortEdge * 0.0025f).coerceIn(2f, 3.5f)
             }
             val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = AndroidColor.WHITE
-                textSize = (footerH * 0.34f).coerceIn(18f, 34f)
+                textSize = (footerH * 0.34f).coerceIn(22f, 44f)
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
                 letterSpacing = 0.16f
             }
             val rightPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = AndroidColor.rgb(195, 210, 228)
-                textSize = (footerH * 0.28f).coerceIn(15f, 28f)
+                textSize = (footerH * 0.28f).coerceIn(18f, 36f)
                 typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
                 textAlign = Paint.Align.RIGHT
             }
-            val footerCy = photoRect.bottom + ((encH - photoRect.bottom) * 0.52f)
+            val footerCy = photoRect.bottom + ((logicalH - photoRect.bottom) * 0.52f)
             val fmBrand = brandPaint.fontMetrics
             val brandY = footerCy - (fmBrand.ascent + fmBrand.descent) * 0.5f
             val fmRight = rightPaint.fontMetrics
             val rightY = footerCy - (fmRight.ascent + fmRight.descent) * 0.5f
-            val badgeSize = (shortEdge * 0.030f).coerceIn(16f, 26f)
-            val badgeInset = (shortEdge * 0.028f).coerceIn(14f, 24f)
+            val badgeSize = (shortEdge * 0.030f).coerceIn(18f, 34f)
+            val badgeInset = (shortEdge * 0.028f).coerceIn(16f, 32f)
 
             // Key hue stops for 360° Color Cycle
             val cycleStops = listOf(
@@ -258,6 +262,10 @@ internal object StudioReelVideoExporter {
                     break
                 }
                 try {
+                    if (rotateCanvasForLandscape) {
+                        canvas.translate(0f, encH.toFloat())
+                        canvas.rotate(-90f)
+                    }
                     canvas.drawColor(AndroidColor.rgb(11, 14, 20))
                     var footerRightLabel = defaultRightText
                     var dotColorTargetInt: Int? = null

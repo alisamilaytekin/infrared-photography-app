@@ -347,4 +347,9 @@
     <string name="reel_share_mp4">MP4 공유</string>
     <string name="status_reel_saved">릴스 MP4가 갤러리에 저장되었습니다</string>
     <string name="status_reel_failed">릴스 동영상을 만들지 못했습니다</string>
+
+    <string name="status_video_quality_4k">동영상 화질: 4K UHD (2160p)</string>
+    <string name="status_video_quality_1080p">동영상 화질: 1080p Full HD</string>
+    <string name="status_video_codec_hevc">코덱: HEVC (H.265 · 고화질/저용량)</string>
+    <string name="status_video_codec_h264">코덱: H.264 High (최대 호환성)</string>
 </resources>

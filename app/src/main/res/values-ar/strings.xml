@@ -347,4 +347,9 @@
     <string name="reel_share_mp4">مشاركة MP4</string>
     <string name="status_reel_saved">تم حفظ فيديو Reels في المعرض</string>
     <string name="status_reel_failed">تعذر إنشاء فيديو Reels</string>
+
+    <string name="status_video_quality_4k">جودة الفيديو: 4K UHD (2160p)</string>
+    <string name="status_video_quality_1080p">جودة الفيديو: 1080p Full HD</string>
+    <string name="status_video_codec_hevc">الترميز: HEVC (H.265 · أوضح وأصغر)</string>
+    <string name="status_video_codec_h264">الترميز: H.264 High (توافق شامل)</string>
 </resources>

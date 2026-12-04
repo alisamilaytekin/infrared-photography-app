@@ -347,4 +347,9 @@
     <string name="reel_share_mp4">分享 MP4</string>
     <string name="status_reel_saved">转换短视频 MP4 已保存到相册</string>
     <string name="status_reel_failed">生成转换短视频失败</string>
+
+    <string name="status_video_quality_4k">视频画质：4K UHD (2160p)</string>
+    <string name="status_video_quality_1080p">视频画质：1080p 全高清</string>
+    <string name="status_video_codec_hevc">编码：HEVC (H.265 · 更清晰更省空间)</string>
+    <string name="status_video_codec_h264">编码：H.264 High (最佳兼容性)</string>
 </resources>

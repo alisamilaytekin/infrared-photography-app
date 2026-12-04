@@ -29,30 +29,62 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import kotlin.math.roundToInt
 
-internal fun chooseSupportedAvcSize(
-    desiredWidth: Int,
-    desiredHeight: Int
-): Pair<Int, Int> {
-    fun align16(v: Int): Int = ((v + 8) / 16).coerceAtLeast(16) * 16
-    val aspect = desiredWidth.toFloat() / desiredHeight.coerceAtLeast(1).toFloat()
-    val portrait = desiredHeight >= desiredWidth
+internal enum class VideoQualityOption(
+    val prefKey: String,
+    val shortLabel: String,
+    val targetShortEdge: Int
+) {
+    FHD_1080P("1080p", "1080p", 1080),
+    UHD_4K("4k", "4K", 2160);
 
-    val candidateShortEdges = listOf(1080, 720, 540, 480)
-    val candidates = candidateShortEdges.map { shortEdge ->
-        val rawW = if (portrait) shortEdge else (shortEdge * aspect).toInt()
-        val rawH = if (portrait) (shortEdge / aspect.coerceAtLeast(0.25f)).toInt() else shortEdge
-        val w = align16(rawW.coerceIn(320, 1920))
-        val h = align16(rawH.coerceIn(320, 1920))
-        w to h
-    }.distinct()
+    companion object {
+        fun fromKey(key: String?): VideoQualityOption =
+            entries.firstOrNull { it.prefKey == key } ?: FHD_1080P
+    }
+}
 
-    val avcCaps = try {
+internal enum class VideoCodecOption(
+    val prefKey: String,
+    val shortLabel: String,
+    val mimeType: String
+) {
+    H264("h264", "H.264", MediaFormat.MIMETYPE_VIDEO_AVC),
+    HEVC("hevc", "HEVC", MediaFormat.MIMETYPE_VIDEO_HEVC);
+
+    companion object {
+        fun fromKey(key: String?): VideoCodecOption =
+            entries.firstOrNull { it.prefKey == key } ?: H264
+    }
+}
+
+internal data class VideoEncodeSpec(
+    val encoderWidth: Int,
+    val encoderHeight: Int,
+    val rotate90CcwForLandscape: Boolean,
+    val mimeType: String,
+    val bitrateBps: Int
+)
+
+private fun getEncoderVideoCapabilities(mimeType: String): List<MediaCodecInfo.VideoCapabilities> {
+    return try {
         MediaCodecList(MediaCodecList.REGULAR_CODECS).codecInfos
-            .filter { it.isEncoder && it.supportedTypes.any { t -> t.equals(MediaFormat.MIMETYPE_VIDEO_AVC, ignoreCase = true) } }
+            .filter { info ->
+                info.isEncoder &&
+                    info.supportedTypes.any { it.equals(mimeType, ignoreCase = true) }
+            }
+            .sortedByDescending { info ->
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    if (info.isHardwareAccelerated) 1 else 0
+                } else {
+                    val lower = info.name.lowercase(Locale.US)
+                    if (lower.startsWith("omx.google.") || lower.startsWith("c2.android.")) 0 else 1
+                }
+            }
             .mapNotNull { info ->
                 try {
-                    info.getCapabilitiesForType(MediaFormat.MIMETYPE_VIDEO_AVC).videoCapabilities
+                    info.getCapabilitiesForType(mimeType).videoCapabilities
                 } catch (_: Throwable) {
                     null
                 }
@@ -60,15 +92,166 @@ internal fun chooseSupportedAvcSize(
     } catch (_: Throwable) {
         emptyList()
     }
+}
 
-    if (avcCaps.isNotEmpty()) {
+internal fun isHevcEncoderSupported(): Boolean {
+    return getEncoderVideoCapabilities(MediaFormat.MIMETYPE_VIDEO_HEVC).isNotEmpty()
+}
+
+internal fun is4kVideoEncoderSupported(codec: VideoCodecOption = VideoCodecOption.H264): Boolean {
+    val caps = getEncoderVideoCapabilities(codec.mimeType)
+        .ifEmpty { getEncoderVideoCapabilities(MediaFormat.MIMETYPE_VIDEO_AVC) }
+    return caps.any { cap ->
+        cap.isSizeSupported(3840, 2160) || cap.isSizeSupported(2160, 3840)
+    }
+}
+
+internal fun computeHighQualityBitrate(width: Int, height: Int, mimeType: String): Int {
+    val pixels = width.toLong() * height.toLong()
+    val isHevc = mimeType.equals(MediaFormat.MIMETYPE_VIDEO_HEVC, ignoreCase = true)
+    return when {
+        pixels >= 7_000_000L -> if (isHevc) 34_000_000 else 48_000_000   // 4K UHD (3840x2160)
+        pixels >= 3_200_000L -> if (isHevc) 20_000_000 else 28_000_000   // 2K QHD
+        pixels >= 1_800_000L -> if (isHevc) 13_000_000 else 18_000_000   // 1080p Full HD
+        pixels >= 850_000L -> if (isHevc) 7_500_000 else 11_000_000      // 720p HD
+        else -> if (isHevc) 4_500_000 else 6_500_000
+    }
+}
+
+/**
+ * Selects the highest crisp video encoder resolution (up to 4K UHD / 1080p FHD) that matches the
+ * requested aspect ratio and is supported by the device's hardware H.264 / HEVC encoder.
+ *
+ * Crucial Android fix: Many Snapdragon/Exynos/MediaTek encoders reject portrait sizes like
+ * 1080x1920 or 2160x3840 in isSizeSupported(), while supporting 1920x1080 or 3840x2160!
+ * When portrait isn't directly supported, we encode in landscape (rotate90CcwForLandscape = true)
+ * with +90° MP4 orientationHint so the video plays 100% upright at FULL 1080p/4K resolution!
+ */
+internal fun chooseBestVideoEncodeSpec(
+    desiredWidth: Int,
+    desiredHeight: Int,
+    maxShortEdge: Int = 1080,
+    preferredCodec: VideoCodecOption = VideoCodecOption.H264
+): VideoEncodeSpec {
+    fun align16(v: Int): Int = ((v + 8) / 16).coerceAtLeast(16) * 16
+    val aspect = desiredWidth.toFloat() / desiredHeight.coerceAtLeast(1).toFloat()
+    val portrait = desiredHeight >= desiredWidth
+    val maxLongEdge = if (maxShortEdge >= 2000) 3840 else 1920
+
+    val preferredCaps = getEncoderVideoCapabilities(preferredCodec.mimeType)
+    val resolvedMime = if (preferredCaps.isNotEmpty()) preferredCodec.mimeType else MediaFormat.MIMETYPE_VIDEO_AVC
+    val caps = preferredCaps.ifEmpty { getEncoderVideoCapabilities(MediaFormat.MIMETYPE_VIDEO_AVC) }
+
+    val candidateShortEdges = listOf(2160, 1440, 1080, 720, 540, 480)
+        .filter { it <= maxShortEdge.coerceAtLeast(720) }
+
+    val candidates = candidateShortEdges.map { shortEdge ->
+        val rawW = if (portrait) shortEdge else (shortEdge * aspect).roundToInt()
+        val rawH = if (portrait) (shortEdge / aspect.coerceAtLeast(0.25f)).roundToInt() else shortEdge
+        val w = align16(rawW.coerceIn(320, maxLongEdge))
+        val h = align16(rawH.coerceIn(320, maxLongEdge))
+        w to h
+    }.distinct()
+
+    if (caps.isNotEmpty()) {
         for ((w, h) in candidates) {
-            if (avcCaps.any { cap -> cap.isSizeSupported(w, h) }) {
-                return w to h
+            if (caps.any { cap -> cap.isSizeSupported(w, h) }) {
+                return VideoEncodeSpec(
+                    encoderWidth = w,
+                    encoderHeight = h,
+                    rotate90CcwForLandscape = false,
+                    mimeType = resolvedMime,
+                    bitrateBps = computeHighQualityBitrate(w, h, resolvedMime)
+                )
+            }
+            // Portrait not listed? Check landscape dimensions (h x w) so we NEVER downgrade from 4K/1080p!
+            if (portrait && h > w && caps.any { cap -> cap.isSizeSupported(h, w) }) {
+                return VideoEncodeSpec(
+                    encoderWidth = h,
+                    encoderHeight = w,
+                    rotate90CcwForLandscape = true,
+                    mimeType = resolvedMime,
+                    bitrateBps = computeHighQualityBitrate(h, w, resolvedMime)
+                )
             }
         }
     }
-    return candidates.firstOrNull { minOf(it.first, it.second) <= 720 } ?: (720 to 960)
+
+    // Safe fallback: 1080p landscape-swapped if portrait, else 1920x1080
+    val fb = candidates.firstOrNull { minOf(it.first, it.second) <= 1080 } ?: (1080 to 1920)
+    return if (portrait && fb.second > fb.first) {
+        VideoEncodeSpec(
+            encoderWidth = fb.second,
+            encoderHeight = fb.first,
+            rotate90CcwForLandscape = true,
+            mimeType = resolvedMime,
+            bitrateBps = computeHighQualityBitrate(fb.second, fb.first, resolvedMime)
+        )
+    } else {
+        VideoEncodeSpec(
+            encoderWidth = fb.first,
+            encoderHeight = fb.second,
+            rotate90CcwForLandscape = false,
+            mimeType = resolvedMime,
+            bitrateBps = computeHighQualityBitrate(fb.first, fb.second, resolvedMime)
+        )
+    }
+}
+
+/**
+ * Configures a high-quality Surface MediaCodec encoder (H.264 High Profile / HEVC Main Profile + VBR),
+ * with automatic safe fallback to default profile and H.264 if any vendor codec rejects explicit profile tags.
+ */
+internal fun createConfiguredVideoEncoder(
+    spec: VideoEncodeSpec,
+    fps: Int = 30
+): Pair<MediaCodec, VideoEncodeSpec> {
+    fun buildFormat(mime: String, bitrate: Int, withHighProfile: Boolean): MediaFormat {
+        return MediaFormat.createVideoFormat(mime, spec.encoderWidth, spec.encoderHeight).apply {
+            setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
+            setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
+            setInteger(MediaFormat.KEY_FRAME_RATE, fps)
+            setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
+            if (withHighProfile) {
+                if (mime.equals(MediaFormat.MIMETYPE_VIDEO_AVC, ignoreCase = true)) {
+                    setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.AVCProfileHigh)
+                    val level = if (spec.encoderWidth.toLong() * spec.encoderHeight.toLong() >= 7_000_000L) {
+                        MediaCodecInfo.CodecProfileLevel.AVCLevel51
+                    } else {
+                        MediaCodecInfo.CodecProfileLevel.AVCLevel41
+                    }
+                    setInteger(MediaFormat.KEY_LEVEL, level)
+                } else if (mime.equals(MediaFormat.MIMETYPE_VIDEO_HEVC, ignoreCase = true)) {
+                    setInteger(MediaFormat.KEY_PROFILE, MediaCodecInfo.CodecProfileLevel.HEVCProfileMain)
+                }
+                setInteger(MediaFormat.KEY_BITRATE_MODE, MediaCodecInfo.EncoderCapabilities.BITRATE_MODE_VBR)
+            }
+        }
+    }
+
+    val attempts = buildList {
+        add(spec.mimeType to true)
+        add(spec.mimeType to false)
+        if (!spec.mimeType.equals(MediaFormat.MIMETYPE_VIDEO_AVC, ignoreCase = true)) {
+            add(MediaFormat.MIMETYPE_VIDEO_AVC to true)
+            add(MediaFormat.MIMETYPE_VIDEO_AVC to false)
+        }
+    }
+
+    var lastError: Throwable? = null
+    for ((mime, highProfile) in attempts) {
+        var codec: MediaCodec? = null
+        try {
+            val br = computeHighQualityBitrate(spec.encoderWidth, spec.encoderHeight, mime)
+            codec = MediaCodec.createEncoderByType(mime)
+            codec.configure(buildFormat(mime, br, highProfile), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            return codec to spec.copy(mimeType = mime, bitrateBps = br)
+        } catch (t: Throwable) {
+            lastError = t
+            try { codec?.release() } catch (_: Throwable) {}
+        }
+    }
+    throw IllegalStateException("Unable to configure video encoder for ${spec.encoderWidth}x${spec.encoderHeight}", lastError)
 }
 
 internal fun saveVideoFileToGallery(
@@ -131,7 +314,7 @@ internal fun saveVideoFileToGallery(
 }
 
 /**
- * Hardware-accelerated Live Filtered Video Recorder (H.264 Surface MediaCodec + optional AAC Audio).
+ * Hardware-accelerated Live Filtered Video Recorder (1080p FHD / 4K UHD, H.264 High / HEVC H.265 + AAC Audio).
  * Works directly with [PreTiramisuGlPreviewRenderer]'s secondary EGLSurface so every live shader
  * effect (Color Swap 2D pad, Color Pop, 26 Film/IR looks, 12-band mixer, R↔B swap) is baked into
  * the MP4 at 30fps in real time without restarting the camera.
@@ -171,7 +354,9 @@ internal class LiveVideoRecorder(
         desiredWidth: Int,
         desiredHeight: Int,
         orientationHintDegrees: Int,
-        recordAudio: Boolean
+        recordAudio: Boolean,
+        quality: VideoQualityOption = VideoQualityOption.FHD_1080P,
+        preferredCodec: VideoCodecOption = VideoCodecOption.H264
     ): Boolean {
         if (!isRecordingFlag.compareAndSet(false, true)) return false
         stopRequested.set(false)
@@ -182,27 +367,31 @@ internal class LiveVideoRecorder(
         lastVideoPtsUs = -1L
         lastAudioPtsUs = -1L
 
-        val (encW, encH) = chooseSupportedAvcSize(desiredWidth, desiredHeight)
+        val spec = chooseBestVideoEncodeSpec(
+            desiredWidth = desiredWidth,
+            desiredHeight = desiredHeight,
+            maxShortEdge = quality.targetShortEdge,
+            preferredCodec = preferredCodec
+        )
         val outFile = File(context.cacheDir, "spectras_live_${System.currentTimeMillis()}.mp4")
         tempFile = outFile
 
         try {
-            val bitrate = if (minOf(encW, encH) >= 1000) 8_500_000 else 5_000_000
-            val vFormat = MediaFormat.createVideoFormat(MediaFormat.MIMETYPE_VIDEO_AVC, encW, encH).apply {
-                setInteger(MediaFormat.KEY_COLOR_FORMAT, MediaCodecInfo.CodecCapabilities.COLOR_FormatSurface)
-                setInteger(MediaFormat.KEY_BIT_RATE, bitrate)
-                setInteger(MediaFormat.KEY_FRAME_RATE, 30)
-                setInteger(MediaFormat.KEY_I_FRAME_INTERVAL, 1)
-            }
-            val vCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_VIDEO_AVC)
-            vCodec.configure(vFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+            val (vCodec, activeSpec) = createConfiguredVideoEncoder(spec, fps = 30)
             val inputSurface = vCodec.createInputSurface()
             vCodec.start()
             videoCodec = vCodec
             videoInputSurface = inputSurface
+            Log.d(
+                TAG,
+                "Recording ${activeSpec.encoderWidth}x${activeSpec.encoderHeight} " +
+                    "(${activeSpec.mimeType}, ${activeSpec.bitrateBps / 1_000_000}Mbps, rot90=${activeSpec.rotate90CcwForLandscape})"
+            )
 
             val m = MediaMuxer(outFile.absolutePath, MediaMuxer.OutputFormat.MUXER_OUTPUT_MPEG_4)
-            val normalizedHint = when ((orientationHintDegrees % 360 + 360) % 360) {
+            val baseRotation = if (activeSpec.rotate90CcwForLandscape) 90 else 0
+            val combinedHint = ((baseRotation + orientationHintDegrees) % 360 + 360) % 360
+            val normalizedHint = when (combinedHint) {
                 90 -> 90
                 180 -> 180
                 270 -> 270
@@ -220,8 +409,9 @@ internal class LiveVideoRecorder(
             recordStartNs = System.nanoTime()
             val attached = glRenderer.attachRecordingSurface(
                 surface = inputSurface,
-                width = encW,
-                height = encH
+                width = activeSpec.encoderWidth,
+                height = activeSpec.encoderHeight,
+                rotate90Ccw = activeSpec.rotate90CcwForLandscape
             ) {
                 drainVideoEncoder(endOfStream = false)
             }
@@ -236,7 +426,7 @@ internal class LiveVideoRecorder(
             }
             return true
         } catch (t: Throwable) {
-            Log.e(TAG, "Failed to start LiveVideoRecorder (${encW}x${encH})", t)
+            Log.e(TAG, "Failed to start LiveVideoRecorder (${spec.encoderWidth}x${spec.encoderHeight})", t)
             abortAndCleanup()
             return false
         }
@@ -296,45 +486,49 @@ internal class LiveVideoRecorder(
 
     @SuppressLint("MissingPermission")
     private fun setupAudioPipeline(): Boolean {
-        return try {
-            val sampleRate = 44_100
-            val channelConfig = AudioFormat.CHANNEL_IN_MONO
-            val audioEncoding = AudioFormat.ENCODING_PCM_16BIT
-            val minBuf = AudioRecord.getMinBufferSize(sampleRate, channelConfig, audioEncoding)
-            if (minBuf <= 0) return false
-            val bufSize = (minBuf * 2).coerceAtLeast(4096)
-            val rec = AudioRecord(
-                MediaRecorder.AudioSource.CAMCORDER,
-                sampleRate,
-                channelConfig,
-                audioEncoding,
-                bufSize
-            )
-            if (rec.state != AudioRecord.STATE_INITIALIZED) {
-                rec.release()
-                return false
-            }
+        val sampleRates = listOf(48_000 to 192_000, 44_100 to 128_000)
+        for ((sampleRate, bitRate) in sampleRates) {
+            var rec: AudioRecord? = null
+            var aCodec: MediaCodec? = null
+            try {
+                val channelConfig = AudioFormat.CHANNEL_IN_MONO
+                val audioEncoding = AudioFormat.ENCODING_PCM_16BIT
+                val minBuf = AudioRecord.getMinBufferSize(sampleRate, channelConfig, audioEncoding)
+                if (minBuf <= 0) continue
+                val bufSize = (minBuf * 2).coerceAtLeast(4096)
+                rec = AudioRecord(
+                    MediaRecorder.AudioSource.CAMCORDER,
+                    sampleRate,
+                    channelConfig,
+                    audioEncoding,
+                    bufSize
+                )
+                if (rec.state != AudioRecord.STATE_INITIALIZED) {
+                    rec.release()
+                    continue
+                }
 
-            val aFormat = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, 1).apply {
-                setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
-                setInteger(MediaFormat.KEY_BIT_RATE, 128_000)
-                setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, bufSize)
-            }
-            val aCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
-            aCodec.configure(aFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
-            aCodec.start()
+                val aFormat = MediaFormat.createAudioFormat(MediaFormat.MIMETYPE_AUDIO_AAC, sampleRate, 1).apply {
+                    setInteger(MediaFormat.KEY_AAC_PROFILE, MediaCodecInfo.CodecProfileLevel.AACObjectLC)
+                    setInteger(MediaFormat.KEY_BIT_RATE, bitRate)
+                    setInteger(MediaFormat.KEY_MAX_INPUT_SIZE, bufSize)
+                }
+                aCodec = MediaCodec.createEncoderByType(MediaFormat.MIMETYPE_AUDIO_AAC)
+                aCodec.configure(aFormat, null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
+                aCodec.start()
 
-            audioRecord = rec
-            audioCodec = aCodec
-            true
-        } catch (t: Throwable) {
-            Log.w(TAG, "Audio setup failed, falling back to video-only MP4", t)
-            try { audioRecord?.release() } catch (_: Throwable) {}
-            try { audioCodec?.release() } catch (_: Throwable) {}
-            audioRecord = null
-            audioCodec = null
-            false
+                audioRecord = rec
+                audioCodec = aCodec
+                return true
+            } catch (t: Throwable) {
+                Log.w(TAG, "Audio setup ($sampleRate Hz) failed", t)
+                try { rec?.release() } catch (_: Throwable) {}
+                try { aCodec?.release() } catch (_: Throwable) {}
+            }
         }
+        audioRecord = null
+        audioCodec = null
+        return false
     }
 
     private fun startAudioThread() {

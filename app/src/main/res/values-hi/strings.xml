@@ -347,4 +347,9 @@
     <string name="reel_share_mp4">MP4 शेयर करें</string>
     <string name="status_reel_saved">Reels MP4 गैलरी में सेव हुआ</string>
     <string name="status_reel_failed">Reels वीडियो नहीं बन सका</string>
+
+    <string name="status_video_quality_4k">वीडियो गुणवत्ता: 4K UHD (2160p)</string>
+    <string name="status_video_quality_1080p">वीडियो गुणवत्ता: 1080p Full HD</string>
+    <string name="status_video_codec_hevc">कोडेक: HEVC (H.265 · अधिक शार्प)</string>
+    <string name="status_video_codec_h264">कोडेक: H.264 High (पूर्ण संगतता)</string>
 </resources>

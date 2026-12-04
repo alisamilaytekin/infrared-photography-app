@@ -95,6 +95,10 @@ android {
             enableSplit = false
         }
     }
+
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+    }
 }
 
 gradle.taskGraph.whenReady {
@@ -122,4 +126,6 @@ dependencies {
     implementation("androidx.fragment:fragment:1.8.5")
     implementation("com.google.android.play:review-ktx:2.0.2")
     implementation("com.google.zxing:core:3.5.3")
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("org.json:json:20240303")
 }

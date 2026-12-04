@@ -552,6 +552,7 @@ internal fun ManualIsoShutterControls(
     isoRange: Range<Int>,
     shutterNs: Long,
     shutterRangeNs: Range<Long>,
+    manualMeterEv: Float = 0f,
     onUpdateIso: (Int) -> Unit,
     onUpdateShutterNs: (Long) -> Unit,
     onSwitchToAutoEv: () -> Unit,
@@ -591,6 +592,77 @@ internal fun ManualIsoShutterControls(
                 }
             }
         )
+
+        if (manualExposureActive) {
+            val clampedMeter = manualMeterEv.coerceIn(-3f, 3f)
+            val meterColor = when {
+                abs(clampedMeter) <= 0.45f -> IrPalette.IrEmerald
+                abs(clampedMeter) <= 1.65f -> IrPalette.IrAmber
+                else -> IrPalette.IrCoral
+            }
+            val signedMeter = String.format(Locale.US, "%+.1f EV", clampedMeter)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(ghostAlpha)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color.White.copy(alpha = 0.05f))
+                    .border(0.7.dp, IrPalette.BorderSubtle, RoundedCornerShape(8.dp))
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = stringResource(R.string.manual_ev_meter_label),
+                    color = IrPalette.TextSecondary,
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
+                Canvas(
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(14.dp)
+                ) {
+                    val w = size.width
+                    val cy = size.height * 0.5f
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.16f),
+                        start = Offset(0f, cy),
+                        end = Offset(w, cy),
+                        strokeWidth = 2.dp.toPx()
+                    )
+                    for (step in -3..3) {
+                        val tx = ((step + 3) / 6f) * w
+                        val tickH = if (step == 0) 10.dp.toPx() else 6.dp.toPx()
+                        drawLine(
+                            color = if (step == 0) Color.White.copy(alpha = 0.7f) else Color.White.copy(alpha = 0.28f),
+                            start = Offset(tx, cy - tickH * 0.5f),
+                            end = Offset(tx, cy + tickH * 0.5f),
+                            strokeWidth = if (step == 0) 1.5.dp.toPx() else 1.dp.toPx()
+                        )
+                    }
+                    val needleX = ((clampedMeter + 3f) / 6f) * w
+                    drawLine(
+                        color = meterColor.copy(alpha = 0.55f),
+                        start = Offset(w * 0.5f, cy),
+                        end = Offset(needleX, cy),
+                        strokeWidth = 3.dp.toPx()
+                    )
+                    drawCircle(
+                        color = meterColor,
+                        radius = 4.5.dp.toPx(),
+                        center = Offset(needleX, cy)
+                    )
+                }
+                Text(
+                    text = signedMeter,
+                    color = meterColor,
+                    fontSize = 10.5.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.ExtraBold
+                )
+            }
+        }
 
         when (subMode) {
             ExposureControlSubMode.AUTO_EV -> autoEvContent()

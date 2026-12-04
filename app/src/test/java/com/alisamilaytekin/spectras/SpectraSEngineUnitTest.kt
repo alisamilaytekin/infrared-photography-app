@@ -1,0 +1,316 @@
+package com.alisamilaytekin.spectras
+
+import org.json.JSONObject
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import java.io.ByteArrayInputStream
+import java.nio.charset.StandardCharsets
+
+class SpectraSEngineUnitTest {
+
+    @Test
+    fun toneCurveIdentity_evaluatesLinearAndUnmodified() {
+        val identity = ToneCurveConfig()
+        assertFalse(identity.isModified)
+
+        val table = evaluateMonotoneCurve256(identity.master)
+        assertEquals(256, table.size)
+        assertEquals(0f, table[0], 1e-4f)
+        assertEquals(128f / 255f, table[128], 1e-4f)
+        assertEquals(1f, table[255], 1e-4f)
+    }
+
+    @Test
+    fun toneCurvePresets_areMonotonicBoundedAndStylized() {
+        for (preset in listOf(ToneCurvePreset.MEDIUM_S, ToneCurvePreset.STRONG_S)) {
+            val cfg = preset.toConfig()
+            assertTrue("${preset.name} should be marked modified", cfg.isModified)
+            val tables = buildCurveLutTables(cfg)
+            val m = tables.master
+            assertEquals(256, m.size)
+            for (i in m.indices) {
+                assertTrue("Value out of [0,1] at $i: ${m[i]}", m[i] in 0f..1f)
+                if (i > 0) {
+                    assertTrue(
+                        "Non-monotonic S-curve at $i: ${m[i - 1]} -> ${m[i]}",
+                        m[i] >= m[i - 1] - 1e-4f
+                    )
+                }
+            }
+            val shadowIdx = 64 // ~0.25
+            val highlightIdx = 192 // ~0.75
+            assertTrue("Shadow pull expected at 0.25", m[shadowIdx] < shadowIdx / 255f)
+            assertTrue("Highlight lift expected at 0.75", m[highlightIdx] > highlightIdx / 255f)
+        }
+
+        val matte = evaluateMonotoneCurve256(ToneCurvePreset.MATTE_FADE.toConfig().master)
+        assertTrue("Matte fade lifts black point", matte[0] > 0.05f)
+        assertTrue("Matte fade softens white point", matte[255] < 0.98f)
+    }
+
+    @Test
+    fun sampleCurveLut1D_clampsAndInterpolatesMidpoints() {
+        val table = FloatArray(256) { it / 255f }
+        assertEquals(0f, sampleCurveLut1D(table, -0.5f), 1e-5f)
+        assertEquals(1f, sampleCurveLut1D(table, 1.8f), 1e-5f)
+        assertEquals(0.5f, sampleCurveLut1D(table, 0.5f), 1e-4f)
+        assertEquals(0.25f, sampleCurveLut1D(table, 0.25f), 1e-4f)
+    }
+
+    @Test
+    fun scaleToneCurve_andJsonRoundTrip_preserveControlPoints() {
+        val strong = ToneCurvePreset.STRONG_S.toConfig()
+        assertFalse(scaleToneCurve(strong, 0f).isModified)
+
+        val full = scaleToneCurve(strong, 1f)
+        assertEquals(strong, full)
+
+        val half = scaleToneCurve(strong, 0.5f)
+        val halfTable = evaluateMonotoneCurve256(half.master)
+        val fullTable = evaluateMonotoneCurve256(strong.master)
+        val linear25 = 64f / 255f
+        val fullDelta = fullTable[64] - linear25
+        val halfDelta = halfTable[64] - linear25
+        assertEquals(fullDelta * 0.5f, halfDelta, 0.02f)
+
+        val cross = ToneCurvePreset.CROSS_PROCESS.toConfig()
+        val encoded = toneCurveToJson(cross)
+        val decoded = jsonToToneCurve(encoded)
+
+        fun assertPointsMatch(expected: List<CurvePoint>, actual: List<CurvePoint>) {
+            assertEquals(expected.size, actual.size)
+            for (i in expected.indices) {
+                assertEquals(expected[i].x, actual[i].x, 0.002f)
+                assertEquals(expected[i].y, actual[i].y, 0.002f)
+            }
+        }
+        assertPointsMatch(cross.master, decoded.master)
+        assertPointsMatch(cross.red, decoded.red)
+        assertPointsMatch(cross.green, decoded.green)
+        assertPointsMatch(cross.blue, decoded.blue)
+    }
+
+    @Test
+    fun lookGradeAndTargetedColor_jsonRoundTripPreservesAllFields() {
+        val curve = ToneCurvePreset.MEDIUM_S.toConfig()
+        val originalLg = LookGradeParams(
+            tempShift = 0.25f,
+            tintShift = -0.18f,
+            exposureEv = 0.42f,
+            contrast = 0.19f,
+            highlights = -0.35f,
+            shadows = 0.44f,
+            whites = 0.22f,
+            blacks = -0.27f,
+            clarity = 0.48f,
+            dehaze = 0.36f,
+            toneCurve = curve,
+            vibrance = 0.28f,
+            saturation = 0.14f,
+            sharpness = 0.31f,
+            shadowHue = 215f,
+            shadowSat = 0.18f,
+            midtoneHue = 42f,
+            midtoneSat = 0.11f,
+            highlightHue = 35f,
+            highlightSat = 0.20f,
+            monochromeMix = 0.15f,
+            bwWeightR = 0.40f,
+            bwWeightG = 0.45f,
+            bwWeightB = 0.15f,
+            halation = 0.33f,
+            grain = 0.24f,
+            vignette = 0.40f,
+            dateStampEnabled = true
+        )
+        val decodedLg = jsonToLookGrade(lookGradeToJson(originalLg))
+        assertEquals(originalLg.tempShift, decodedLg.tempShift, 0.005f)
+        assertEquals(originalLg.tintShift, decodedLg.tintShift, 0.005f)
+        assertEquals(originalLg.exposureEv, decodedLg.exposureEv, 0.005f)
+        assertEquals(originalLg.contrast, decodedLg.contrast, 0.005f)
+        assertEquals(originalLg.highlights, decodedLg.highlights, 0.005f)
+        assertEquals(originalLg.shadows, decodedLg.shadows, 0.005f)
+        assertEquals(originalLg.whites, decodedLg.whites, 0.005f)
+        assertEquals(originalLg.blacks, decodedLg.blacks, 0.005f)
+        assertEquals(originalLg.clarity, decodedLg.clarity, 0.005f)
+        assertEquals(originalLg.dehaze, decodedLg.dehaze, 0.005f)
+        assertTrue(decodedLg.toneCurve.isModified)
+        assertEquals(originalLg.shadowHue, decodedLg.shadowHue, 0.5f)
+        assertEquals(originalLg.shadowSat, decodedLg.shadowSat, 0.005f)
+        assertEquals(originalLg.halation, decodedLg.halation, 0.005f)
+        assertEquals(originalLg.grain, decodedLg.grain, 0.005f)
+        assertEquals(originalLg.vignette, decodedLg.vignette, 0.005f)
+        assertTrue(decodedLg.dateStampEnabled)
+
+        val originalTc = TargetedColorConfig(
+            targetHue = 120f,
+            targetSat = 0.70f,
+            targetLum = 0.50f,
+            deltaHue = -60f,
+            deltaSat = 0.20f,
+            deltaLum = -0.10f,
+            hueWidth = 24f,
+            hueFeather = 20f,
+            isActive = true,
+            colorPop = true
+        )
+        val decodedTc = jsonToTargetedColor(targetedColorToJson(originalTc))
+        assertEquals(originalTc.targetHue, decodedTc.targetHue, 0.2f)
+        assertEquals(originalTc.targetSat, decodedTc.targetSat, 0.01f)
+        assertEquals(originalTc.targetLum, decodedTc.targetLum, 0.01f)
+        assertEquals(originalTc.deltaHue, decodedTc.deltaHue, 0.2f)
+        assertEquals(originalTc.deltaSat, decodedTc.deltaSat, 0.01f)
+        assertEquals(originalTc.deltaLum, decodedTc.deltaLum, 0.01f)
+        assertEquals(originalTc.hueWidth, decodedTc.hueWidth, 0.2f)
+        assertEquals(originalTc.hueFeather, decodedTc.hueFeather, 0.2f)
+        assertEquals(originalTc.isActive, decodedTc.isActive)
+        assertEquals(originalTc.colorPop, decodedTc.colorPop)
+    }
+
+    @Test
+    fun decodePresetShareCode_parsesRawJsonWithToneCurveAndLookGrade() {
+        val lg = LookGradeParams(
+            clarity = 0.55f,
+            dehaze = 0.42f,
+            toneCurve = ToneCurvePreset.HIGH_KEY.toConfig()
+        )
+        val tc = TargetedColorConfig(
+            targetHue = 210f,
+            targetSat = 0.8f,
+            targetLum = 0.45f,
+            deltaHue = -35f,
+            deltaSat = 0.15f,
+            deltaLum = 0.05f,
+            isActive = true
+        )
+        val payload = JSONObject().apply {
+            put("n", "Test Cine")
+            put("k", 6200.0)
+            put("t", -5.0)
+            put("c", 1.12)
+            put("s", 1.08)
+            put("sw", false)
+            put("lg", lookGradeToJson(lg))
+            put("tc", targetedColorToJson(tc))
+        }.toString()
+
+        val decoded = decodePresetShareCode(payload)
+        assertNotNull(decoded)
+        decoded!!
+        assertEquals("Test Cine", decoded.name)
+        assertEquals(6200f, decoded.kelvin, 0.5f)
+        assertEquals(-5f, decoded.tint, 0.5f)
+        assertEquals(1.12f, decoded.contrast, 0.005f)
+        assertEquals(1.08f, decoded.saturation, 0.005f)
+        assertFalse(decoded.channelSwap)
+        assertEquals(0.55f, decoded.lookGrade.clarity, 0.005f)
+        assertEquals(0.42f, decoded.lookGrade.dehaze, 0.005f)
+        assertTrue(decoded.lookGrade.toneCurve.isModified)
+        assertTrue(decoded.targetedColor.isActive)
+    }
+
+    @Test
+    fun cubeLutEngine_parsesValidCubeAndTrilinearSamples() {
+        val cubeText = buildString {
+            appendLine("# Inverted identity 2x2x2 LUT")
+            appendLine("TITLE \"Test Invert\"")
+            appendLine("LUT_3D_SIZE 2")
+            for (b in 0..1) {
+                for (g in 0..1) {
+                    for (r in 0..1) {
+                        appendLine("${1f - r} ${1f - g} ${1f - b}")
+                    }
+                }
+            }
+        }
+        val stream = ByteArrayInputStream(cubeText.toByteArray(StandardCharsets.UTF_8))
+        val parsed = CubeLutEngine.parseCubeTableOnly(stream, "Fallback")
+        assertNotNull(parsed)
+        val (title, table) = parsed!!
+        assertEquals("Test Invert", title)
+        assertEquals(2 * 2 * 2 * 3, table.size)
+
+        val out = FloatArray(3)
+        CubeLutEngine.sampleArbitrary3dTable(table, 2, 0f, 0f, 0f, out)
+        assertEquals(1f, out[0], 1e-4f)
+        assertEquals(1f, out[1], 1e-4f)
+        assertEquals(1f, out[2], 1e-4f)
+
+        CubeLutEngine.sampleArbitrary3dTable(table, 2, 1f, 1f, 1f, out)
+        assertEquals(0f, out[0], 1e-4f)
+        assertEquals(0f, out[1], 1e-4f)
+        assertEquals(0f, out[2], 1e-4f)
+
+        CubeLutEngine.sampleArbitrary3dTable(table, 2, 0.5f, 0.5f, 0.5f, out)
+        assertEquals(0.5f, out[0], 1e-4f)
+        assertEquals(0.5f, out[1], 1e-4f)
+        assertEquals(0.5f, out[2], 1e-4f)
+    }
+
+    @Test
+    fun hueWrapAndShutterFormatting_handleBoundariesAccurately() {
+        assertEquals(330f, normalizedHue(-30f), 1e-4f)
+        assertEquals(30f, normalizedHue(390f), 1e-4f)
+
+        assertEquals(20f, shortestHueDelta(350f, 10f), 1e-4f)
+        assertEquals(-20f, shortestHueDelta(10f, 350f), 1e-4f)
+
+        assertEquals("1s", formatShutterSpeed(1_000_000_000L))
+        assertEquals("1.5s", formatShutterSpeed(1_500_000_000L))
+        assertEquals("1/1000s", formatShutterSpeed(1_000_000L))
+        assertEquals("1/60s", formatShutterSpeed(16_666_667L))
+    }
+
+    @Test
+    fun studioUndoStack_handlesUndoRedoBranchingDedupAndMaxDepth() {
+        fun snap(ev: Float) = StudioHistorySnapshot(
+            editConfig = PhotoEditConfig(exposureEv = ev),
+            activePresetName = null,
+            activeLutId = null,
+            lutIntensity = 1.0f,
+            cropConfig = StudioCropConfig()
+        )
+
+        val stack = StudioUndoStack(maxDepth = 3)
+        val s0 = snap(0f)
+        val s1 = snap(0.5f)
+        val s2 = snap(1.0f)
+        val sBranch = snap(-0.5f)
+
+        stack.reset(s0)
+        assertFalse(stack.canUndo)
+        assertFalse(stack.canRedo)
+        assertEquals(s0, stack.current())
+
+        assertFalse(stack.pushIfChanged(s0)) // deduplicated
+        assertTrue(stack.pushIfChanged(s1))
+        assertTrue(stack.pushIfChanged(s2))
+        assertTrue(stack.canUndo)
+        assertFalse(stack.canRedo)
+
+        assertEquals(s1, stack.undo())
+        assertEquals(s0, stack.undo())
+        assertNull(stack.undo())
+        assertTrue(stack.canRedo)
+
+        assertEquals(s1, stack.redo())
+        assertTrue(stack.pushIfChanged(sBranch)) // clears forward redo history
+        assertFalse(stack.canRedo)
+        assertEquals(sBranch, stack.current())
+
+        // Test maxDepth = 3 eviction
+        val capped = StudioUndoStack(maxDepth = 3)
+        capped.reset(snap(0f))
+        capped.pushIfChanged(snap(1f))
+        capped.pushIfChanged(snap(2f))
+        capped.pushIfChanged(snap(3f))
+        assertEquals(3, capped.size)
+        assertEquals(snap(2f), capped.undo())
+        assertEquals(snap(1f), capped.undo())
+        assertNull(capped.undo()) // snap(0f) evicted
+    }
+}

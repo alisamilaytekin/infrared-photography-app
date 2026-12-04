@@ -511,6 +511,9 @@ internal fun lookGradeToJson(lg: LookGradeParams): JSONObject = JSONObject().app
     putIfNonZero("sh", lg.shadows)
     putIfNonZero("wh", lg.whites)
     putIfNonZero("bl", lg.blacks)
+    putIfNonZero("cl", lg.clarity)
+    putIfNonZero("dh", lg.dehaze)
+    if (lg.toneCurve.isModified) put("tc", toneCurveToJson(lg.toneCurve))
     putIfNonZero("vb", lg.vibrance)
     putIfNonZero("sa", lg.saturation)
     putIfNonZero("sp", lg.sharpness)
@@ -549,6 +552,9 @@ internal fun jsonToLookGrade(obj: JSONObject?): LookGradeParams {
         shadows = obj.optDouble("sh", 0.0).toFloat().coerceIn(-1f, 1f),
         whites = obj.optDouble("wh", 0.0).toFloat().coerceIn(-1f, 1f),
         blacks = obj.optDouble("bl", 0.0).toFloat().coerceIn(-1f, 1f),
+        clarity = obj.optDouble("cl", 0.0).toFloat().coerceIn(-1f, 1f),
+        dehaze = obj.optDouble("dh", 0.0).toFloat().coerceIn(-1f, 1f),
+        toneCurve = jsonToToneCurve(obj.optJSONObject("tc")),
         vibrance = obj.optDouble("vb", 0.0).toFloat().coerceIn(-1f, 1f),
         saturation = obj.optDouble("sa", 0.0).toFloat().coerceIn(-1f, 1f),
         sharpness = obj.optDouble("sp", 0.0).toFloat().coerceIn(0f, 0.8f),
@@ -721,6 +727,10 @@ private class CameraHolder {
     @Volatile var sortedJpegSizes: List<Size> = emptyList()
     @Volatile var hardwareLevel: Int = CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED
     @Volatile var preferredFpsRange: Range<Int>? = null
+    @Volatile var availableFpsRanges: Array<Range<Int>> = emptyArray()
+    @Volatile var supportsOis: Boolean = false
+    @Volatile var supportsVideoEis: Boolean = false
+    @Volatile var stabilizationEnabled: Boolean = true
     @Volatile var deviceOrientationDegrees: Int = -1
     @Volatile var cameraErrorRetryCount: Int = 0
     @Volatile var activePreviewSize: Size? = null
@@ -732,6 +742,8 @@ private class CameraHolder {
     @Volatile var isVideoMode: Boolean = false
     @Volatile var videoQuality: VideoQualityOption = VideoQualityOption.FHD_1080P
     @Volatile var videoCodec: VideoCodecOption = VideoCodecOption.H264
+    @Volatile var videoFps: VideoFpsOption = VideoFpsOption.FPS_30
+    @Volatile var supportedVideoFpsOptions: List<VideoFpsOption> = listOf(VideoFpsOption.FPS_30)
     @Volatile var supports4kVideo: Boolean = false
     @Volatile var isClosingDevice: Boolean = false
     var pendingReopenSurfaceTexture: SurfaceTexture? = null
@@ -948,6 +960,9 @@ internal data class LookGradeParams(
     val shadows: Float = 0f,         // Shadow detail lift anchored above pure black (-1..+1)
     val whites: Float = 0f,          // Crisp white-point punch (-1..+1)
     val blacks: Float = 0f,          // Deep black anchor (-1..+1, negative deepens blacks)
+    val clarity: Float = 0f,         // Midtone local structure/contrast (-1..+1)
+    val dehaze: Float = 0f,          // Atmospheric dark-channel dehaze (-1..+1)
+    val toneCurve: ToneCurveConfig = ToneCurveConfig(), // Photoshop RGB + Master monotone cubic spline curve
     val vibrance: Float = 0f,        // Skin-protecting smart vibrance (-1..+1)
     val saturation: Float = 0f,      // Relative global saturation delta (-1..+1)
     val sharpness: Float = 0f,       // Edge-guarded luminance unsharp mask (0..0.6)
@@ -979,6 +994,8 @@ internal data class LookGradeParams(
             grain > 0.004f ||
             vignette > 0.004f ||
             hasSplitToning ||
+            toneCurve.isModified ||
+            abs(clarity) > 0.004f || abs(dehaze) > 0.004f ||
             abs(tempShift) > 0.004f || abs(tintShift) > 0.004f ||
             abs(exposureEv) > 0.004f || abs(contrast) > 0.004f ||
             abs(highlights) > 0.004f || abs(shadows) > 0.004f ||
@@ -999,6 +1016,9 @@ internal fun scaleLookGrade(grade: LookGradeParams, strength: Float): LookGradeP
         shadows = grade.shadows * s,
         whites = grade.whites * s,
         blacks = grade.blacks * s,
+        clarity = grade.clarity * s,
+        dehaze = grade.dehaze * s,
+        toneCurve = scaleToneCurve(grade.toneCurve, s),
         vibrance = grade.vibrance * s,
         saturation = grade.saturation * s,
         sharpness = grade.sharpness * s,
@@ -2176,6 +2196,11 @@ internal fun applyTargetedHslToBitmap(
 
     val doSharp = hasLook && lookGrade.sharpness > 0.004f && w >= 3 && h >= 3
     val sharpAmt = lookGrade.sharpness * 1.35f
+    val doClarity = hasLook && abs(lookGrade.clarity) > 0.004f && w >= 7 && h >= 7
+    val clarityAmt = lookGrade.clarity
+    val doDehaze = hasLook && abs(lookGrade.dehaze) > 0.004f
+    val dehazeAmt = lookGrade.dehaze
+    val curveTables = if (hasLook && lookGrade.toneCurve.isModified) buildCurveLutTables(lookGrade.toneCurve) else null
     val (wbR, wbG, wbB) = if (hasLook) computeLookWbGains(lookGrade.tempShift, lookGrade.tintShift) else Triple(1f, 1f, 1f)
     val expScale = if (hasLook) 2.0f.pow(lookGrade.exposureEv) else 1f
     val mulR = wbR * expScale
@@ -2213,9 +2238,11 @@ internal fun applyTargetedHslToBitmap(
     val bandActive = BooleanArray(12) { colorBands.bands.getOrNull(it)?.isModified == true }
 
     val stripHeight = 128.coerceAtMost(h)
-    val padBuf = IntArray(w * (stripHeight + 2))
+    val padRadius = if (doClarity) 3 else if (doSharp) 1 else 0
+    val needLumaPad = padRadius > 0
+    val padBuf = IntArray(w * (stripHeight + padRadius * 2))
     val outBuf = IntArray(w * stripHeight)
-    val lumaPad = if (doSharp) FloatArray(w * (stripHeight + 2)) else FloatArray(0)
+    val lumaPad = if (needLumaPad) FloatArray(w * (stripHeight + padRadius * 2)) else FloatArray(0)
     val hsl = FloatArray(3)
     val rgbTmp = FloatArray(3)
     val inv255 = 1.0f / 255.0f
@@ -2223,12 +2250,12 @@ internal fun applyTargetedHslToBitmap(
     var y = 0
     while (y < h) {
         val rows = minOf(stripHeight, h - y)
-        val topPad = if (doSharp && y > 0) 1 else 0
-        val botPad = if (doSharp && y + rows < h) 1 else 0
+        val topPad = minOf(padRadius, y)
+        val botPad = minOf(padRadius, h - (y + rows))
         val totalPadRows = rows + topPad + botPad
         work.getPixels(padBuf, 0, w, 0, y - topPad, w, totalPadRows)
 
-        if (doSharp) {
+        if (needLumaPad) {
             val totalPx = w * totalPadRows
             for (k in 0 until totalPx) {
                 val px = padBuf[k]
@@ -2245,6 +2272,8 @@ internal fun applyTargetedHslToBitmap(
             val outRowOff = ry * w
             val rowN = (padRow - 1).coerceAtLeast(0) * w
             val rowS = (padRow + 1).coerceAtMost(totalPadRows - 1) * w
+            val rowUp3 = (padRow - 3).coerceAtLeast(0) * w
+            val rowDn3 = (padRow + 3).coerceAtMost(totalPadRows - 1) * w
 
             for (rx in 0 until w) {
                 val pIdx = padRowOff + rx
@@ -2270,6 +2299,22 @@ internal fun applyTargetedHslToBitmap(
                         gf = (gf + boost).coerceIn(0f, 1f)
                         bf = (bf + boost).coerceIn(0f, 1f)
                     }
+                }
+
+                // Stage A.5: Camera Raw midtone local contrast (Clarity)
+                if (doClarity) {
+                    val xL3 = (rx - 3).coerceAtLeast(0)
+                    val xR3 = (rx + 3).coerceAtMost(w - 1)
+                    val lumC = lumaPad[pIdx]
+                    val lumMed = (
+                        lumaPad[rowUp3 + xL3] + lumaPad[rowUp3 + xR3] +
+                            lumaPad[rowDn3 + xL3] + lumaPad[rowDn3 + xR3]
+                        ) * 0.25f
+                    val midBell = 4.0f * lumC * (1.0f - lumC)
+                    val cDelta = ((lumC - lumMed) * clarityAmt * 1.15f * midBell).coerceIn(-0.22f, 0.22f)
+                    rf = (rf + cDelta).coerceIn(0f, 1f)
+                    gf = (gf + cDelta).coerceIn(0f, 1f)
+                    bf = (bf + cDelta).coerceIn(0f, 1f)
                 }
 
                 // Stage B: Relative White Balance + Filmic Soft-Shoulder Exposure
@@ -2313,6 +2358,40 @@ internal fun applyTargetedHslToBitmap(
                     rf = (rf * scale + lift).coerceIn(0f, 1f)
                     gf = (gf * scale + lift).coerceIn(0f, 1f)
                     bf = (bf * scale + lift).coerceIn(0f, 1f)
+                }
+
+                // Stage C.5: Dark-Channel Atmospheric Dehaze + Chroma Restore
+                if (doDehaze) {
+                    if (dehazeAmt > 0f) {
+                        val darkCh = minOf(rf, minOf(gf, bf))
+                        val trans = (1.0f - dehazeAmt * 0.62f * darkCh).coerceAtLeast(0.28f)
+                        val invTrans = 1.0f / trans
+                        val veil = 0.92f * (1.0f - trans)
+                        rf = ((rf - veil) * invTrans).coerceIn(0f, 1f)
+                        gf = ((gf - veil) * invTrans).coerceIn(0f, 1f)
+                        bf = ((bf - veil) * invTrans).coerceIn(0f, 1f)
+                        val dhLum = 0.2126f * rf + 0.7152f * gf + 0.0722f * bf
+                        val satRest = 1.0f + dehazeAmt * 0.22f
+                        rf = (dhLum + (rf - dhLum) * satRest).coerceIn(0f, 1f)
+                        gf = (dhLum + (gf - dhLum) * satRest).coerceIn(0f, 1f)
+                        bf = (dhLum + (bf - dhLum) * satRest).coerceIn(0f, 1f)
+                    } else {
+                        val dhLum = 0.2126f * rf + 0.7152f * gf + 0.0722f * bf
+                        val veilW = (-dehazeAmt) * 0.32f * (0.4f + 0.6f * dhLum)
+                        rf = (rf + (0.88f - rf) * veilW).coerceIn(0f, 1f)
+                        gf = (gf + (0.88f - gf) * veilW).coerceIn(0f, 1f)
+                        bf = (bf + (0.88f - bf) * veilW).coerceIn(0f, 1f)
+                    }
+                }
+
+                // Stage C.8: Photoshop Master + RGB Monotone Cubic Tone Curve
+                if (curveTables != null) {
+                    val mr = sampleCurveLut1D(curveTables.master, rf)
+                    val mg = sampleCurveLut1D(curveTables.master, gf)
+                    val mb = sampleCurveLut1D(curveTables.master, bf)
+                    rf = sampleCurveLut1D(curveTables.red, mr)
+                    gf = sampleCurveLut1D(curveTables.green, mg)
+                    bf = sampleCurveLut1D(curveTables.blue, mb)
                 }
 
                 // Stage D: Skin-Protecting Smart Vibrance + Global Saturation
@@ -2593,9 +2672,11 @@ private fun calculateAutoContrastFromPreview(
 private const val HSL_SKSL = """
     uniform shader uContent;
     uniform shader uLut;
+    uniform shader uCurveLut;
     uniform vec2 uResolution;
     uniform float uLookActive;
     uniform float uLookSharpness;
+    uniform float uClarity;
     uniform vec3 uLookWbGains;
     uniform float uLookExpScale;
     uniform float uLookContrast;
@@ -2603,6 +2684,8 @@ private const val HSL_SKSL = """
     uniform float uLookShadows;
     uniform float uLookWhites;
     uniform float uLookBlacks;
+    uniform float uDehaze;
+    uniform float uCurveActive;
     uniform float uLookVibrance;
     uniform float uLookSat;
     uniform float uSplitActive;
@@ -2724,7 +2807,20 @@ private const val HSL_SKSL = """
             rgb = clamp(rgb + vec3(boost), 0.0, 1.0);
         }
 
-        // B-E) Pro Lightroom Look Grade (WB + Soft-Shoulder Exposure + Tone Zones + Vibrance + 3-Way Split Toning)
+        // A.5) Camera Raw midtone local contrast (Clarity)
+        if (abs(uClarity) > 0.004) {
+            vec3 m1 = uContent.eval(fragCoord + vec2(-4.0, -4.0)).rgb;
+            vec3 m2 = uContent.eval(fragCoord + vec2( 4.0, -4.0)).rgb;
+            vec3 m3 = uContent.eval(fragCoord + vec2(-4.0,  4.0)).rgb;
+            vec3 m4 = uContent.eval(fragCoord + vec2( 4.0,  4.0)).rgb;
+            float lumC = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+            float lumMed = dot((m1 + m2 + m3 + m4) * 0.25, vec3(0.2126, 0.7152, 0.0722));
+            float midBell = 4.0 * lumC * (1.0 - lumC);
+            float cDelta = clamp((lumC - lumMed) * uClarity * 1.15 * midBell, -0.22, 0.22);
+            rgb = clamp(rgb + vec3(cDelta), 0.0, 1.0);
+        }
+
+        // B-E) Pro Lightroom Look Grade (WB + Soft-Shoulder Exposure + Tone Zones + Dehaze + Tone Curve + Vibrance + 3-Way Split Toning)
         if (uLookActive > 0.5) {
             rgb = rgb * uLookWbGains * uLookExpScale;
             rgb = rgb / (1.0 + max(rgb - vec3(0.88), vec3(0.0)) * 0.55);
@@ -2751,6 +2847,30 @@ private const val HSL_SKSL = """
             }
             float lRatio = targetL / max(l, 0.001);
             rgb = clamp(rgb * mix(1.0, lRatio, 0.92) + vec3((targetL - l) * 0.08), 0.0, 1.0);
+
+            if (abs(uDehaze) > 0.004) {
+                if (uDehaze > 0.0) {
+                    float darkCh = min(rgb.r, min(rgb.g, rgb.b));
+                    float trans = max(1.0 - uDehaze * 0.62 * darkCh, 0.28);
+                    rgb = clamp((rgb - vec3(0.92 * (1.0 - trans))) / trans, 0.0, 1.0);
+                    float dhLum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+                    rgb = clamp(mix(vec3(dhLum), rgb, 1.0 + uDehaze * 0.22), 0.0, 1.0);
+                } else {
+                    float dhLum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+                    rgb = clamp(mix(rgb, vec3(0.88), (-uDehaze) * 0.32 * (0.4 + 0.6 * dhLum)), 0.0, 1.0);
+                }
+            }
+
+            if (uCurveActive > 0.5) {
+                float mr = uCurveLut.eval(vec2(clamp(rgb.r, 0.0, 1.0) * 255.0 + 0.5, 1.5)).r;
+                float mg = uCurveLut.eval(vec2(clamp(rgb.g, 0.0, 1.0) * 255.0 + 0.5, 1.5)).r;
+                float mb = uCurveLut.eval(vec2(clamp(rgb.b, 0.0, 1.0) * 255.0 + 0.5, 1.5)).r;
+                rgb = vec3(
+                    uCurveLut.eval(vec2(mr * 255.0 + 0.5, 0.5)).r,
+                    uCurveLut.eval(vec2(mg * 255.0 + 0.5, 0.5)).g,
+                    uCurveLut.eval(vec2(mb * 255.0 + 0.5, 0.5)).b
+                );
+            }
 
             if (abs(uLookVibrance) > 0.004 || abs(uLookSat) > 0.004) {
                 float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
@@ -2971,6 +3091,12 @@ private fun updateTextureViewShader(
             }
             val shader = RuntimeShader(HSL_SKSL)
             shader.setInputShader("uLut", CubeLutEngine.createAgslLutShader(if (hasLut) activeLut else null))
+            val hasCurve = hasLook && lookGrade.toneCurve.isModified
+            shader.setInputShader(
+                "uCurveLut",
+                if (hasCurve) CurveTextureCache.createAgslCurveShader(lookGrade.toneCurve)
+                else CurveTextureCache.DUMMY_CURVE_SHADER
+            )
             shader.setFloatUniform(
                 "uResolution",
                 view.width.coerceAtLeast(1).toFloat(),
@@ -2984,6 +3110,7 @@ private fun updateTextureViewShader(
 
             shader.setFloatUniform("uLookActive", if (hasLook) 1.0f else 0.0f)
             shader.setFloatUniform("uLookSharpness", if (hasLook) lookGrade.sharpness else 0.0f)
+            shader.setFloatUniform("uClarity", if (hasLook) lookGrade.clarity else 0.0f)
             shader.setFloatUniform("uLookWbGains", wbR, wbG, wbB)
             shader.setFloatUniform("uLookExpScale", if (hasLook) 2.0f.pow(lookGrade.exposureEv) else 1.0f)
             shader.setFloatUniform("uLookContrast", if (hasLook) lookGrade.contrast else 0.0f)
@@ -2991,6 +3118,8 @@ private fun updateTextureViewShader(
             shader.setFloatUniform("uLookShadows", if (hasLook) lookGrade.shadows else 0.0f)
             shader.setFloatUniform("uLookWhites", if (hasLook) lookGrade.whites else 0.0f)
             shader.setFloatUniform("uLookBlacks", if (hasLook) lookGrade.blacks else 0.0f)
+            shader.setFloatUniform("uDehaze", if (hasLook) lookGrade.dehaze else 0.0f)
+            shader.setFloatUniform("uCurveActive", if (hasCurve) 1.0f else 0.0f)
             shader.setFloatUniform("uLookVibrance", if (hasLook) lookGrade.vibrance else 0.0f)
             shader.setFloatUniform("uLookSat", if (hasLook) lookGrade.saturation else 0.0f)
             shader.setFloatUniform("uSplitActive", if (hasSplit) 1.0f else 0.0f)
@@ -4079,6 +4208,15 @@ fun CameraScreen(
     var videoCodec by remember {
         mutableStateOf(VideoCodecOption.fromKey(sharedPrefs.getString("video_codec", null)))
     }
+    var videoFps by remember {
+        mutableStateOf(VideoFpsOption.fromKey(sharedPrefs.getString("video_fps", null)))
+    }
+    var supportedVideoFpsOptions by remember { mutableStateOf(listOf(VideoFpsOption.FPS_30)) }
+    var supportsOis by remember { mutableStateOf(false) }
+    var supportsVideoEis by remember { mutableStateOf(false) }
+    var stabilizationEnabled by remember {
+        mutableStateOf(sharedPrefs.getBoolean("stabilization_enabled", true))
+    }
     var supports4kVideo by remember { mutableStateOf(false) }
     val supportsHevcVideo = remember { isHevcEncoderSupported() }
     var isRecordingVideo by remember { mutableStateOf(false) }
@@ -4233,7 +4371,9 @@ fun CameraScreen(
         focusPeakingEnabled,
         isVideoMode,
         videoQuality,
-        videoCodec
+        videoCodec,
+        videoFps,
+        stabilizationEnabled
     ) {
         holder.currentTargetedColor = targetedColorConfig
         holder.currentColorBands = colorBandsConfig
@@ -4245,6 +4385,8 @@ fun CameraScreen(
         holder.isVideoMode = isVideoMode
         holder.videoQuality = videoQuality
         holder.videoCodec = videoCodec
+        holder.videoFps = videoFps
+        holder.stabilizationEnabled = stabilizationEnabled
         val applyShaderInAuto = (experienceMode == ExperienceMode.AESTHETIC) ||
             (experienceMode == ExperienceMode.COLOR_SWAP) ||
             activeLookGrade.isActive ||
@@ -4415,6 +4557,8 @@ fun CameraScreen(
         holder.currentChannelSwap = channelSwapEnabled
         holder.currentAeLock = aeLockEnabled
         holder.currentZoomRatio = zoomRatio
+        holder.stabilizationEnabled = stabilizationEnabled
+        holder.videoFps = videoFps
         holder.manualExposureActive = !isAutoMode && supportsManualSensor && manualExposureActive
         holder.manualIso = manualIso
         holder.manualShutterNs = manualShutterNs
@@ -4607,8 +4751,54 @@ fun CameraScreen(
             }
         }
 
-        if (!isStillCapture) {
-            holder.preferredFpsRange?.let { fps ->
+        try {
+            if (holder.stabilizationEnabled) {
+                if (holder.isVideoMode && holder.supportsVideoEis) {
+                    builder.set(
+                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_ON
+                    )
+                } else if (holder.supportsVideoEis) {
+                    builder.set(
+                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF
+                    )
+                }
+                if (holder.supportsOis) {
+                    builder.set(
+                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_ON
+                    )
+                }
+            } else {
+                if (holder.supportsVideoEis) {
+                    builder.set(
+                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE,
+                        CaptureRequest.CONTROL_VIDEO_STABILIZATION_MODE_OFF
+                    )
+                }
+                if (holder.supportsOis) {
+                    builder.set(
+                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE,
+                        CaptureRequest.LENS_OPTICAL_STABILIZATION_MODE_OFF
+                    )
+                }
+            }
+        } catch (_: Exception) {
+        }
+
+        if (!isStillCapture && !useManualSensor) {
+            val targetFpsRange = if (holder.isVideoMode) {
+                val wantFps = holder.videoFps.fps
+                holder.availableFpsRanges.firstOrNull { r -> r.lower == wantFps && r.upper == wantFps }
+                    ?: holder.availableFpsRanges.filter { r -> r.upper == wantFps }
+                        .minByOrNull { r -> r.upper - r.lower }
+                    ?: holder.availableFpsRanges.firstOrNull { r -> r.lower <= wantFps && r.upper >= wantFps }
+                    ?: holder.preferredFpsRange
+            } else {
+                holder.preferredFpsRange
+            }
+            targetFpsRange?.let { fps ->
                 try {
                     builder.set(CaptureRequest.CONTROL_AE_TARGET_FPS_RANGE, fps)
                 } catch (_: Exception) {
@@ -5159,9 +5349,28 @@ fun CameraScreen(
                 ?: CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_LIMITED
             holder.hardwareLevel = hwLevel
             val fpsRanges: Array<Range<Int>>? = chars.get(CameraCharacteristics.CONTROL_AE_AVAILABLE_TARGET_FPS_RANGES)
+            val fpsRangeArray = fpsRanges ?: emptyArray()
+            holder.availableFpsRanges = fpsRangeArray
             holder.preferredFpsRange = fpsRanges
                 ?.filter { r -> r.upper == 30 && r.lower in 5..24 }
                 ?.minByOrNull { r -> r.lower }
+            val oisModes = chars.get(CameraCharacteristics.LENS_INFO_AVAILABLE_OPTICAL_STABILIZATION)
+            val canOis = oisModes?.contains(CameraMetadata.LENS_OPTICAL_STABILIZATION_MODE_ON) == true
+            val eisModes = chars.get(CameraCharacteristics.CONTROL_AVAILABLE_VIDEO_STABILIZATION_MODES)
+            val canEis = eisModes?.contains(CameraMetadata.CONTROL_VIDEO_STABILIZATION_MODE_ON) == true
+            holder.supportsOis = canOis
+            holder.supportsVideoEis = canEis
+            val has24 = fpsRangeArray.any { r -> r.upper == 24 }
+            val has60 = fpsRangeArray.any { r -> r.upper >= 60 }
+            val fpsOptions = buildList {
+                if (has24) add(VideoFpsOption.FPS_24)
+                add(VideoFpsOption.FPS_30)
+                if (has60) add(VideoFpsOption.FPS_60)
+            }
+            holder.supportedVideoFpsOptions = fpsOptions
+            if (holder.videoFps !in fpsOptions) {
+                holder.videoFps = VideoFpsOption.FPS_30
+            }
             val hwLabel = when (hwLevel) {
                 CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_3 -> "LEVEL_3"
                 CameraCharacteristics.INFO_SUPPORTED_HARDWARE_LEVEL_FULL -> "FULL"
@@ -5314,6 +5523,14 @@ fun CameraScreen(
                 aeStep = step
                 availableZoomOptions = zoomOpts
                 supportsRaw = chosenRaw != null
+                supportsOis = canOis
+                supportsVideoEis = canEis
+                supportedVideoFpsOptions = fpsOptions
+                if (videoFps !in fpsOptions) {
+                    videoFps = VideoFpsOption.FPS_30
+                    holder.videoFps = VideoFpsOption.FPS_30
+                    sharedPrefs.edit { putString("video_fps", VideoFpsOption.FPS_30.prefKey) }
+                }
                 supportsManualSensor = canManualSensor
                 if (sensRange != null) isoRange = sensRange
                 if (expTimeRange != null) shutterRangeNs = holder.shutterRangeNs
@@ -6369,7 +6586,8 @@ fun CameraScreen(
                     orientationHintDegrees = orientationHint,
                     recordAudio = withAudio,
                     quality = effectiveQuality,
-                    preferredCodec = activeCodec
+                    preferredCodec = activeCodec,
+                    targetFps = videoFps.fps
                 )
             }
             if (started) {
@@ -6496,6 +6714,17 @@ fun CameraScreen(
                 else R.string.status_video_codec_h264
             )
         )
+    }
+
+    fun toggleVideoFps() {
+        if (isRecordingVideo || isFinalizingVideo || supportedVideoFpsOptions.size <= 1) return
+        val currentIndex = supportedVideoFpsOptions.indexOf(videoFps)
+        val next = supportedVideoFpsOptions[(currentIndex + 1) % supportedVideoFpsOptions.size]
+        videoFps = next
+        holder.videoFps = next
+        sharedPrefs.edit { putString("video_fps", next.prefKey) }
+        updatePreviewSettings()
+        showStatus(context.getString(R.string.status_video_fps_fmt, next.fps))
     }
 
     fun triggerCaptureWithTimer() {
@@ -7136,15 +7365,23 @@ fun CameraScreen(
                                     )
                                 }
                             }
-                            // İki parmakla boyutlandırma: Ölçüm kutusu boyutunu ayarlama
-                            .pointerInput(isPickerActive, isColorPipetteActive) {
+                            // İki parmakla boyutlandırma: kutu seçiliyse ölçüm kutusu, aksi halde akıcı kamera zoom
+                            .pointerInput(isPickerActive, isColorPipetteActive, isExposureBoxPicking) {
                                 if (!isPickerActive && !isColorPipetteActive) {
                                     detectTransformGestures { _, _, zoom, _ ->
-                                        if (abs(zoom - 1f) > 0.015f) {
-                                            meteringMode = ExposureMeteringMode.BOX_SPOT
-                                            exposureBoxSizeNorm = (exposureBoxSizeNorm * zoom).coerceIn(0.14f, 0.62f)
-                                            focusBoxVisible = true
-                                            focusBoxTriggerNonce++
+                                        if (isExposureBoxPicking) {
+                                            if (abs(zoom - 1f) > 0.015f) {
+                                                meteringMode = ExposureMeteringMode.BOX_SPOT
+                                                exposureBoxSizeNorm = (exposureBoxSizeNorm * zoom).coerceIn(0.14f, 0.62f)
+                                                focusBoxVisible = true
+                                                focusBoxTriggerNonce++
+                                                updatePreviewSettings()
+                                            }
+                                        } else if (abs(zoom - 1f) > 0.005f) {
+                                            val minZ = holder.zoomRange.lower
+                                            val maxZ = holder.zoomRange.upper
+                                            zoomRatio = (zoomRatio * zoom).coerceIn(minZ, maxZ)
+                                            holder.currentZoomRatio = zoomRatio
                                             updatePreviewSettings()
                                         }
                                     }
@@ -8527,6 +8764,11 @@ fun CameraScreen(
                                     }
 
                                     if (supportsManualSensor) {
+                                        val manualMeterEv = (
+                                            kotlin.math.ln(
+                                                (measuredRegionBrightness.coerceIn(4, 252) / 118.0f).toDouble()
+                                            ) / kotlin.math.ln(2.0)
+                                        ).toFloat().coerceIn(-3f, 3f)
                                         ManualIsoShutterControls(
                                             subMode = exposureSubMode,
                                             onSubModeChange = { nextMode ->
@@ -8544,6 +8786,7 @@ fun CameraScreen(
                                                 }
                                             },
                                             manualExposureActive = manualExposureActive,
+                                            manualMeterEv = manualMeterEv,
                                             isoValue = manualIso,
                                             isoRange = isoRange,
                                             shutterNs = manualShutterNs,
@@ -9753,6 +9996,31 @@ fun CameraScreen(
                                 Text(
                                     text = if (isHevcActive) "HEVC" else "H.264",
                                     color = if (isHevcActive) IrPalette.IrCyan else IrPalette.TextSecondary,
+                                    fontSize = 9.5.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.ExtraBold
+                                )
+                            }
+                        }
+                        if (supportedVideoFpsOptions.size > 1) {
+                            val isNonDefaultFps = videoFps != VideoFpsOption.FPS_30
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(if (isNonDefaultFps) IrPalette.IrAmber.copy(alpha = 0.20f) else IrPalette.HudCard)
+                                    .border(
+                                        0.8.dp,
+                                        if (isNonDefaultFps) IrPalette.IrAmber else IrPalette.BorderSubtle,
+                                        RoundedCornerShape(50)
+                                    )
+                                    .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
+                                        toggleVideoFps()
+                                    }
+                                    .padding(horizontal = 7.dp, vertical = 3.5.dp)
+                            ) {
+                                Text(
+                                    text = videoFps.label,
+                                    color = if (isNonDefaultFps) IrPalette.IrAmber else IrPalette.TextSecondary,
                                     fontSize = 9.5.sp,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.ExtraBold
@@ -11110,6 +11378,31 @@ fun CameraScreen(
                                     showStatus(if (rawEnabled) strRawOn else strRawOff)
                                     cameraHandler.post { closeCameraInternal(releaseReader = true) }
                                     surfaceGeneration += 1
+                                }
+                            )
+                        }
+                    }
+                    if (supportsOis || supportsVideoEis) {
+                        item(key = "tool_stabilization") {
+                            val stabModeSuffix = when {
+                                supportsOis && supportsVideoEis -> stringResource(R.string.settings_stabilization_ois_eis)
+                                supportsOis -> stringResource(R.string.settings_stabilization_ois)
+                                else -> stringResource(R.string.settings_stabilization_eis)
+                            }
+                            SettingsToggleRow(
+                                label = "${stringResource(R.string.settings_stabilization)} ($stabModeSuffix)",
+                                checked = stabilizationEnabled,
+                                accentColor = IrPalette.IrCyan,
+                                onToggle = {
+                                    stabilizationEnabled = !stabilizationEnabled
+                                    sharedPrefs.edit { putBoolean("stabilization_enabled", stabilizationEnabled) }
+                                    updatePreviewSettings()
+                                    showStatus(
+                                        context.getString(
+                                            if (stabilizationEnabled) R.string.status_stabilization_on
+                                            else R.string.status_stabilization_off
+                                        )
+                                    )
                                 }
                             )
                         }

@@ -59,6 +59,21 @@ internal enum class VideoCodecOption(
     }
 }
 
+internal enum class VideoFpsOption(
+    val prefKey: String,
+    val fps: Int,
+    val label: String
+) {
+    FPS_24("24", 24, "24p"),
+    FPS_30("30", 30, "30p"),
+    FPS_60("60", 60, "60p");
+
+    companion object {
+        fun fromKey(key: String?): VideoFpsOption =
+            entries.firstOrNull { it.prefKey == key } ?: FPS_30
+    }
+}
+
 internal data class VideoEncodeSpec(
     val encoderWidth: Int,
     val encoderHeight: Int,
@@ -242,7 +257,13 @@ internal fun createConfiguredVideoEncoder(
     for ((mime, highProfile) in attempts) {
         var codec: MediaCodec? = null
         try {
-            val br = computeHighQualityBitrate(spec.encoderWidth, spec.encoderHeight, mime)
+            val baseBr = computeHighQualityBitrate(spec.encoderWidth, spec.encoderHeight, mime)
+            val fpsMult = when {
+                fps >= 55 -> 1.35f
+                fps <= 25 -> 0.90f
+                else -> 1.0f
+            }
+            val br = (baseBr * fpsMult).roundToInt()
             codec = MediaCodec.createEncoderByType(mime)
             codec.configure(buildFormat(mime, br, highProfile), null, null, MediaCodec.CONFIGURE_FLAG_ENCODE)
             return codec to spec.copy(mimeType = mime, bitrateBps = br)
@@ -317,7 +338,7 @@ internal fun saveVideoFileToGallery(
  * Hardware-accelerated Live Filtered Video Recorder (1080p FHD / 4K UHD, H.264 High / HEVC H.265 + AAC Audio).
  * Works directly with [PreTiramisuGlPreviewRenderer]'s secondary EGLSurface so every live shader
  * effect (Color Swap 2D pad, Color Pop, 26 Film/IR looks, 12-band mixer, R↔B swap) is baked into
- * the MP4 at 30fps in real time without restarting the camera.
+ * the MP4 at 24/30/60fps in real time without restarting the camera.
  */
 internal class LiveVideoRecorder(
     private val context: Context,
@@ -356,7 +377,8 @@ internal class LiveVideoRecorder(
         orientationHintDegrees: Int,
         recordAudio: Boolean,
         quality: VideoQualityOption = VideoQualityOption.FHD_1080P,
-        preferredCodec: VideoCodecOption = VideoCodecOption.H264
+        preferredCodec: VideoCodecOption = VideoCodecOption.H264,
+        targetFps: Int = 30
     ): Boolean {
         if (!isRecordingFlag.compareAndSet(false, true)) return false
         stopRequested.set(false)
@@ -377,7 +399,7 @@ internal class LiveVideoRecorder(
         tempFile = outFile
 
         try {
-            val (vCodec, activeSpec) = createConfiguredVideoEncoder(spec, fps = 30)
+            val (vCodec, activeSpec) = createConfiguredVideoEncoder(spec, fps = targetFps.coerceIn(24, 60))
             val inputSurface = vCodec.createInputSurface()
             vCodec.start()
             videoCodec = vCodec

@@ -120,10 +120,10 @@ internal object CubeLutEngine {
     }
 
     /**
-     * Parses Adobe .cube 3D (and 1D) LUT files of any size (e.g. 16, 17, 25, 32, 33, 64, 65)
-     * and resamples into our canonical 32×32×32 table + 1024×32 GPU atlas bitmap.
+     * Pure-JVM Adobe .cube parser & 32×32×32 canonical resampler (zero Bitmap allocations so
+     * unit tests can verify .cube parsing & trilinear math directly on JVM).
      */
-    fun parseCubeStream(inputStream: InputStream, fallbackName: String): CubeLutData? {
+    internal fun parseCubeTableOnly(inputStream: InputStream, fallbackName: String): Pair<String, FloatArray>? {
         val reader = BufferedReader(InputStreamReader(inputStream, Charsets.UTF_8), 32768)
         var title: String? = null
         var size3d = 0
@@ -202,7 +202,6 @@ internal object CubeLutEngine {
 
         val src = rawTable ?: return null
         val cleanName = (title?.takeIf { it.isNotBlank() } ?: fallbackName).take(28)
-        val id = "lut_${System.currentTimeMillis()}"
 
         val spanR = (domainMax[0] - domainMin[0]).takeIf { kotlin.math.abs(it) > 1e-5f } ?: 1f
         val spanG = (domainMax[1] - domainMin[1]).takeIf { kotlin.math.abs(it) > 1e-5f } ?: 1f
@@ -253,6 +252,16 @@ internal object CubeLutEngine {
             return null
         }
 
+        return cleanName to canonical
+    }
+
+    /**
+     * Parses Adobe .cube 3D (and 1D) LUT files of any size (e.g. 16, 17, 25, 32, 33, 64, 65)
+     * and resamples into our canonical 32×32×32 table + 1024×32 GPU atlas bitmap.
+     */
+    fun parseCubeStream(inputStream: InputStream, fallbackName: String): CubeLutData? {
+        val (cleanName, canonical) = parseCubeTableOnly(inputStream, fallbackName) ?: return null
+        val id = "lut_${System.currentTimeMillis()}"
         val atlas = buildAtlasBitmapFromTable(canonical)
         return CubeLutData(id = id, name = cleanName, rgbTable = canonical, atlasBitmap = atlas)
     }
@@ -272,7 +281,7 @@ internal object CubeLutEngine {
         return count == 3
     }
 
-    private fun sampleArbitrary3dTable(
+    internal fun sampleArbitrary3dTable(
         table: FloatArray,
         n: Int,
         rNorm: Float,
@@ -433,9 +442,10 @@ internal object CubeLutEngine {
                 }
             }
             val identityBmp = Bitmap.createBitmap(identityPixels, w, h, Bitmap.Config.ARGB_8888)
-            // Exclude spatial-only vignette/grain/halation when baking pure color 3D LUT
+            // Exclude spatial-only clarity/sharpness/vignette/grain/halation when baking pure color 3D LUT
             val pureColorConfig = config.copy(
                 lookGrade = config.lookGrade.copy(
+                    clarity = 0f,
                     sharpness = 0f,
                     halation = 0f,
                     grain = 0f,

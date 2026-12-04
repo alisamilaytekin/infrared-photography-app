@@ -24,6 +24,7 @@ import android.util.Log
 import android.view.Surface
 import java.io.File
 import java.nio.ByteBuffer
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.max
 import kotlin.math.roundToInt
@@ -91,6 +92,7 @@ internal object VideoStudioExporter {
      * Hardware-accelerated Gallery Video Transcoder:
      * MediaExtractor + MediaCodec Decoder -> OES SurfaceTexture -> EGL14 + GlesGradingShaderProgram
      * -> Hardware MediaCodec H.264/HEVC Encoder + lossless AAC Audio Passthrough -> MediaMuxer -> Gallery.
+     * Supports frame-accurate start/end trim with synchronized audio rebasing and mid-export cancellation.
      */
     fun exportGradedVideoMp4(
         context: Context,
@@ -102,6 +104,9 @@ internal object VideoStudioExporter {
         quality: VideoQualityOption = VideoQualityOption.FHD_1080P,
         codecOption: VideoCodecOption = VideoCodecOption.H264,
         keepOriginalAudio: Boolean = true,
+        trimStartMs: Long = 0L,
+        trimEndMs: Long = -1L,
+        cancelFlag: AtomicBoolean? = null,
         onProgress: (Float) -> Unit
     ): Uri? {
         val tempFile = File(context.cacheDir, "spectras_vid_edit_${System.currentTimeMillis()}.mp4")
@@ -130,6 +135,7 @@ internal object VideoStudioExporter {
         var oesTexId = 0
 
         return try {
+            if (cancelFlag?.get() == true) return null
             onProgress(0.02f)
 
             // Retrieve container rotation fallback via MediaMetadataRetriever
@@ -167,6 +173,12 @@ internal object VideoStudioExporter {
             val vMime = vFmt.getString(MediaFormat.KEY_MIME) ?: return null
             videoExtractor.selectTrack(videoTrackIdx)
 
+            val trimStartUs = (trimStartMs.coerceAtLeast(0L)) * 1000L
+            val effectiveEndUs = if (trimEndMs > trimStartMs) trimEndMs * 1000L else Long.MAX_VALUE
+            if (trimStartUs > 0L) {
+                videoExtractor.seekTo(trimStartUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+            }
+
             val rawW = if (vFmt.containsKey(MediaFormat.KEY_WIDTH)) vFmt.getInteger(MediaFormat.KEY_WIDTH) else 1920
             val rawH = if (vFmt.containsKey(MediaFormat.KEY_HEIGHT)) vFmt.getInteger(MediaFormat.KEY_HEIGHT) else 1080
             val fmtRot = if (vFmt.containsKey(MediaFormat.KEY_ROTATION)) {
@@ -174,13 +186,14 @@ internal object VideoStudioExporter {
             } else {
                 metaRotation
             }
-            // Ensure decoder format carries rotation so SurfaceTexture transform matrix rotates upright
             try { vFmt.setInteger(MediaFormat.KEY_ROTATION, fmtRot) } catch (_: Throwable) {}
 
             val totalDurationUs = when {
                 vFmt.containsKey(MediaFormat.KEY_DURATION) -> vFmt.getLong(MediaFormat.KEY_DURATION)
                 else -> metaDurationUs
             }.coerceAtLeast(1L)
+            val clipEndBoundUs = if (effectiveEndUs == Long.MAX_VALUE) totalDurationUs else minOf(totalDurationUs, effectiveEndUs)
+            val effectiveDurationUs = (clipEndBoundUs - trimStartUs).coerceAtLeast(1L)
 
             val fps = try {
                 if (vFmt.containsKey(MediaFormat.KEY_FRAME_RATE)) vFmt.getInteger(MediaFormat.KEY_FRAME_RATE).coerceIn(15, 60)
@@ -286,7 +299,9 @@ internal object VideoStudioExporter {
             var extractorDone = false
             var decoderDone = false
             var encoderDone = false
+            var wasCancelled = false
             var lastVideoPtsUs = -1L
+            var firstKeptVideoPtsUs = -1L
 
             fun drainEncoder(endOfStream: Boolean) {
                 if (endOfStream) {
@@ -338,29 +353,36 @@ internal object VideoStudioExporter {
             }
 
             while (!encoderDone) {
-                // 1) Feed compressed video samples to decoder
+                if (cancelFlag?.get() == true) {
+                    wasCancelled = true
+                    break
+                }
+
+                // 1) Feed compressed video samples to decoder (up to trimEnd)
                 if (!extractorDone) {
                     val inIdx = decoder.dequeueInputBuffer(5_000L)
                     if (inIdx >= 0) {
                         val inBuf = decoder.getInputBuffer(inIdx)
                         val sampleSize = if (inBuf != null) videoExtractor.readSampleData(inBuf, 0) else -1
-                        if (sampleSize < 0) {
+                        val sampleTimeUs = videoExtractor.sampleTime.coerceAtLeast(0L)
+                        if (sampleSize < 0 || (effectiveEndUs < Long.MAX_VALUE && sampleTimeUs > effectiveEndUs + 250_000L)) {
                             decoder.queueInputBuffer(inIdx, 0, 0, 0L, MediaCodec.BUFFER_FLAG_END_OF_STREAM)
                             extractorDone = true
                         } else {
-                            val sampleTimeUs = videoExtractor.sampleTime.coerceAtLeast(0L)
                             decoder.queueInputBuffer(inIdx, 0, sampleSize, sampleTimeUs, 0)
                             videoExtractor.advance()
                         }
                     }
                 }
 
-                // 2) Dequeue decoded frames -> render through GLES shader -> push to encoder EGLSurface
+                // 2) Dequeue decoded frames -> skip < trimStart -> render [trimStart..trimEnd] through GLES shader
                 if (!decoderDone) {
                     val decOutIdx = decoder.dequeueOutputBuffer(decInfo, 10_000L)
                     if (decOutIdx >= 0) {
                         val isEos = (decInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0
-                        val doRender = decInfo.size > 0
+                        val rawPtsUs = decInfo.presentationTimeUs.coerceAtLeast(0L)
+                        val inTrimWindow = rawPtsUs >= trimStartUs && rawPtsUs <= effectiveEndUs
+                        val doRender = decInfo.size > 0 && inTrimWindow
                         decoder.releaseOutputBuffer(decOutIdx, doRender)
 
                         if (doRender) {
@@ -377,7 +399,6 @@ internal object VideoStudioExporter {
                                 st.updateTexImage()
                                 st.getTransformMatrix(texMatrix)
 
-                                // Verify whether decoder SurfaceTexture already applied container rotation
                                 val matrixRotated90 = abs(texMatrix[1]) > 0.4f || abs(texMatrix[4]) > 0.4f
                                 val useMatrix = if (fmtRot != 0 && !matrixRotated90 && (fmtRot == 90 || fmtRot == 180 || fmtRot == 270)) {
                                     Matrix.setIdentityM(rotFixMatrix, 0)
@@ -390,7 +411,10 @@ internal object VideoStudioExporter {
                                     texMatrix
                                 }
 
-                                val ptsUs = decInfo.presentationTimeUs.coerceAtLeast(0L)
+                                if (firstKeptVideoPtsUs < 0L) {
+                                    firstKeptVideoPtsUs = rawPtsUs
+                                }
+                                val rebasedPtsUs = (rawPtsUs - firstKeptVideoPtsUs).coerceAtLeast(0L)
                                 shaderProgram.renderPass(
                                     oesTextureId = oesTexId,
                                     texMatrix = useMatrix,
@@ -402,16 +426,16 @@ internal object VideoStudioExporter {
                                     rotate90Ccw = spec.rotate90CcwForLandscape,
                                     advanceGrainSeed = true
                                 )
-                                EGLExt.eglPresentationTimeANDROID(eglDisplay, eglSurface, ptsUs * 1000L)
+                                EGLExt.eglPresentationTimeANDROID(eglDisplay, eglSurface, rebasedPtsUs * 1000L)
                                 EGL14.eglSwapBuffers(eglDisplay, eglSurface)
                                 drainEncoder(endOfStream = false)
 
-                                val prog = (0.04f + 0.88f * (ptsUs.toFloat() / totalDurationUs.toFloat())).coerceIn(0.04f, 0.92f)
+                                val prog = (0.04f + 0.88f * (rebasedPtsUs.toFloat() / effectiveDurationUs.toFloat())).coerceIn(0.04f, 0.92f)
                                 onProgress(prog)
                             }
                         }
 
-                        if (isEos) {
+                        if (isEos || rawPtsUs > effectiveEndUs) {
                             decoderDone = true
                             drainEncoder(endOfStream = true)
                         }
@@ -423,7 +447,11 @@ internal object VideoStudioExporter {
                 }
             }
 
-            // 3) Zero-loss AAC Audio Passthrough
+            if (wasCancelled || cancelFlag?.get() == true) {
+                return null
+            }
+
+            // 3) Zero-loss AAC Audio Passthrough aligned cleanly to trimmed video window
             if (muxerStarted && muxerAudioTrack >= 0 && audioTrackIdx >= 0) {
                 try {
                     pfd.close()
@@ -431,32 +459,52 @@ internal object VideoStudioExporter {
                     audioExtractor = MediaExtractor().apply {
                         setDataSource(pfd.fileDescriptor)
                         selectTrack(audioTrackIdx)
+                        if (trimStartUs > 0L) {
+                            seekTo(trimStartUs, MediaExtractor.SEEK_TO_PREVIOUS_SYNC)
+                        }
                     }
                     val audioBuf = ByteBuffer.allocateDirect(256 * 1024)
                     val audioInfo = MediaCodec.BufferInfo()
+                    val audioBaseUs = if (firstKeptVideoPtsUs >= 0L) firstKeptVideoPtsUs else trimStartUs
                     var lastAudioPtsUs = -1L
-                    val maxAudioPtsUs = if (lastVideoPtsUs > 0L) lastVideoPtsUs + 200_000L else Long.MAX_VALUE
+                    val maxRebasedAudioPtsUs = if (lastVideoPtsUs > 0L) lastVideoPtsUs + 200_000L else effectiveDurationUs
                     while (true) {
+                        if (cancelFlag?.get() == true) {
+                            wasCancelled = true
+                            break
+                        }
                         audioBuf.clear()
                         val size = audioExtractor.readSampleData(audioBuf, 0)
                         if (size < 0) break
-                        val pts = audioExtractor.sampleTime
-                        if (pts > maxAudioPtsUs) break
-                        if (pts >= 0L && pts > lastAudioPtsUs) {
-                            audioInfo.offset = 0
-                            audioInfo.size = size
-                            audioInfo.presentationTimeUs = pts
-                            audioInfo.flags = if ((audioExtractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
-                                MediaCodec.BUFFER_FLAG_KEY_FRAME
-                            } else 0
-                            activeMuxer.writeSampleData(muxerAudioTrack, audioBuf, audioInfo)
-                            lastAudioPtsUs = pts
+                        val samplePtsUs = audioExtractor.sampleTime
+                        if (samplePtsUs < 0L) {
+                            audioExtractor.advance()
+                            continue
+                        }
+                        if (effectiveEndUs < Long.MAX_VALUE && samplePtsUs > effectiveEndUs + 200_000L) break
+                        if (samplePtsUs >= trimStartUs) {
+                            val rebasedAudioPts = (samplePtsUs - audioBaseUs).coerceAtLeast(0L)
+                            if (rebasedAudioPts > maxRebasedAudioPtsUs) break
+                            if (rebasedAudioPts > lastAudioPtsUs) {
+                                audioInfo.offset = 0
+                                audioInfo.size = size
+                                audioInfo.presentationTimeUs = rebasedAudioPts
+                                audioInfo.flags = if ((audioExtractor.sampleFlags and MediaExtractor.SAMPLE_FLAG_SYNC) != 0) {
+                                    MediaCodec.BUFFER_FLAG_KEY_FRAME
+                                } else 0
+                                activeMuxer.writeSampleData(muxerAudioTrack, audioBuf, audioInfo)
+                                lastAudioPtsUs = rebasedAudioPts
+                            }
                         }
                         audioExtractor.advance()
                     }
                 } catch (t: Throwable) {
                     Log.w(TAG, "Audio copy warning (video remains intact)", t)
                 }
+            }
+
+            if (wasCancelled || cancelFlag?.get() == true) {
+                return null
             }
 
             onProgress(0.96f)

@@ -56,11 +56,13 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -84,6 +86,7 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
@@ -113,7 +116,15 @@ internal data class PhotoEditConfig(
         get() = abs(kelvin - 5500f) > 40f || abs(tint) > 1.5f
 
     val isExposureModified: Boolean
-        get() = abs(exposureEv) > 0.03f
+        get() = abs(exposureEv) > 0.03f ||
+            abs(lookGrade.highlights) > 0.004f ||
+            abs(lookGrade.shadows) > 0.004f ||
+            abs(lookGrade.whites) > 0.004f ||
+            abs(lookGrade.blacks) > 0.004f ||
+            abs(lookGrade.clarity) > 0.004f ||
+            abs(lookGrade.dehaze) > 0.004f ||
+            lookGrade.sharpness > 0.004f ||
+            lookGrade.toneCurve.isModified
 
     val isColorModified: Boolean
         get() = abs(saturation - DEFAULT_SATURATION) > 0.02f ||
@@ -141,6 +152,7 @@ private fun computeEditorWbGains(kelvin: Float, tint: Float): Triple<Float, Floa
 private const val EDITOR_FULL_SKSL = """
     uniform shader uContent;
     uniform shader uLut;
+    uniform shader uCurveLut;
     uniform vec2 uResolution;
     uniform vec3 uWbGains;
     uniform float uExposureScale;
@@ -148,6 +160,7 @@ private const val EDITOR_FULL_SKSL = """
     uniform float uSaturation;
     uniform float uLookActive;
     uniform float uLookSharpness;
+    uniform float uClarity;
     uniform vec3 uLookWbGains;
     uniform float uLookExpScale;
     uniform float uLookContrast;
@@ -155,6 +168,8 @@ private const val EDITOR_FULL_SKSL = """
     uniform float uLookShadows;
     uniform float uLookWhites;
     uniform float uLookBlacks;
+    uniform float uDehaze;
+    uniform float uCurveActive;
     uniform float uLookVibrance;
     uniform float uLookSat;
     uniform float uSplitActive;
@@ -284,6 +299,19 @@ private const val EDITOR_FULL_SKSL = """
             rgb = clamp(rgb + vec3(boost), 0.0, 1.0);
         }
 
+        // 0.5) Camera Raw midtone local contrast (Clarity)
+        if (abs(uClarity) > 0.004) {
+            vec3 m1 = uContent.eval(fragCoord + vec2(-4.0, -4.0)).rgb;
+            vec3 m2 = uContent.eval(fragCoord + vec2( 4.0, -4.0)).rgb;
+            vec3 m3 = uContent.eval(fragCoord + vec2(-4.0,  4.0)).rgb;
+            vec3 m4 = uContent.eval(fragCoord + vec2( 4.0,  4.0)).rgb;
+            float lumC = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+            float lumMed = dot((m1 + m2 + m3 + m4) * 0.25, vec3(0.2126, 0.7152, 0.0722));
+            float midBell = 4.0 * lumC * (1.0 - lumC);
+            float cDelta = clamp((lumC - lumMed) * uClarity * 1.15 * midBell, -0.22, 0.22);
+            rgb = clamp(rgb + vec3(cDelta), 0.0, 1.0);
+        }
+
         // 1) White balance + exposure
         rgb = clamp(rgb * uWbGains * uExposureScale, 0.0, 1.0);
 
@@ -302,7 +330,7 @@ private const val EDITOR_FULL_SKSL = """
             rgb = clamp(mix(vec3(luma), rgb, uSaturation), 0.0, 1.0);
         }
 
-        // 3.5) Pro Lightroom Look Grade (WB + Soft-Shoulder + Tone Zones + Vibrance + 3-Way Split Toning)
+        // 3.5) Pro Lightroom Look Grade (WB + Soft-Shoulder + Tone Zones + Dehaze + Tone Curve + Vibrance + 3-Way Split Toning)
         if (uLookActive > 0.5) {
             rgb = rgb * uLookWbGains * uLookExpScale;
             rgb = rgb / (1.0 + max(rgb - vec3(0.88), vec3(0.0)) * 0.55);
@@ -329,6 +357,30 @@ private const val EDITOR_FULL_SKSL = """
             }
             float lRatio = targetL / max(l, 0.001);
             rgb = clamp(rgb * mix(1.0, lRatio, 0.92) + vec3((targetL - l) * 0.08), 0.0, 1.0);
+
+            if (abs(uDehaze) > 0.004) {
+                if (uDehaze > 0.0) {
+                    float darkCh = min(rgb.r, min(rgb.g, rgb.b));
+                    float trans = max(1.0 - uDehaze * 0.62 * darkCh, 0.28);
+                    rgb = clamp((rgb - vec3(0.92 * (1.0 - trans))) / trans, 0.0, 1.0);
+                    float dhLum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+                    rgb = clamp(mix(vec3(dhLum), rgb, 1.0 + uDehaze * 0.22), 0.0, 1.0);
+                } else {
+                    float dhLum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+                    rgb = clamp(mix(rgb, vec3(0.88), (-uDehaze) * 0.32 * (0.4 + 0.6 * dhLum)), 0.0, 1.0);
+                }
+            }
+
+            if (uCurveActive > 0.5) {
+                float mr = uCurveLut.eval(vec2(clamp(rgb.r, 0.0, 1.0) * 255.0 + 0.5, 1.5)).r;
+                float mg = uCurveLut.eval(vec2(clamp(rgb.g, 0.0, 1.0) * 255.0 + 0.5, 1.5)).r;
+                float mb = uCurveLut.eval(vec2(clamp(rgb.b, 0.0, 1.0) * 255.0 + 0.5, 1.5)).r;
+                rgb = vec3(
+                    uCurveLut.eval(vec2(mr * 255.0 + 0.5, 0.5)).r,
+                    uCurveLut.eval(vec2(mg * 255.0 + 0.5, 0.5)).g,
+                    uCurveLut.eval(vec2(mb * 255.0 + 0.5, 0.5)).b
+                );
+            }
 
             if (abs(uLookVibrance) > 0.004 || abs(uLookSat) > 0.004) {
                 float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
@@ -530,6 +582,14 @@ internal fun updateEditorImageViewShader(
             }
             val shader = RuntimeShader(EDITOR_FULL_SKSL)
             shader.setInputShader("uLut", CubeLutEngine.createAgslLutShader(if (hasLut) activeLut else null))
+            val lg = config.lookGrade
+            val hasLook = lg.isActive
+            val hasCurve = hasLook && lg.toneCurve.isModified
+            shader.setInputShader(
+                "uCurveLut",
+                if (hasCurve) CurveTextureCache.createAgslCurveShader(lg.toneCurve)
+                else CurveTextureCache.DUMMY_CURVE_SHADER
+            )
             shader.setFloatUniform(
                 "uResolution",
                 view.width.coerceAtLeast(1).toFloat(),
@@ -540,8 +600,6 @@ internal fun updateEditorImageViewShader(
             val pt = config.targetedColor
             val hasPoint = pt.hasEffect
             val hasBands = config.colorBands.hasAnyModification
-            val lg = config.lookGrade
-            val hasLook = lg.isActive
             val (lWbR, lWbG, lWbB) = if (hasLook) computeLookWbGains(lg.tempShift, lg.tintShift) else Triple(1f, 1f, 1f)
             val hasSplit = hasLook && lg.hasSplitToning
             val (shR, shG, shB) = if (hasSplit) computeSplitWheelTint(lg.shadowHue, lg.shadowSat) else Triple(0f, 0f, 0f)
@@ -554,6 +612,7 @@ internal fun updateEditorImageViewShader(
             shader.setFloatUniform("uSaturation", config.saturation)
             shader.setFloatUniform("uLookActive", if (hasLook) 1.0f else 0.0f)
             shader.setFloatUniform("uLookSharpness", if (hasLook) lg.sharpness else 0.0f)
+            shader.setFloatUniform("uClarity", if (hasLook) lg.clarity else 0.0f)
             shader.setFloatUniform("uLookWbGains", lWbR, lWbG, lWbB)
             shader.setFloatUniform("uLookExpScale", if (hasLook) 2.0f.pow(lg.exposureEv) else 1.0f)
             shader.setFloatUniform("uLookContrast", if (hasLook) lg.contrast else 0.0f)
@@ -561,6 +620,8 @@ internal fun updateEditorImageViewShader(
             shader.setFloatUniform("uLookShadows", if (hasLook) lg.shadows else 0.0f)
             shader.setFloatUniform("uLookWhites", if (hasLook) lg.whites else 0.0f)
             shader.setFloatUniform("uLookBlacks", if (hasLook) lg.blacks else 0.0f)
+            shader.setFloatUniform("uDehaze", if (hasLook) lg.dehaze else 0.0f)
+            shader.setFloatUniform("uCurveActive", if (hasCurve) 1.0f else 0.0f)
             shader.setFloatUniform("uLookVibrance", if (hasLook) lg.vibrance else 0.0f)
             shader.setFloatUniform("uLookSat", if (hasLook) lg.saturation else 0.0f)
             shader.setFloatUniform("uSplitActive", if (hasSplit) 1.0f else 0.0f)
@@ -1469,6 +1530,14 @@ internal fun PhotoEditorScreen(
     var isVideoMuted by remember { mutableStateOf(false) }
     var isExportingVideo by remember { mutableStateOf(false) }
     var videoExportProgress by remember { mutableFloatStateOf(0f) }
+    var videoCurrentMs by remember { mutableLongStateOf(0L) }
+    var videoTrimStartMs by remember { mutableLongStateOf(0L) }
+    var videoTrimEndMs by remember { mutableLongStateOf(0L) }
+    var videoExportCancelFlag by remember { mutableStateOf<AtomicBoolean?>(null) }
+    var isCancellingVideoExport by remember { mutableStateOf(false) }
+
+    var canvasZoom by remember { mutableFloatStateOf(1f) }
+    var canvasPan by remember { mutableStateOf(Offset.Zero) }
 
     var isBatchExporting by remember { mutableStateOf(false) }
     var batchCompleted by remember { mutableIntStateOf(0) }
@@ -1513,6 +1582,32 @@ internal fun PhotoEditorScreen(
     var lastExportedUri by remember { mutableStateOf<Uri?>(null) }
     var showSavePresetDialog by remember { mutableStateOf(false) }
     var presetNameInput by remember { mutableStateOf("") }
+
+    val undoStack = remember { StudioUndoStack(maxDepth = 40) }
+    var historyVersion by remember { mutableIntStateOf(0) }
+    var isApplyingHistory by remember { mutableStateOf(false) }
+
+    fun buildHistorySnapshot(cfg: PhotoEditConfig = editConfig): StudioHistorySnapshot =
+        StudioHistorySnapshot(
+            editConfig = cfg,
+            activePresetName = activePresetName,
+            activeLutId = activeLut?.id,
+            lutIntensity = lutIntensity,
+            cropConfig = cropConfig
+        )
+
+    fun applyHistorySnapshot(snap: StudioHistorySnapshot) {
+        isApplyingHistory = true
+        editConfig = snap.editConfig
+        activePresetName = snap.activePresetName
+        activeLut = snap.activeLutId?.let { id -> savedLuts.firstOrNull { it.id == id } }
+        lutIntensity = snap.lutIntensity
+        cropConfig = snap.cropConfig
+        isSpotWbActive = false
+        isPipetteActive = false
+        historyVersion++
+        isApplyingHistory = false
+    }
 
     fun showEditorStatus(msg: String) {
         statusText = msg
@@ -1583,6 +1678,39 @@ internal fun PhotoEditorScreen(
                 mp.pause()
             }
         } catch (_: Throwable) {}
+    }
+
+    LaunchedEffect(isVideoMedia, videoMediaPlayer, isVideoPlaying, videoTrimStartMs, videoTrimEndMs) {
+        if (!isVideoMedia) return@LaunchedEffect
+        while (true) {
+            val mp = videoMediaPlayer
+            if (mp != null) {
+                try {
+                    val pos = mp.currentPosition.toLong().coerceAtLeast(0L)
+                    videoCurrentMs = pos
+                    if (isVideoPlaying && videoTrimEndMs > videoTrimStartMs + 300L && pos >= videoTrimEndMs) {
+                        mp.seekTo(videoTrimStartMs.toInt())
+                        videoCurrentMs = videoTrimStartMs
+                    }
+                } catch (_: Throwable) {}
+            }
+            delay(120L)
+        }
+    }
+
+    LaunchedEffect(editConfig, activePresetName, activeLut?.id, lutIntensity, cropConfig, isAnySliderDragging, sourcePreviewBitmap, studioVideoMeta) {
+        if (sourcePreviewBitmap == null && studioVideoMeta == null) return@LaunchedEffect
+        if (isAnySliderDragging || isApplyingHistory) return@LaunchedEffect
+        delay(220L)
+        if (!isAnySliderDragging && !isApplyingHistory) {
+            val snap = buildHistorySnapshot()
+            if (undoStack.size == 0) {
+                undoStack.reset(snap)
+                historyVersion++
+            } else if (undoStack.pushIfChanged(snap)) {
+                historyVersion++
+            }
+        }
     }
 
     LaunchedEffect(statusNonce) {
@@ -1721,6 +1849,8 @@ internal fun PhotoEditorScreen(
                 isVideoMedia = false
                 studioVideoMeta = null
                 cropConfig = StudioCropConfig()
+                canvasZoom = 1f
+                canvasPan = Offset.Zero
                 currentUri = null
                 rawSourcePreviewBitmap = loaded
                 sourcePreviewBitmap = loaded
@@ -1728,7 +1858,7 @@ internal fun PhotoEditorScreen(
                 val smallH = (loaded.height * smallW / loaded.width.coerceAtLeast(1)).coerceIn(60, 260)
                 smallSourceBitmap = Bitmap.createScaledBitmap(loaded, smallW, smallH, true)
                 fallbackRenderedBitmap = null
-                editConfig = PhotoEditConfig(
+                val demoCfg = PhotoEditConfig(
                     targetedColor = TargetedColorConfig(
                         targetHue = 354f,
                         targetSat = 0.88f,
@@ -1742,6 +1872,17 @@ internal fun PhotoEditorScreen(
                         previewColorInt = 0xFFD90429.toInt()
                     )
                 )
+                editConfig = demoCfg
+                undoStack.reset(
+                    StudioHistorySnapshot(
+                        editConfig = demoCfg,
+                        activePresetName = null,
+                        activeLutId = null,
+                        lutIntensity = lutIntensity,
+                        cropConfig = StudioCropConfig()
+                    )
+                )
+                historyVersion++
                 activeTab = EditorTab.COLOR
                 colorPanelMode = ColorPanelMode.PIPET
                 pipetteControlStyle = PipetteControlStyle.TABLE
@@ -1761,12 +1902,17 @@ internal fun PhotoEditorScreen(
             }
         } catch (_: Throwable) {}
         videoMediaPlayer = null
+        canvasZoom = 1f
+        canvasPan = Offset.Zero
 
         val uri = currentUri
         if (uri == null) {
             if (!usingSamplePhoto) {
                 isVideoMedia = false
                 studioVideoMeta = null
+                videoCurrentMs = 0L
+                videoTrimStartMs = 0L
+                videoTrimEndMs = 0L
                 rawSourcePreviewBitmap = null
                 sourcePreviewBitmap = null
                 smallSourceBitmap = null
@@ -1784,6 +1930,9 @@ internal fun PhotoEditorScreen(
             }
             if (meta != null) {
                 studioVideoMeta = meta
+                videoCurrentMs = 0L
+                videoTrimStartMs = 0L
+                videoTrimEndMs = meta.durationMs
                 val thumb = meta.firstFrameBitmap
                 rawSourcePreviewBitmap = thumb
                 sourcePreviewBitmap = thumb
@@ -1795,7 +1944,18 @@ internal fun PhotoEditorScreen(
                     smallSourceBitmap = null
                 }
                 fallbackRenderedBitmap = null
-                editConfig = PhotoEditConfig()
+                val initCfg = PhotoEditConfig()
+                editConfig = initCfg
+                undoStack.reset(
+                    StudioHistorySnapshot(
+                        editConfig = initCfg,
+                        activePresetName = null,
+                        activeLutId = null,
+                        lutIntensity = lutIntensity,
+                        cropConfig = StudioCropConfig()
+                    )
+                )
+                historyVersion++
                 isSpotWbActive = false
                 isPipetteActive = false
                 isVideoPlaying = true
@@ -1805,6 +1965,9 @@ internal fun PhotoEditorScreen(
         } else {
             isVideoMedia = false
             studioVideoMeta = null
+            videoCurrentMs = 0L
+            videoTrimStartMs = 0L
+            videoTrimEndMs = 0L
             cropConfig = StudioCropConfig()
             val loaded = withContext(Dispatchers.IO) {
                 decodeUprightBitmapFromUri(context, uri, maxEdge = 1500)
@@ -1816,7 +1979,18 @@ internal fun PhotoEditorScreen(
                 val smallH = (loaded.height * smallW / loaded.width.coerceAtLeast(1)).coerceIn(60, 260)
                 smallSourceBitmap = Bitmap.createScaledBitmap(loaded, smallW, smallH, true)
                 fallbackRenderedBitmap = null
-                editConfig = PhotoEditConfig()
+                val initCfg = PhotoEditConfig()
+                editConfig = initCfg
+                undoStack.reset(
+                    StudioHistorySnapshot(
+                        editConfig = initCfg,
+                        activePresetName = null,
+                        activeLutId = null,
+                        lutIntensity = lutIntensity,
+                        cropConfig = StudioCropConfig()
+                    )
+                )
+                historyVersion++
                 isSpotWbActive = false
                 isPipetteActive = false
             } else {
@@ -2152,9 +2326,14 @@ internal fun PhotoEditorScreen(
     fun exportGalleryVideo(andShare: Boolean) {
         val uri = currentUri
         if (!isVideoMedia || uri == null || isExportingVideo || isSavingPhoto) return
+        val cancelFlag = AtomicBoolean(false)
+        videoExportCancelFlag = cancelFlag
+        isCancellingVideoExport = false
         isExportingVideo = true
         videoExportProgress = 0.02f
         val wasPlaying = isVideoPlaying
+        val exportTrimStart = videoTrimStartMs
+        val exportTrimEnd = if (videoTrimEndMs > videoTrimStartMs) videoTrimEndMs else -1L
         try {
             videoMediaPlayer?.let { mp ->
                 if (mp.isPlaying) mp.pause()
@@ -2175,6 +2354,9 @@ internal fun PhotoEditorScreen(
                         quality = quality,
                         codecOption = codecOption,
                         keepOriginalAudio = !isVideoMuted,
+                        trimStartMs = exportTrimStart,
+                        trimEndMs = exportTrimEnd,
+                        cancelFlag = cancelFlag,
                         onProgress = { p ->
                             coroutineScope.launch {
                                 videoExportProgress = p.coerceIn(0f, 1f)
@@ -2186,6 +2368,9 @@ internal fun PhotoEditorScreen(
                     null
                 }
             }
+            val wasCancelled = cancelFlag.get()
+            videoExportCancelFlag = null
+            isCancellingVideoExport = false
             isExportingVideo = false
             videoExportProgress = 0f
             if (wasPlaying) {
@@ -2212,6 +2397,8 @@ internal fun PhotoEditorScreen(
                         )
                     } catch (_: Exception) {}
                 }
+            } else if (wasCancelled) {
+                showEditorStatus(context.getString(R.string.status_video_export_cancelled))
             } else {
                 showEditorStatus(context.getString(R.string.status_video_rec_failed))
             }
@@ -2484,63 +2671,115 @@ internal fun PhotoEditorScreen(
                     }
                 }
             } else if (hasMedia) {
+                val curCanvasZoom by rememberUpdatedState(canvasZoom)
+                val curCanvasPan by rememberUpdatedState(canvasPan)
+                val previewHistogram = remember(previewBmp) { computeBitmapHistogramRgb(previewBmp) }
+
+                LaunchedEffect(isVideoMedia, cropConfig.isModified, splitWipeActive) {
+                    if (isVideoMedia || cropConfig.isModified || splitWipeActive) {
+                        canvasZoom = 1f
+                        canvasPan = Offset.Zero
+                    }
+                }
+
                 Box(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 4.dp, vertical = 4.dp)
                         .clip(RoundedCornerShape(14.dp))
                         .clipToBounds()
-                        .pointerInput(isSpotWbActive, isPipetteActive, previewBmp, editConfig, activeTab, colorPanelMode) {
-                            detectTapGestures { offset ->
-                                val tapBmp = previewBmp ?: return@detectTapGestures
-                                val autoColorPick = activeTab == EditorTab.COLOR &&
-                                    colorPanelMode == ColorPanelMode.PIPET &&
-                                    !editConfig.targetedColor.isActive
-                                if (!isSpotWbActive && !isPipetteActive && !autoColorPick) return@detectTapGestures
-                                val viewW = size.width.toFloat().coerceAtLeast(1f)
-                                val viewH = size.height.toFloat().coerceAtLeast(1f)
-                                val bmpW = tapBmp.width.toFloat().coerceAtLeast(1f)
-                                val bmpH = tapBmp.height.toFloat().coerceAtLeast(1f)
-                                val scale = minOf(viewW / bmpW, viewH / bmpH)
-                                val drawnW = bmpW * scale
-                                val drawnH = bmpH * scale
-                                val left = (viewW - drawnW) * 0.5f
-                                val top = (viewH - drawnH) * 0.5f
-                                val bx = ((offset.x - left) / scale).roundToInt().coerceIn(0, tapBmp.width - 1)
-                                val by = ((offset.y - top) / scale).roundToInt().coerceIn(0, tapBmp.height - 1)
-
-                                if (isSpotWbActive) {
-                                    val (newK, newT) = computePhotoSpotWb(tapBmp, bx, by)
-                                    editConfig = editConfig.copy(kelvin = newK, tint = newT)
-                                    pickedMarkerPos = offset
-                                    isSpotWbActive = false
-                                    showEditorStatus(context.getString(R.string.editor_spot_wb_done))
-                                } else if (isPipetteActive || autoColorPick) {
-                                    val px = tapBmp[bx, by]
-                                    val r = AndroidColor.red(px)
-                                    val g = AndroidColor.green(px)
-                                    val b = AndroidColor.blue(px)
-                                    val sr = if (editConfig.channelSwap) b else r
-                                    val sb = if (editConfig.channelSwap) r else b
-                                    val hsv = FloatArray(3)
-                                    AndroidColor.RGBToHSV(sr, g, sb, hsv)
-                                    val previewInt = AndroidColor.rgb(sr, g, sb)
-                                    editConfig = editConfig.copy(
-                                        targetedColor = editConfig.targetedColor.copy(
-                                            targetHue = hsv[0],
-                                            targetSat = hsv[1],
-                                            targetLum = hsv[2],
-                                            isActive = true,
-                                            previewColorInt = previewInt
-                                        )
-                                    )
-                                    pickedMarkerPos = offset
-                                    isPipetteActive = false
-                                    activeTab = EditorTab.COLOR
-                                    colorPanelMode = ColorPanelMode.PIPET
-                                    showEditorStatus(context.getString(R.string.status_color_picked, getHueName(context, hsv[0])))
+                        .pointerInput(isVideoMedia, showCropDialog, splitWipeActive) {
+                            if (!isVideoMedia && !showCropDialog && !splitWipeActive) {
+                                detectTransformGestures { _, pan, zoom, _ ->
+                                    if (abs(zoom - 1f) > 0.002f || canvasZoom > 1.02f) {
+                                        val nextZoom = (canvasZoom * zoom).coerceIn(1f, 5f)
+                                        canvasZoom = nextZoom
+                                        if (nextZoom <= 1.02f) {
+                                            canvasPan = Offset.Zero
+                                        } else {
+                                            val maxPanX = size.width * (nextZoom - 1f) * 0.5f
+                                            val maxPanY = size.height * (nextZoom - 1f) * 0.5f
+                                            canvasPan = Offset(
+                                                x = (canvasPan.x + pan.x).coerceIn(-maxPanX, maxPanX),
+                                                y = (canvasPan.y + pan.y).coerceIn(-maxPanY, maxPanY)
+                                            )
+                                        }
+                                    }
                                 }
                             }
+                        }
+                        .pointerInput(isSpotWbActive, isPipetteActive, previewBmp, editConfig, activeTab, colorPanelMode, isVideoMedia, splitWipeActive, showCropDialog) {
+                            detectTapGestures(
+                                onDoubleTap = {
+                                    if (!isVideoMedia && !splitWipeActive && !showCropDialog && !isSpotWbActive && !isPipetteActive) {
+                                        if (curCanvasZoom > 1.05f) {
+                                            canvasZoom = 1f
+                                            canvasPan = Offset.Zero
+                                        } else {
+                                            canvasZoom = 2.5f
+                                        }
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                },
+                                onTap = { offset ->
+                                    val tapBmp = previewBmp ?: return@detectTapGestures
+                                    val autoColorPick = activeTab == EditorTab.COLOR &&
+                                        colorPanelMode == ColorPanelMode.PIPET &&
+                                        !editConfig.targetedColor.isActive
+                                    if (!isSpotWbActive && !isPipetteActive && !autoColorPick) return@detectTapGestures
+                                    val viewW = size.width.toFloat().coerceAtLeast(1f)
+                                    val viewH = size.height.toFloat().coerceAtLeast(1f)
+                                    val bmpW = tapBmp.width.toFloat().coerceAtLeast(1f)
+                                    val bmpH = tapBmp.height.toFloat().coerceAtLeast(1f)
+                                    val scale = minOf(viewW / bmpW, viewH / bmpH)
+                                    val drawnW = bmpW * scale
+                                    val drawnH = bmpH * scale
+                                    val left = (viewW - drawnW) * 0.5f
+                                    val top = (viewH - drawnH) * 0.5f
+
+                                    val z = if (isVideoMedia) 1f else curCanvasZoom.coerceAtLeast(1f)
+                                    val panOff = if (isVideoMedia) Offset.Zero else curCanvasPan
+                                    val cx = viewW * 0.5f
+                                    val cy = viewH * 0.5f
+                                    val unzoomedX = (offset.x - cx - panOff.x) / z + cx
+                                    val unzoomedY = (offset.y - cy - panOff.y) / z + cy
+
+                                    val bx = ((unzoomedX - left) / scale).roundToInt().coerceIn(0, tapBmp.width - 1)
+                                    val by = ((unzoomedY - top) / scale).roundToInt().coerceIn(0, tapBmp.height - 1)
+
+                                    if (isSpotWbActive) {
+                                        val (newK, newT) = computePhotoSpotWb(tapBmp, bx, by)
+                                        editConfig = editConfig.copy(kelvin = newK, tint = newT)
+                                        pickedMarkerPos = offset
+                                        isSpotWbActive = false
+                                        showEditorStatus(context.getString(R.string.editor_spot_wb_done))
+                                    } else if (isPipetteActive || autoColorPick) {
+                                        val px = tapBmp[bx, by]
+                                        val r = AndroidColor.red(px)
+                                        val g = AndroidColor.green(px)
+                                        val b = AndroidColor.blue(px)
+                                        val sr = if (editConfig.channelSwap) b else r
+                                        val sb = if (editConfig.channelSwap) r else b
+                                        val hsv = FloatArray(3)
+                                        AndroidColor.RGBToHSV(sr, g, sb, hsv)
+                                        val previewInt = AndroidColor.rgb(sr, g, sb)
+                                        editConfig = editConfig.copy(
+                                            targetedColor = editConfig.targetedColor.copy(
+                                                targetHue = hsv[0],
+                                                targetSat = hsv[1],
+                                                targetLum = hsv[2],
+                                                isActive = true,
+                                                previewColorInt = previewInt
+                                            )
+                                        )
+                                        pickedMarkerPos = offset
+                                        isPipetteActive = false
+                                        activeTab = EditorTab.COLOR
+                                        colorPanelMode = ColorPanelMode.PIPET
+                                        showEditorStatus(context.getString(R.string.status_color_picked, getHueName(context, hsv[0])))
+                                    }
+                                }
+                            )
                         },
                     contentAlignment = Alignment.Center
                 ) {
@@ -2643,59 +2882,70 @@ internal fun PhotoEditorScreen(
                             previewBmp
                         }
 
-                        if (preTiramisuSplitActive && !previewBmp.isRecycled) {
-                            Image(
-                                bitmap = previewBmp.asImageBitmap(),
-                                contentDescription = null,
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize()
-                            )
-                        }
-
-                        AndroidView(
+                        Box(
                             modifier = Modifier
                                 .fillMaxSize()
-                                .then(
-                                    if (preTiramisuSplitActive) {
-                                        Modifier.drawWithContent {
-                                            clipRect(left = size.width * splitWipePos.coerceIn(0.06f, 0.94f)) {
-                                                this@drawWithContent.drawContent()
-                                            }
-                                        }
-                                    } else {
-                                        Modifier
-                                    }
-                                ),
-                            factory = { ctx ->
-                                ImageView(ctx).apply {
-                                    scaleType = ImageView.ScaleType.FIT_CENTER
-                                    adjustViewBounds = false
-                                    if (!displayBmp.isRecycled) setImageBitmap(displayBmp)
-                                    imageViewRef = this
+                                .graphicsLayer {
+                                    scaleX = canvasZoom
+                                    scaleY = canvasZoom
+                                    translationX = canvasPan.x
+                                    translationY = canvasPan.y
                                 }
-                            },
-                            update = { iv ->
-                                if (imageViewRef !== iv) imageViewRef = iv
-                                if (!displayBmp.isRecycled) iv.setImageBitmap(displayBmp)
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    updateEditorImageViewShader(
-                                        view = iv,
-                                        config = editConfig,
-                                        bypass = isComparingOriginal,
-                                        activeLut = activeLut,
-                                        lutIntensity = lutIntensity,
-                                        splitWipePos = if (splitWipeActive) splitWipePos else -1f
-                                    )
-                                }
-                            },
-                            onRelease = { iv ->
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    iv.setRenderEffect(null)
-                                }
-                                iv.setImageBitmap(null)
-                                if (imageViewRef === iv) imageViewRef = null
+                        ) {
+                            if (preTiramisuSplitActive && !previewBmp.isRecycled) {
+                                Image(
+                                    bitmap = previewBmp.asImageBitmap(),
+                                    contentDescription = null,
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize()
+                                )
                             }
-                        )
+
+                            AndroidView(
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .then(
+                                        if (preTiramisuSplitActive) {
+                                            Modifier.drawWithContent {
+                                                clipRect(left = size.width * splitWipePos.coerceIn(0.06f, 0.94f)) {
+                                                    this@drawWithContent.drawContent()
+                                                }
+                                            }
+                                        } else {
+                                            Modifier
+                                        }
+                                    ),
+                                factory = { ctx ->
+                                    ImageView(ctx).apply {
+                                        scaleType = ImageView.ScaleType.FIT_CENTER
+                                        adjustViewBounds = false
+                                        if (!displayBmp.isRecycled) setImageBitmap(displayBmp)
+                                        imageViewRef = this
+                                    }
+                                },
+                                update = { iv ->
+                                    if (imageViewRef !== iv) imageViewRef = iv
+                                    if (!displayBmp.isRecycled) iv.setImageBitmap(displayBmp)
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        updateEditorImageViewShader(
+                                            view = iv,
+                                            config = editConfig,
+                                            bypass = isComparingOriginal,
+                                            activeLut = activeLut,
+                                            lutIntensity = lutIntensity,
+                                            splitWipePos = if (splitWipeActive) splitWipePos else -1f
+                                        )
+                                    }
+                                },
+                                onRelease = { iv ->
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        iv.setRenderEffect(null)
+                                    }
+                                    iv.setImageBitmap(null)
+                                    if (imageViewRef === iv) imageViewRef = null
+                                }
+                            )
+                        }
 
                         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                             editConfig.lookGrade.dateStampEnabled &&
@@ -2789,6 +3039,25 @@ internal fun PhotoEditorScreen(
                             )
                         }
 
+                        if (!isVideoMedia && canvasZoom > 1.05f) {
+                            Text(
+                                text = "${String.format(appLocale, "%.1f", canvasZoom)}× · ${stringResource(R.string.action_reset)}",
+                                color = Color.Black,
+                                fontSize = 10.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.ExtraBold,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(50))
+                                    .background(IrPalette.IrCyan.copy(alpha = 0.92f))
+                                    .clickable {
+                                        canvasZoom = 1f
+                                        canvasPan = Offset.Zero
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    }
+                                    .padding(horizontal = 10.dp, vertical = 3.5.dp)
+                            )
+                        }
+
                         // Seçici aktif şeridi (Pipet / Noktasal BD)
                         val toolPrompt = when {
                             isSpotWbActive -> strTapWb
@@ -2854,7 +3123,7 @@ internal fun PhotoEditorScreen(
                         }
                     }
 
-                    // YÜZEN ALT STÜDYO PANELİ: Karşılaştır + Yarı saydam Pro kontrol paneli (Hayalet Mod & Oto Gizleme!)
+                    // YÜZEN ALT STÜDYO PANELİ: Karşılaştır + Geri/İleri + Video Trim + Yarı saydam Pro kontrol paneli
                     Column(
                         modifier = Modifier
                             .align(Alignment.BottomCenter)
@@ -2917,6 +3186,62 @@ internal fun PhotoEditorScreen(
                                     active = splitWipeActive,
                                     onToggle = { splitWipeActive = !splitWipeActive }
                                 )
+                                val canUndo = historyVersion >= 0 && undoStack.canUndo
+                                val canRedo = historyVersion >= 0 && undoStack.canRedo
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(IrPalette.HudScrim)
+                                        .border(
+                                            0.8.dp,
+                                            if (canUndo) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.08f),
+                                            RoundedCornerShape(50)
+                                        )
+                                        .clickable(enabled = canUndo) {
+                                            undoStack.undo()?.let { snap ->
+                                                applyHistorySnapshot(snap)
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                showEditorStatus(context.getString(R.string.status_undone))
+                                            }
+                                        }
+                                        .alpha(if (canUndo) 1f else 0.35f)
+                                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "↶",
+                                        color = IrPalette.TextPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
+                                Box(
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(50))
+                                        .background(IrPalette.HudScrim)
+                                        .border(
+                                            0.8.dp,
+                                            if (canRedo) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.08f),
+                                            RoundedCornerShape(50)
+                                        )
+                                        .clickable(enabled = canRedo) {
+                                            undoStack.redo()?.let { snap ->
+                                                applyHistorySnapshot(snap)
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                showEditorStatus(context.getString(R.string.status_redone))
+                                            }
+                                        }
+                                        .alpha(if (canRedo) 1f else 0.35f)
+                                        .padding(horizontal = 8.dp, vertical = 5.dp),
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Text(
+                                        text = "↷",
+                                        color = IrPalette.TextPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                }
                             }
 
                             Row(
@@ -2975,6 +3300,26 @@ internal fun PhotoEditorScreen(
                                     }
                                 }
                             }
+                        }
+
+                        if (isVideoMedia && (studioVideoMeta?.durationMs ?: 0L) > 0L) {
+                            VideoStudioSeekAndTrimBar(
+                                totalDurationMs = studioVideoMeta?.durationMs ?: 1000L,
+                                currentMs = videoCurrentMs,
+                                trimStartMs = videoTrimStartMs,
+                                trimEndMs = videoTrimEndMs,
+                                onSeekTo = { targetMs ->
+                                    videoCurrentMs = targetMs
+                                    try {
+                                        videoMediaPlayer?.seekTo(targetMs.toInt())
+                                    } catch (_: Throwable) {}
+                                },
+                                onTrimChange = { newStart, newEnd ->
+                                    videoTrimStartMs = newStart
+                                    videoTrimEndMs = newEnd
+                                },
+                                modifier = Modifier.alpha(ghostChromeAlpha)
+                            )
                         }
 
                         AnimatedVisibility(
@@ -3099,68 +3444,34 @@ internal fun PhotoEditorScreen(
                                             }
 
                                             EditorTab.EXPOSURE -> {
-                                                ProGradientSliderRow(
-                                                    label = stringResource(R.string.slider_exposure),
-                                                    valueBadge = "${formatSignedDecimal(editConfig.exposureEv, appLocale)} $strEvShort",
-                                                    isModified = abs(editConfig.exposureEv) > 0.03f,
-                                                    value = editConfig.exposureEv,
-                                                    defaultValue = 0f,
-                                                    snapTolerance = 0.08f,
-                                                    valueRange = -2.0f..2.0f,
-                                                    enabled = true,
-                                                    gradient = Brush.horizontalGradient(
-                                                        listOf(Color(0xFF1E293B), Color(0xFF94A3B8), Color(0xFFFEF08A))
-                                                    ),
+                                                CameraRawToneAndDetailDeck(
+                                                    editConfig = editConfig,
+                                                    histogramRgb = previewHistogram,
+                                                    appLocale = appLocale,
+                                                    ghostChromeAlpha = ghostChromeAlpha,
+                                                    strEvShort = strEvShort,
                                                     onDraggingChange = { isAnySliderDragging = it },
-                                                    onStepMinus = { editConfig = editConfig.copy(exposureEv = (editConfig.exposureEv - 0.1f).coerceIn(-2f, 2f)) },
-                                                    onStepPlus = { editConfig = editConfig.copy(exposureEv = (editConfig.exposureEv + 0.1f).coerceIn(-2f, 2f)) },
-                                                    onReset = {
-                                                        editConfig = editConfig.copy(exposureEv = 0f)
-                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    onEditConfigChange = { editConfig = it },
+                                                    onAutoContrast = {
+                                                        val bmp = previewBmp
+                                                        if (bmp != null && !bmp.isRecycled) {
+                                                            val rec = computePhotoAutoContrast(bmp)
+                                                            editConfig = editConfig.copy(contrast = rec)
+                                                            val fmt = String.format(appLocale, "%.2f", rec)
+                                                            showEditorStatus(context.getString(R.string.status_auto_contrast_fmt, fmt))
+                                                        }
                                                     },
-                                                    onValueChange = { editConfig = editConfig.copy(exposureEv = it) }
-                                                )
-
-                                                Row(
-                                                    modifier = Modifier.fillMaxWidth().alpha(ghostChromeAlpha),
-                                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                                ) {
-                                                    ActionPillButton(
-                                                        label = stringResource(R.string.action_auto_contrast),
-                                                        selected = false,
-                                                        accentColor = IrPalette.IrAmber,
-                                                        enabled = true,
-                                                        modifier = Modifier.weight(1f),
-                                                        leadingIcon = { tint -> SparkleAutoIcon(tint = tint, modifier = Modifier.size(13.dp)) },
-                                                        onClick = {
-                                                            val bmp = previewBmp
-                                                            if (bmp != null && !bmp.isRecycled) {
-                                                                val rec = computePhotoAutoContrast(bmp)
-                                                                editConfig = editConfig.copy(contrast = rec)
-                                                                val fmt = String.format(appLocale, "%.2f", rec)
-                                                                showEditorStatus(context.getString(R.string.status_auto_contrast_fmt, fmt))
-                                                            }
-                                                        }
-                                                    )
-                                                    ActionPillButton(
-                                                        label = stringResource(R.string.action_channel_swap),
-                                                        selected = editConfig.channelSwap,
-                                                        accentColor = IrPalette.IrCyan,
-                                                        enabled = true,
-                                                        modifier = Modifier.weight(1f),
-                                                        leadingIcon = { tint -> SwapChannelIcon(tint = tint, modifier = Modifier.size(13.dp)) },
-                                                        onClick = {
-                                                            val next = !editConfig.channelSwap
-                                                            editConfig = editConfig.copy(channelSwap = next)
-                                                            showEditorStatus(
-                                                                context.getString(
-                                                                    if (next) R.string.status_channel_swap_on
-                                                                    else R.string.status_channel_swap_off
-                                                                )
+                                                    onToggleChannelSwap = {
+                                                        val next = !editConfig.channelSwap
+                                                        editConfig = editConfig.copy(channelSwap = next)
+                                                        showEditorStatus(
+                                                            context.getString(
+                                                                if (next) R.string.status_channel_swap_on
+                                                                else R.string.status_channel_swap_off
                                                             )
-                                                        }
-                                                    )
-                                                }
+                                                        )
+                                                    }
+                                                )
                                             }
 
                                             EditorTab.COLOR -> {
@@ -4959,6 +5270,24 @@ internal fun PhotoEditorScreen(
                         .height(7.dp)
                         .clip(RoundedCornerShape(50))
                 )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(
+                        enabled = !isCancellingVideoExport,
+                        onClick = {
+                            isCancellingVideoExport = true
+                            videoExportCancelFlag?.set(true)
+                        }
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_cancel),
+                            color = if (isCancellingVideoExport) IrPalette.TextSecondary else IrPalette.IrCoral,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
             }
         }
     }

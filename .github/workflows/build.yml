@@ -48,6 +48,7 @@ jobs:
           PLAY_KEY_ALIAS: ${{ secrets.PLAY_KEY_ALIAS }}
           PLAY_KEY_PASSWORD: ${{ secrets.PLAY_KEY_PASSWORD }}
         run: |
+          gradle testDebugUnitTest --no-daemon
           gradle assembleRelease bundleRelease --no-daemon
           mkdir -p app/build/outputs/apk/release_named
           cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release_named/SpectraS-v5.0.apk

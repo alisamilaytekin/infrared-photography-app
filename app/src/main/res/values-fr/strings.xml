@@ -423,4 +423,11 @@
     <string name="status_video_export_cancelled">Exportation vidéo annulée</string>
     <string name="status_video_fps_fmt">Fréquence vidéo : %1$d ips</string>
     <string name="video_trim_range">Coupe : %1$s – %2$s</string>
+    <string name="badge_process_zero">P0</string>
+    <string name="settings_process_zero">Process Zero (ISP naturel)</string>
+    <string name="status_process_zero_on">Process Zero activé — rendu naturel du capteur</string>
+    <string name="status_process_zero_off">Process Zero désactivé</string>
+    <string name="status_focus_loupe_on">Loupe de mise au point activée</string>
+    <string name="status_focus_loupe_off">Loupe de mise au point désactivée</string>
+    <string name="status_focus_loupe_zoom_fmt">Loupe de mise au point : %1$d×</string>
 </resources>

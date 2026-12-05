@@ -423,4 +423,11 @@
     <string name="status_video_export_cancelled">Exportación de vídeo cancelada</string>
     <string name="status_video_fps_fmt">Velocidad de vídeo: %1$d fps</string>
     <string name="video_trim_range">Recorte: %1$s – %2$s</string>
+    <string name="badge_process_zero">P0</string>
+    <string name="settings_process_zero">Process Zero (ISP natural)</string>
+    <string name="status_process_zero_on">Process Zero activado — salida natural del sensor</string>
+    <string name="status_process_zero_off">Process Zero desactivado</string>
+    <string name="status_focus_loupe_on">Lupa de enfoque activada</string>
+    <string name="status_focus_loupe_off">Lupa de enfoque desactivada</string>
+    <string name="status_focus_loupe_zoom_fmt">Lupa de enfoque: %1$d×</string>
 </resources>

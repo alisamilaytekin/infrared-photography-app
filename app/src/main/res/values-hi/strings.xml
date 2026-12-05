@@ -423,4 +423,11 @@
     <string name="status_video_export_cancelled">वीडियो निर्यात रद्द किया गया</string>
     <string name="status_video_fps_fmt">वीडियो फ़्रेम दर: %1$d fps</string>
     <string name="video_trim_range">ट्रिम: %1$s – %2$s</string>
+    <string name="badge_process_zero">P0</string>
+    <string name="settings_process_zero">Process Zero (प्राकृतिक सेंसर)</string>
+    <string name="status_process_zero_on">Process Zero चालू — प्राकृतिक सेंसर आउटपुट</string>
+    <string name="status_process_zero_off">Process Zero बंद</string>
+    <string name="status_focus_loupe_on">फ़ोकस लूप चालू</string>
+    <string name="status_focus_loupe_off">फ़ोकस लूप बंद</string>
+    <string name="status_focus_loupe_zoom_fmt">फ़ोकस लूप: %1$d×</string>
 </resources>

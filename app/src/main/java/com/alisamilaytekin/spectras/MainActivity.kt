@@ -758,6 +758,11 @@ private class CameraHolder {
     @Volatile var lastTelemetryUpdateMs: Long = 0L
     @Volatile var supportedTonemapModes: IntArray = intArrayOf()
     @Volatile var availableAfModes: IntArray = intArrayOf()
+    @Volatile var availableEdgeModes: IntArray = intArrayOf()
+    @Volatile var availableNoiseReductionModes: IntArray = intArrayOf()
+    @Volatile var availableHotPixelModes: IntArray = intArrayOf()
+    @Volatile var availableSceneModes: IntArray = intArrayOf()
+    @Volatile var processZeroEnabled: Boolean = false
     @Volatile var maxTonemapCurvePoints: Int = 33
     @Volatile var aeCompensationRange: Range<Int> = Range(0, 0)
     @Volatile var aeCompensationStep: Float = 0.5f
@@ -4093,6 +4098,14 @@ fun CameraScreen(
         mutableStateOf(GridGuideMode.fromKey(sharedPrefs.getString("grid_guide_mode", null)))
     }
     var focusPeakingEnabled by remember { mutableStateOf(true) }
+    var focusLoupeEnabled by remember { mutableStateOf(false) }
+    var focusLoupeZoom by remember { mutableFloatStateOf(2f) }
+    var focusLoupeTargetNorm by remember { mutableStateOf(Offset(0.5f, 0.5f)) }
+    var focusLoupeBitmap by remember { mutableStateOf<ImageBitmap?>(null) }
+    var focusLoupeSharpness by remember { mutableFloatStateOf(0f) }
+    var processZeroEnabled by remember {
+        mutableStateOf(sharedPrefs.getBoolean("process_zero_enabled", false))
+    }
     var showSaveDialog by remember { mutableStateOf(false) }
     var showPresetsListDialog by remember { mutableStateOf(false) }
     var showResolutionDialog by remember { mutableStateOf(false) }
@@ -4417,6 +4430,55 @@ fun CameraScreen(
         }
     }
 
+    val liveFocusLoupeVisible = manualFocusUiEnabled &&
+        supportsManualFocus &&
+        manualFocusActive &&
+        focusLoupeEnabled &&
+        cameraReady &&
+        !isStudioMode
+
+    LaunchedEffect(liveFocusLoupeVisible, textureViewInstance) {
+        if (!liveFocusLoupeVisible) {
+            focusLoupeBitmap = null
+            focusLoupeSharpness = 0f
+            return@LaunchedEffect
+        }
+        while (true) {
+            val view = textureViewInstance
+            if (view != null && view.isAvailable && !holder.isTakingPhoto && view.width > 0 && view.height > 0) {
+                val sampleW = (view.width / 2).coerceIn(240, 480)
+                val sampleH = (view.height / 2).coerceIn(240, 640)
+                val fullBmp = try {
+                    view.getBitmap(sampleW, sampleH)
+                } catch (_: Exception) {
+                    null
+                }
+                if (fullBmp != null) {
+                    val target = focusLoupeTargetNorm
+                    val zoom = focusLoupeZoom
+                    val sampled = withContext(Dispatchers.Default) {
+                        try {
+                            FocusLoupeMath.extractLoupeSample(
+                                srcBitmap = fullBmp,
+                                targetNormX = target.x,
+                                targetNormY = target.y,
+                                zoomFactor = zoom
+                            )
+                        } finally {
+                            fullBmp.recycle()
+                        }
+                    }
+                    if (sampled != null) {
+                        val (croppedBmp, score) = sampled
+                        focusLoupeBitmap = croppedBmp.asImageBitmap()
+                        focusLoupeSharpness = score
+                    }
+                }
+            }
+            delay(60L)
+        }
+    }
+
     fun savePresetsToStorage() {
         val jsonArray = JSONArray()
         savedPresets.forEach { preset ->
@@ -4568,6 +4630,7 @@ fun CameraScreen(
                 .coerceIn(0f, minFocusDistance)
         } else 0f
         holder.rawCaptureEnabled = rawEnabled
+        holder.processZeroEnabled = processZeroEnabled
         holder.flashMode = flashMode
         holder.useFrontCamera = useFrontCamera
         holder.mirrorFrontCamera = mirrorFrontCamera
@@ -4873,6 +4936,19 @@ fun CameraScreen(
                     )
                 }
             }
+        }
+
+        if (holder.processZeroEnabled && !effectiveCompatFallback) {
+            ProcessZeroEngine.applyCamera2Overrides(
+                builder = builder,
+                availableEdgeModes = holder.availableEdgeModes,
+                availableNrModes = holder.availableNoiseReductionModes,
+                availableHotPixelModes = holder.availableHotPixelModes,
+                availableSceneModes = holder.availableSceneModes,
+                supportedTonemapModes = holder.supportedTonemapModes,
+                maxTonemapCurvePoints = holder.maxTonemapCurvePoints,
+                allowCustomTonemapCurve = auto || (contrastVal in 0.98f..1.02f)
+            )
         }
     }
 
@@ -5444,6 +5520,14 @@ fun CameraScreen(
                 chars.get(CameraCharacteristics.TONEMAP_AVAILABLE_TONE_MAP_MODES) ?: intArrayOf()
             holder.availableAfModes =
                 chars.get(CameraCharacteristics.CONTROL_AF_AVAILABLE_MODES) ?: intArrayOf()
+            holder.availableEdgeModes =
+                chars.get(CameraCharacteristics.EDGE_AVAILABLE_EDGE_MODES) ?: intArrayOf()
+            holder.availableNoiseReductionModes =
+                chars.get(CameraCharacteristics.NOISE_REDUCTION_AVAILABLE_NOISE_REDUCTION_MODES) ?: intArrayOf()
+            holder.availableHotPixelModes =
+                chars.get(CameraCharacteristics.HOT_PIXEL_AVAILABLE_HOT_PIXEL_MODES) ?: intArrayOf()
+            holder.availableSceneModes =
+                chars.get(CameraCharacteristics.CONTROL_AVAILABLE_SCENE_MODES) ?: intArrayOf()
             val minFocusDist = chars.get(CameraCharacteristics.LENS_INFO_MINIMUM_FOCUS_DISTANCE) ?: 0f
             val focusCalib = chars.get(CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION)
                 ?: CameraCharacteristics.LENS_INFO_FOCUS_DISTANCE_CALIBRATION_UNCALIBRATED
@@ -7094,6 +7178,25 @@ fun CameraScreen(
                             }
                         )
                     }
+
+                    TopBadgeButton(
+                        text = stringResource(R.string.badge_process_zero),
+                        active = processZeroEnabled,
+                        accentColor = IrPalette.IrEmerald,
+                        enabled = cameraReady,
+                        onClick = {
+                            processZeroEnabled = !processZeroEnabled
+                            sharedPrefs.edit { putBoolean("process_zero_enabled", processZeroEnabled) }
+                            updatePreviewSettings()
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showStatus(
+                                context.getString(
+                                    if (processZeroEnabled) R.string.status_process_zero_on
+                                    else R.string.status_process_zero_off
+                                )
+                            )
+                        }
+                    )
                 }
 
                 if (hasFlash) {
@@ -7862,6 +7965,49 @@ fun CameraScreen(
                     }
                 }
 
+                // Optik Odak Büyüteci (Focus Loupe — 2x / 4x + canlı keskinlik ölçer)
+                run {
+                    val loupeDiopters = (minFocusDistance * (1f - manualFocusSlider).coerceIn(0f, 1f).pow(2f))
+                        .coerceIn(0f, minFocusDistance)
+                    val loupeMacroShort = stringResource(R.string.focus_macro_short)
+                    val loupeFocusBadge = when {
+                        !manualFocusActive -> "AF"
+                        loupeDiopters <= 0.05f || manualFocusSlider >= 0.985f -> "∞"
+                        manualFocusSlider <= 0.02f -> loupeMacroShort
+                        focusDistanceCalibrated -> {
+                            val meters = 1f / loupeDiopters.coerceAtLeast(0.05f)
+                            if (meters >= 1.0f) String.format(appLocale, "%.1fm", meters)
+                            else "${(meters * 100f).roundToInt()}cm"
+                        }
+                        else -> "${(manualFocusSlider * 100f).roundToInt()}%"
+                    }
+                    FocusLoupeOverlay(
+                        visible = liveFocusLoupeVisible,
+                        loupeBitmap = focusLoupeBitmap,
+                        targetNorm = focusLoupeTargetNorm,
+                        zoomFactor = focusLoupeZoom,
+                        sharpnessScore = focusLoupeSharpness,
+                        focusBadge = loupeFocusBadge,
+                        viewfinderWidth = maxWidth,
+                        viewfinderHeight = maxHeight,
+                        onTargetNormChange = { next -> focusLoupeTargetNorm = next },
+                        onToggleZoom = {
+                            focusLoupeZoom = if (focusLoupeZoom < 3f) 4f else 2f
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            showStatus(
+                                context.getString(
+                                    R.string.status_focus_loupe_zoom_fmt,
+                                    focusLoupeZoom.roundToInt()
+                                )
+                            )
+                        },
+                        onClose = {
+                            focusLoupeEnabled = false
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                    )
+                }
+
                 // Zamanlayıcı geri sayım göstergesi
                 if (timerCountdown > 0) {
                     Box(
@@ -8213,6 +8359,40 @@ fun CameraScreen(
                                 Text(
                                     text = "PK",
                                     color = if (focusPeakingEnabled) IrPalette.IrAmber else IrPalette.TextSecondary,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+
+                            Box(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(
+                                        if (focusLoupeEnabled) IrPalette.IrCyan.copy(alpha = 0.22f)
+                                        else Color.White.copy(alpha = 0.06f)
+                                    )
+                                    .border(
+                                        0.8.dp,
+                                        if (focusLoupeEnabled) IrPalette.IrCyan else IrPalette.BorderSubtle,
+                                        RoundedCornerShape(8.dp)
+                                    )
+                                    .clickable(enabled = cameraReady) {
+                                        focusLoupeEnabled = !focusLoupeEnabled
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        showStatus(
+                                            context.getString(
+                                                if (focusLoupeEnabled) R.string.status_focus_loupe_on
+                                                else R.string.status_focus_loupe_off
+                                            )
+                                        )
+                                    }
+                                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = "${focusLoupeZoom.roundToInt()}×",
+                                    color = if (focusLoupeEnabled) IrPalette.IrCyan else IrPalette.TextSecondary,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = FontFamily.Monospace
@@ -11381,6 +11561,24 @@ fun CameraScreen(
                                 }
                             )
                         }
+                    }
+                    item(key = "tool_process_zero") {
+                        SettingsToggleRow(
+                            label = stringResource(R.string.settings_process_zero),
+                            checked = processZeroEnabled,
+                            accentColor = IrPalette.IrEmerald,
+                            onToggle = {
+                                processZeroEnabled = !processZeroEnabled
+                                sharedPrefs.edit { putBoolean("process_zero_enabled", processZeroEnabled) }
+                                updatePreviewSettings()
+                                showStatus(
+                                    context.getString(
+                                        if (processZeroEnabled) R.string.status_process_zero_on
+                                        else R.string.status_process_zero_off
+                                    )
+                                )
+                            }
+                        )
                     }
                     if (supportsOis || supportsVideoEis) {
                         item(key = "tool_stabilization") {

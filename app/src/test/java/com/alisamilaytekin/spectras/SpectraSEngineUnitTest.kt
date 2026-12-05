@@ -330,4 +330,90 @@ class SpectraSEngineUnitTest {
         assertEquals(snap(1f), capped.undo())
         assertNull(capped.undo()) // snap(0f) evicted
     }
+
+    @Test
+    fun processZeroResolvesLeastIntrusiveIspModes() {
+        assertEquals(
+            ProcessZeroEngine.EDGE_OFF,
+            ProcessZeroEngine.resolveEdgeMode(intArrayOf(ProcessZeroEngine.EDGE_FAST, ProcessZeroEngine.EDGE_OFF))
+        )
+        assertEquals(
+            ProcessZeroEngine.EDGE_ZSL,
+            ProcessZeroEngine.resolveEdgeMode(intArrayOf(ProcessZeroEngine.EDGE_FAST, ProcessZeroEngine.EDGE_ZSL))
+        )
+        assertEquals(
+            ProcessZeroEngine.EDGE_FAST,
+            ProcessZeroEngine.resolveEdgeMode(intArrayOf(ProcessZeroEngine.EDGE_FAST))
+        )
+
+        assertEquals(
+            ProcessZeroEngine.NR_OFF,
+            ProcessZeroEngine.resolveNoiseReductionMode(intArrayOf(ProcessZeroEngine.NR_FAST, ProcessZeroEngine.NR_OFF))
+        )
+        assertEquals(
+            ProcessZeroEngine.NR_MINIMAL,
+            ProcessZeroEngine.resolveNoiseReductionMode(intArrayOf(ProcessZeroEngine.NR_FAST, ProcessZeroEngine.NR_MINIMAL))
+        )
+        assertEquals(
+            ProcessZeroEngine.NR_FAST,
+            ProcessZeroEngine.resolveNoiseReductionMode(intArrayOf(ProcessZeroEngine.NR_FAST))
+        )
+    }
+
+    @Test
+    fun processZeroFilmicTonemapCurveIsMonotonicAndBounded() {
+        val pts = ProcessZeroEngine.buildProcessZeroCurvePoints(33)
+        assertEquals(66, pts.size)
+        assertEquals(0f, pts[0], 1e-6f)
+        assertEquals(0f, pts[1], 1e-6f)
+        assertEquals(1f, pts[pts.size - 2], 1e-6f)
+        assertEquals(1f, pts[pts.size - 1], 1e-6f)
+
+        var prevX = -1f
+        var prevY = -1f
+        for (i in 0 until 33) {
+            val x = pts[i * 2]
+            val y = pts[i * 2 + 1]
+            assertTrue("x finite & in [0,1]", x.isFinite() && x in 0f..1f)
+            assertTrue("y finite & in [0,1]", y.isFinite() && y in 0f..1f)
+            assertTrue("x strictly increasing", x > prevX)
+            assertTrue("y monotonic non-decreasing", y >= prevY)
+            prevX = x
+            prevY = y
+        }
+    }
+
+    @Test
+    fun focusLoupeCropBoundsClampSafelyInsideSource() {
+        val center2x = FocusLoupeMath.computeLoupeCropRect(400, 600, 0.5f, 0.5f, 2f)
+        assertEquals(200, center2x.size)
+        assertEquals(100, center2x.left)
+        assertEquals(200, center2x.top)
+
+        val cornerTopLeft = FocusLoupeMath.computeLoupeCropRect(400, 600, 0f, 0f, 4f)
+        assertEquals(100, cornerTopLeft.size)
+        assertEquals(0, cornerTopLeft.left)
+        assertEquals(0, cornerTopLeft.top)
+
+        val cornerBottomRight = FocusLoupeMath.computeLoupeCropRect(400, 600, 1f, 1f, 4f)
+        assertEquals(100, cornerBottomRight.size)
+        assertEquals(300, cornerBottomRight.left)
+        assertEquals(500, cornerBottomRight.top)
+    }
+
+    @Test
+    fun focusLoupeSharpnessScoreDistinguishesFlatVsSharpEdges() {
+        val w = 16
+        val h = 16
+        val flat = FloatArray(w * h) { 0.5f }
+        val sharp = FloatArray(w * h) { idx ->
+            val x = idx % w
+            val y = idx / w
+            if ((x + y) % 2 == 0) 0.9f else 0.1f
+        }
+        val flatScore = FocusLoupeMath.computeFocusSharpnessScore(flat, w, h)
+        val sharpScore = FocusLoupeMath.computeFocusSharpnessScore(sharp, w, h)
+        assertEquals(0f, flatScore, 1e-4f)
+        assertTrue("Sharp checkerboard should score much higher than flat ($sharpScore)", sharpScore > 60f)
+    }
 }

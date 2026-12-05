@@ -423,4 +423,11 @@
     <string name="status_video_export_cancelled">비디오 내보내기가 취소되었습니다</string>
     <string name="status_video_fps_fmt">비디오 프레임률: %1$d fps</string>
     <string name="video_trim_range">자르기: %1$s – %2$s</string>
+    <string name="badge_process_zero">P0</string>
+    <string name="settings_process_zero">Process Zero (자연 센서)</string>
+    <string name="status_process_zero_on">Process Zero 켜짐 — 자연 센서 출력</string>
+    <string name="status_process_zero_off">Process Zero 꺼짐</string>
+    <string name="status_focus_loupe_on">초점 확대경 켜짐</string>
+    <string name="status_focus_loupe_off">초점 확대경 꺼짐</string>
+    <string name="status_focus_loupe_zoom_fmt">초점 확대경: %1$d×</string>
 </resources>

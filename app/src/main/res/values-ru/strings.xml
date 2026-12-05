@@ -423,4 +423,11 @@
     <string name="status_video_export_cancelled">Экспорт видео отменён</string>
     <string name="status_video_fps_fmt">Частота кадров видео: %1$d к/с</string>
     <string name="video_trim_range">Обрезка: %1$s – %2$s</string>
+    <string name="badge_process_zero">P0</string>
+    <string name="settings_process_zero">Process Zero (Естественный ISP)</string>
+    <string name="status_process_zero_on">Process Zero включён — естественный вывод сенсора</string>
+    <string name="status_process_zero_off">Process Zero выключен</string>
+    <string name="status_focus_loupe_on">Лупа фокусировки включена</string>
+    <string name="status_focus_loupe_off">Лупа фокусировки выключена</string>
+    <string name="status_focus_loupe_zoom_fmt">Лупа фокусировки: %1$d×</string>
 </resources>

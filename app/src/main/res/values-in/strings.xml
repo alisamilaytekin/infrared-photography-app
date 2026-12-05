@@ -423,4 +423,11 @@
     <string name="status_video_export_cancelled">Ekspor video dibatalkan</string>
     <string name="status_video_fps_fmt">Laju bingkai video: %1$d fps</string>
     <string name="video_trim_range">Potong: %1$s – %2$s</string>
+    <string name="badge_process_zero">P0</string>
+    <string name="settings_process_zero">Process Zero (ISP Alami)</string>
+    <string name="status_process_zero_on">Process Zero aktif — output sensor alami</string>
+    <string name="status_process_zero_off">Process Zero nonaktif</string>
+    <string name="status_focus_loupe_on">Kaca pembesar fokus aktif</string>
+    <string name="status_focus_loupe_off">Kaca pembesar fokus nonaktif</string>
+    <string name="status_focus_loupe_zoom_fmt">Kaca pembesar fokus: %1$d×</string>
 </resources>

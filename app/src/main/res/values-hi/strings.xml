@@ -290,7 +290,7 @@
     <string name="showcase_drag_hint">लाइव आज़माने के लिए कलर टेबल पर उंगली घुमाएँ</string>
     <string name="showcase_cta_camera">लाइव कैमरे में आज़माएँ</string>
     <string name="showcase_cta_photo">फ़ोटो चुनें</string>
-    <string name="showcase_cta_modes">सभी 4 मोड</string>
+    <string name="showcase_cta_modes">सभी 3 मोड</string>
     <string name="showcase_idea_outfit">कपड़े</string>
     <string name="showcase_idea_car">कार</string>
     <string name="showcase_idea_flower">फूल</string>
@@ -458,4 +458,9 @@
     <string name="spatial_mask_outside">बाहर</string>
     <string name="spatial_mask_drag_hint">फोटो पर गोला खींचें</string>
     <string name="spatial_mask_radius">R %1$d%%</string>
+    <string name="lr_nav_edit">संपादित करें</string>
+    <string name="lr_action_done">पूर्ण</string>
+    <string name="lr_menu_histogram">हिस्टोग्राम</string>
+    <string name="lr_tab_effects">प्रभाव</string>
+    <string name="pro_mod_uniformity_label">एकरूपता</string>
 </resources>

@@ -290,7 +290,7 @@
     <string name="showcase_drag_hint">Проведите пальцем по палитре, чтобы попробовать</string>
     <string name="showcase_cta_camera">Открыть в Камере</string>
     <string name="showcase_cta_photo">Выбрать Фото</string>
-    <string name="showcase_cta_modes">Все 4 Режима</string>
+    <string name="showcase_cta_modes">Все 3 режима</string>
     <string name="showcase_idea_outfit">Одежда</string>
     <string name="showcase_idea_car">Авто</string>
     <string name="showcase_idea_flower">Цветы</string>
@@ -458,4 +458,9 @@
     <string name="spatial_mask_outside">Снаружи</string>
     <string name="spatial_mask_drag_hint">Перетащите круг на фото</string>
     <string name="spatial_mask_radius">R %1$d%%</string>
+    <string name="lr_nav_edit">Правка</string>
+    <string name="lr_action_done">Готово</string>
+    <string name="lr_menu_histogram">Гистограмма</string>
+    <string name="lr_tab_effects">Эффекты</string>
+    <string name="pro_mod_uniformity_label">Однородность</string>
 </resources>

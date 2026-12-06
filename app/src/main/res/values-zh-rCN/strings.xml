@@ -290,7 +290,7 @@
     <string name="showcase_drag_hint">在下方连续色板上滑动手指，立即体验</string>
     <string name="showcase_cta_camera">进入实时换色相机</string>
     <string name="showcase_cta_photo">选择照片</string>
-    <string name="showcase_cta_modes">查看全部 4 种模式</string>
+    <string name="showcase_cta_modes">全部3种模式</string>
     <string name="showcase_idea_outfit">服饰穿搭</string>
     <string name="showcase_idea_car">汽车改色</string>
     <string name="showcase_idea_flower">鲜花风景</string>
@@ -458,4 +458,9 @@
     <string name="spatial_mask_outside">外部</string>
     <string name="spatial_mask_drag_hint">在照片上拖动圆圈</string>
     <string name="spatial_mask_radius">R %1$d%%</string>
+    <string name="lr_nav_edit">编辑</string>
+    <string name="lr_action_done">完成</string>
+    <string name="lr_menu_histogram">直方图</string>
+    <string name="lr_tab_effects">效果</string>
+    <string name="pro_mod_uniformity_label">均匀度</string>
 </resources>

@@ -31,9 +31,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.ui.platform.LocalDensity
@@ -118,29 +121,41 @@ internal fun SplitWipeTogglePill(
 ) {
     Row(
         modifier = modifier
+            .height(32.dp)
             .clip(RoundedCornerShape(50))
-            .background(if (active) IrPalette.IrTeal else IrPalette.HudScrim)
+            .background(if (active) LightroomTokens.AccentBlue else Color(0xCC161618))
             .border(
-                0.8.dp,
-                if (active) IrPalette.IrTeal else Color.White.copy(alpha = 0.20f),
+                0.7.dp,
+                if (active) LightroomTokens.AccentBlue else LightroomTokens.ButtonBorder,
                 RoundedCornerShape(50)
             )
             .clickable { onToggle() }
-            .padding(horizontal = 9.dp, vertical = 5.dp),
+            .padding(horizontal = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
-        Text(
-            text = "◧",
-            color = if (active) Color.Black else IrPalette.IrTeal,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.Bold
-        )
+        Canvas(modifier = Modifier.size(13.dp)) {
+            val w = size.width
+            val h = size.height
+            val sw = 1.4.dp.toPx()
+            drawRoundRect(
+                color = LightroomTokens.TextPrimary,
+                topLeft = Offset(1f, 1f),
+                size = Size(w - 2f, h - 2f),
+                cornerRadius = CornerRadius(2.5.dp.toPx(), 2.5.dp.toPx()),
+                style = Stroke(sw)
+            )
+            drawRect(
+                color = LightroomTokens.TextPrimary.copy(alpha = 0.75f),
+                topLeft = Offset(1f, 1f),
+                size = Size((w - 2f) * 0.5f, h - 2f)
+            )
+        }
         Text(
             text = stringResource(R.string.split_wipe_btn),
-            color = if (active) Color.Black else IrPalette.TextPrimary,
-            fontSize = 11.sp,
-            fontWeight = FontWeight.SemiBold,
+            color = LightroomTokens.TextPrimary,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium,
             maxLines = 1,
             softWrap = false
         )

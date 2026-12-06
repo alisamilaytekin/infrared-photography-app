@@ -290,7 +290,7 @@
     <string name="showcase_drag_hint">Desliza el dedo por la tabla de color para probar</string>
     <string name="showcase_cta_camera">Probar en Cámara Viva</string>
     <string name="showcase_cta_photo">Elegir Foto</string>
-    <string name="showcase_cta_modes">Los 4 Modos</string>
+    <string name="showcase_cta_modes">Los 3 modos</string>
     <string name="showcase_idea_outfit">Ropa</string>
     <string name="showcase_idea_car">Autos</string>
     <string name="showcase_idea_flower">Flores</string>
@@ -458,4 +458,9 @@
     <string name="spatial_mask_outside">Fuera</string>
     <string name="spatial_mask_drag_hint">Arrastra el círculo en la foto</string>
     <string name="spatial_mask_radius">R %1$d%%</string>
+    <string name="lr_nav_edit">Editar</string>
+    <string name="lr_action_done">Listo</string>
+    <string name="lr_menu_histogram">Histograma</string>
+    <string name="lr_tab_effects">Efectos</string>
+    <string name="pro_mod_uniformity_label">Uniformidad</string>
 </resources>

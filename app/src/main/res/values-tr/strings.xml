@@ -290,7 +290,7 @@
     <string name="showcase_drag_hint">Denemek için renk tablosunda parmağını gezdir</string>
     <string name="showcase_cta_camera">Canlı Kamerada Değiştir</string>
     <string name="showcase_cta_photo">Fotoğraf Seç</string>
-    <string name="showcase_cta_modes">Tüm 4 Mod</string>
+    <string name="showcase_cta_modes">Tüm 3 Mod</string>
     <string name="showcase_idea_outfit">Elbise &amp; Kıyafet</string>
     <string name="showcase_idea_car">Araba Rengi</string>
     <string name="showcase_idea_flower">Çiçek &amp; Doğa</string>
@@ -458,4 +458,9 @@
     <string name="spatial_mask_outside">Dışı</string>
     <string name="spatial_mask_drag_hint">Fotoğrafta daireyi sürükle</string>
     <string name="spatial_mask_radius">R %1$d%%</string>
+    <string name="lr_nav_edit">Düzenle</string>
+    <string name="lr_action_done">Bitti</string>
+    <string name="lr_menu_histogram">Histogram</string>
+    <string name="lr_tab_effects">Efektler</string>
+    <string name="pro_mod_uniformity_label">Homojenlik</string>
 </resources>

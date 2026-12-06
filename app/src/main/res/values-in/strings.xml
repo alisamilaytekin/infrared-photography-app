@@ -290,7 +290,7 @@
     <string name="showcase_drag_hint">Geser jari di tabel warna untuk coba langsung</string>
     <string name="showcase_cta_camera">Coba di Kamera Live</string>
     <string name="showcase_cta_photo">Pilih Foto</string>
-    <string name="showcase_cta_modes">Semua 4 Mode</string>
+    <string name="showcase_cta_modes">Semua 3 Mode</string>
     <string name="showcase_idea_outfit">Pakaian</string>
     <string name="showcase_idea_car">Mobil</string>
     <string name="showcase_idea_flower">Bunga</string>
@@ -458,4 +458,9 @@
     <string name="spatial_mask_outside">Luar</string>
     <string name="spatial_mask_drag_hint">Geser lingkaran di foto</string>
     <string name="spatial_mask_radius">R %1$d%%</string>
+    <string name="lr_nav_edit">Edit</string>
+    <string name="lr_action_done">Selesai</string>
+    <string name="lr_menu_histogram">Histogram</string>
+    <string name="lr_tab_effects">Efek</string>
+    <string name="pro_mod_uniformity_label">Keseragaman</string>
 </resources>

@@ -290,7 +290,7 @@
     <string name="showcase_drag_hint">아래 색상표 위를 드래그해 직접 체험해 보세요</string>
     <string name="showcase_cta_camera">라이브 카메라로 시작</string>
     <string name="showcase_cta_photo">사진 선택</string>
-    <string name="showcase_cta_modes">4가지 모드 보기</string>
+    <string name="showcase_cta_modes">3가지 모드 모두</string>
     <string name="showcase_idea_outfit">의상</string>
     <string name="showcase_idea_car">자동차</string>
     <string name="showcase_idea_flower">꽃 &amp; 자연</string>
@@ -458,4 +458,9 @@
     <string name="spatial_mask_outside">바깥쪽</string>
     <string name="spatial_mask_drag_hint">사진에서 원을 드래그</string>
     <string name="spatial_mask_radius">R %1$d%%</string>
+    <string name="lr_nav_edit">편집</string>
+    <string name="lr_action_done">완료</string>
+    <string name="lr_menu_histogram">히스토그램</string>
+    <string name="lr_tab_effects">효과</string>
+    <string name="pro_mod_uniformity_label">균일도</string>
 </resources>

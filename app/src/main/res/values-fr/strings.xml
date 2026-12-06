@@ -290,7 +290,7 @@
     <string name="showcase_drag_hint">Glissez sur la palette pour essayer en direct</string>
     <string name="showcase_cta_camera">Essayer en Caméra Directe</string>
     <string name="showcase_cta_photo">Choisir une Photo</string>
-    <string name="showcase_cta_modes">Les 4 Modes</string>
+    <string name="showcase_cta_modes">Les 3 modes</string>
     <string name="showcase_idea_outfit">Tenues</string>
     <string name="showcase_idea_car">Voitures</string>
     <string name="showcase_idea_flower">Fleurs</string>
@@ -458,4 +458,9 @@
     <string name="spatial_mask_outside">Extérieur</string>
     <string name="spatial_mask_drag_hint">Glissez le cercle sur la photo</string>
     <string name="spatial_mask_radius">R %1$d%%</string>
+    <string name="lr_nav_edit">Modifier</string>
+    <string name="lr_action_done">Terminé</string>
+    <string name="lr_menu_histogram">Histogramme</string>
+    <string name="lr_tab_effects">Effets</string>
+    <string name="pro_mod_uniformity_label">Uniformité</string>
 </resources>

@@ -290,7 +290,7 @@
     <string name="showcase_drag_hint">مرّر إصبعك على لوحة الألوان للتجربة المباشرة</string>
     <string name="showcase_cta_camera">جرّب في الكاميرا المباشرة</string>
     <string name="showcase_cta_photo">اختر صورة</string>
-    <string name="showcase_cta_modes">كل الأوضاع الأربعة</string>
+    <string name="showcase_cta_modes">كل الأوضاع الثلاثة</string>
     <string name="showcase_idea_outfit">الملابس</string>
     <string name="showcase_idea_car">السيارات</string>
     <string name="showcase_idea_flower">الزهور</string>
@@ -458,4 +458,9 @@
     <string name="spatial_mask_outside">خارج</string>
     <string name="spatial_mask_drag_hint">اسحب الدائرة على الصورة</string>
     <string name="spatial_mask_radius">ن %1$d%%</string>
+    <string name="lr_nav_edit">تعديل</string>
+    <string name="lr_action_done">تم</string>
+    <string name="lr_menu_histogram">الرسم البياني</string>
+    <string name="lr_tab_effects">تأثيرات</string>
+    <string name="pro_mod_uniformity_label">التجانس</string>
 </resources>

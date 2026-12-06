@@ -290,7 +290,7 @@
     <string name="showcase_drag_hint">カラーテーブルをなぞって体験しよう</string>
     <string name="showcase_cta_camera">ライブカメラで試す</string>
     <string name="showcase_cta_photo">写真を選ぶ</string>
-    <string name="showcase_cta_modes">全4モードを見る</string>
+    <string name="showcase_cta_modes">全3モード</string>
     <string name="showcase_idea_outfit">ファッション</string>
     <string name="showcase_idea_car">車</string>
     <string name="showcase_idea_flower">花・自然</string>
@@ -458,4 +458,9 @@
     <string name="spatial_mask_outside">外側</string>
     <string name="spatial_mask_drag_hint">写真上で円をドラッグ</string>
     <string name="spatial_mask_radius">R %1$d%%</string>
+    <string name="lr_nav_edit">編集</string>
+    <string name="lr_action_done">完了</string>
+    <string name="lr_menu_histogram">ヒストグラム</string>
+    <string name="lr_tab_effects">効果</string>
+    <string name="pro_mod_uniformity_label">均一性</string>
 </resources>

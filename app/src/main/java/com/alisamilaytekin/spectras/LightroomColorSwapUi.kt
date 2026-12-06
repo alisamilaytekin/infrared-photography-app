@@ -4,24 +4,17 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -31,25 +24,18 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
-import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -70,10 +56,8 @@ internal enum class ColorSwapProTab {
 }
 
 /**
- * Adobe Lightroom Android-inspired sleek gradient slider:
- * - Compact 34dp vertical rhythm (allows Hue + Sat + Lum or Kelvin + Tint side-by-side without extra sub-tabs)
- * - Crisp 3.5dp gradient track with centered zero-notch on bipolar ranges
- * - Tap label or value badge to reset smoothly to [defaultValue] with haptic feedback
+ * Backwards-compatible alias delegating directly to the canonical [LightroomSlider]
+ * in [SpectraDesignSystem.kt] so every slider shares identical hollow white ring + blue underline craft.
  */
 @Composable
 internal fun LightroomSlimSlider(
@@ -86,158 +70,40 @@ internal fun LightroomSlimSlider(
     enabled: Boolean = true,
     isModified: Boolean = abs(value - defaultValue) > 0.01f,
     snapTolerance: Float = 0f,
-    accentColor: Color = IrPalette.IrTeal,
+    @Suppress("UNUSED_PARAMETER") accentColor: Color = LightroomTokens.AccentBlue,
     onDraggingChange: (Boolean) -> Unit = {},
     onReset: () -> Unit,
     onValueChange: (Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
-    val haptic = LocalHapticFeedback.current
-    val latestEnabled by rememberUpdatedState(enabled)
-    val latestOnDrag by rememberUpdatedState(onDraggingChange)
-    val latestOnChange by rememberUpdatedState(onValueChange)
-    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
-    val norm = ((value - valueRange.start) / span).coerceIn(0f, 1f)
-    val defaultNorm = ((defaultValue - valueRange.start) / span).coerceIn(0f, 1f)
-
-    Column(
-        modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .clickable(enabled = enabled && isModified) {
-                        onReset()
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    }
-                    .padding(horizontal = 2.dp, vertical = 1.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                Text(
-                    text = label,
-                    color = if (isModified) IrPalette.TextPrimary else IrPalette.TextSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = if (isModified) FontWeight.SemiBold else FontWeight.Medium,
-                    maxLines = 1
-                )
-                if (isModified) {
-                    Box(
-                        modifier = Modifier
-                            .size(5.dp)
-                            .clip(CircleShape)
-                            .background(accentColor)
-                    )
-                }
-            }
-            Text(
-                text = valueText,
-                color = if (isModified) accentColor else IrPalette.TextSecondary,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
-                fontFamily = FontFamily.Monospace,
-                modifier = Modifier
-                    .clip(RoundedCornerShape(4.dp))
-                    .clickable(enabled = enabled && isModified) {
-                        onReset()
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    }
-                    .padding(horizontal = 3.dp, vertical = 1.dp)
-            )
-        }
-
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(24.dp)
-                .pointerInput(valueRange.start, valueRange.endInclusive, defaultValue, snapTolerance) {
-                    awaitEachGesture {
-                        val down = awaitFirstDown(requireUnconsumed = false)
-                        if (!latestEnabled) return@awaitEachGesture
-                        latestOnDrag(true)
-                        val w = size.width.coerceAtLeast(1).toFloat()
-                        fun applyX(x: Float) {
-                            val t = (x / w).coerceIn(0f, 1f)
-                            var v = valueRange.start + t * span
-                            if (snapTolerance > 0f && abs(v - defaultValue) <= snapTolerance) {
-                                v = defaultValue
-                            }
-                            latestOnChange(v.coerceIn(valueRange.start, valueRange.endInclusive))
-                        }
-                        applyX(down.position.x)
-                        down.consume()
-                        drag(down.id) { change ->
-                            applyX(change.position.x)
-                            change.consume()
-                        }
-                        latestOnDrag(false)
-                    }
-                },
-            contentAlignment = Alignment.Center
-        ) {
-            Canvas(modifier = Modifier.fillMaxSize()) {
-                val trackH = 3.5.dp.toPx()
-                val cy = size.height * 0.5f
-                val padX = 7.dp.toPx()
-                val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
-
-                drawRoundRect(
-                    brush = gradient,
-                    topLeft = Offset(padX, cy - trackH * 0.5f),
-                    size = Size(usableW, trackH),
-                    cornerRadius = CornerRadius(trackH, trackH),
-                    alpha = if (enabled) 0.92f else 0.35f
-                )
-
-                // Subtle center / default tick mark
-                if (defaultNorm in 0.05f..0.95f) {
-                    val tickX = padX + defaultNorm * usableW
-                    drawLine(
-                        color = Color.White.copy(alpha = 0.55f),
-                        start = Offset(tickX, cy - 5.dp.toPx()),
-                        end = Offset(tickX, cy + 5.dp.toPx()),
-                        strokeWidth = 1.dp.toPx()
-                    )
-                }
-
-                val thumbX = padX + norm * usableW
-                drawCircle(
-                    color = Color.Black.copy(alpha = 0.45f),
-                    radius = 7.5.dp.toPx(),
-                    center = Offset(thumbX, cy + 0.8.dp.toPx())
-                )
-                drawCircle(
-                    color = if (isModified) Color.White else Color(0xFFE2E8F0),
-                    radius = 6.5.dp.toPx(),
-                    center = Offset(thumbX, cy)
-                )
-                drawCircle(
-                    color = if (isModified) accentColor else Color(0xFF475569),
-                    radius = 6.5.dp.toPx(),
-                    center = Offset(thumbX, cy),
-                    style = Stroke(width = 1.6.dp.toPx())
-                )
-            }
-        }
-    }
+    LightroomSlider(
+        label = label,
+        valueText = valueText,
+        value = value,
+        defaultValue = defaultValue,
+        valueRange = valueRange,
+        gradient = gradient,
+        enabled = enabled,
+        isModified = isModified,
+        snapTolerance = snapTolerance,
+        onDraggingChange = onDraggingChange,
+        onReset = onReset,
+        onValueChange = onValueChange,
+        modifier = modifier
+    )
 }
 
 /**
  * Unified Adobe Lightroom Android-grade Color Swap Workbench used across:
- * 1. Camera Color Swap Mode (`ColorSwapCameraDeck`)
- * 2. Photo & Video Studio (`EditorTab.COLOR -> ColorPanelMode.PIPET`)
+ * 1. Photo & Video Studio (dedicated top-level Color Swap sheet)
+ * 2. Camera Color Swap Mode (`ColorSwapCameraDeck`)
  * 3. Camera Pro Mode (`ControlTab.RENK -> ColorPanelMode.PIPET`)
  *
- * Enforces the `spectras-lightroom-ui-ux` rules:
- * - Zero stacked Pro toolbars (1 calm header + 1 single-row tool rail + 1 focused workspace)
- * - General users see only Color Table / 3-Slider HSL + Narrow/Balanced/Wide
- * - PRO mode unlocks 5 clean single-focus tabs (Color · Mask · Refine · [Region] · Curves) with modified dots
+ * Strictly obeys DESIGN.md & Unslop rules:
+ * - Zero neon box clutter, zero stacked toolbars, single `#1473E6` accent
+ * - Empty state never auto-explodes a giant curve box; user picks a color or taps Curves intentionally
+ * - PRO mode switches via clean borderless [LightroomUnderlineTabBar]
+ * - Sliders use authentic [LightroomSlider] with hollow white ring & blue value underline
  */
 @Composable
 internal fun LightroomColorSwapWorkbench(
@@ -256,7 +122,7 @@ internal fun LightroomColorSwapWorkbench(
     isCollapsed: Boolean = false,
     onToggleCollapse: () -> Unit = {},
     enabled: Boolean = true,
-    accentColor: Color = IrPalette.IrTeal,
+    @Suppress("UNUSED_PARAMETER") accentColor: Color = LightroomTokens.AccentBlue,
     ghostChromeAlpha: Float = 1f,
     emptyPromptText: String? = null,
     onActivatePipette: () -> Unit,
@@ -274,6 +140,7 @@ internal fun LightroomColorSwapWorkbench(
 
     var colorInputStyle by remember { mutableStateOf(PipetteControlStyle.TABLE) }
     var activeProTab by remember { mutableStateOf(ColorSwapProTab.COLOR) }
+    var showEmptyZones by remember { mutableStateOf(false) }
 
     val safeSlotIdx = activeSlotIndex.coerceIn(0, (MultiSlotColorHelper.slotCount(targetedColor) - 1).coerceAtLeast(0))
     val activeSlot = MultiSlotColorHelper.getSlot(targetedColor, safeSlotIdx)
@@ -282,16 +149,16 @@ internal fun LightroomColorSwapWorkbench(
     }
 
     if (!targetedColor.isActive) {
-        // EMPTY STATE: Clean 3-second comprehension
+        // EMPTY STATE: Clean, calm Lightroom layout — never auto-opens giant curve box!
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
             Text(
                 text = emptyPromptText ?: stringResource(R.string.color_swap_pick_prompt),
-                color = IrPalette.TextSecondary,
-                fontSize = 11.5.sp,
-                lineHeight = 15.sp
+                color = LightroomTokens.TextSecondary,
+                fontSize = 12.sp,
+                lineHeight = 16.sp
             )
 
             Row(
@@ -299,35 +166,29 @@ internal fun LightroomColorSwapWorkbench(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                ActionPillButton(
+                LightroomActionButton(
                     label = if (isPipetteActive) {
                         stringResource(R.string.action_color_pipette_active)
                     } else {
                         stringResource(R.string.action_color_pipette)
                     },
                     selected = isPipetteActive,
-                    accentColor = accentColor,
                     enabled = enabled,
                     modifier = Modifier.weight(1f),
-                    leadingIcon = { tint -> PipetteIcon(tint = tint, modifier = Modifier.size(14.dp)) },
+                    leadingIcon = { tint -> PipetteIcon(tint = tint, modifier = Modifier.size(15.dp)) },
                     onClick = onActivatePipette
                 )
 
-                if (allowProToggle) {
-                    val hasEmptyProZones = colorZones.isModified
-                    LightroomProTogglePill(
-                        isProEnabled = isProEnabled,
-                        hasProModifications = hasEmptyProZones,
-                        enabled = enabled,
-                        onClick = {
-                            onProEnabledChange(!isProEnabled)
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                    )
-                }
+                // Clean optional Curves toggle (only expands Color Zones when explicitly requested)
+                LightroomActionButton(
+                    label = stringResource(R.string.color_table_mode_zones),
+                    selected = showEmptyZones || colorZones.isModified,
+                    enabled = enabled,
+                    onClick = { showEmptyZones = !showEmptyZones }
+                )
             }
 
-            AnimatedVisibility(visible = isProEnabled) {
+            AnimatedVisibility(visible = showEmptyZones) {
                 ColorZonesCurveEditor(
                     colorZones = colorZones,
                     hueBins = hueBins,
@@ -337,38 +198,33 @@ internal fun LightroomColorSwapWorkbench(
                 )
             }
 
+            // Lightroom-style circular color ring quick sources
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                items(QUICK_SOURCE_COLORS, key = { "lr_quick_${it.hue}" }) { src ->
-                    Row(
+                items(QUICK_SOURCE_COLORS, key = { "lr_ring_${it.hue}" }) { src ->
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
-                            .height(30.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(Color.White.copy(alpha = 0.06f))
-                            .border(0.7.dp, Color(src.previewColorInt).copy(alpha = 0.55f), RoundedCornerShape(50))
+                            .clip(RoundedCornerShape(8.dp))
                             .clickable(enabled = enabled) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onQuickSelectSource(src)
                             }
-                            .padding(horizontal = 9.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(Color(src.previewColorInt))
-                                .border(0.7.dp, Color.White.copy(alpha = 0.8f), CircleShape)
+                        LightroomColorRingSwatch(
+                            color = Color(src.previewColorInt),
+                            selected = false,
+                            size = 24.dp,
+                            onClick = { onQuickSelectSource(src) }
                         )
                         Text(
                             text = stringResource(src.labelRes),
-                            color = IrPalette.TextPrimary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
+                            color = LightroomTokens.TextSecondary,
+                            fontSize = 10.sp,
                             maxLines = 1
                         )
                     }
@@ -390,9 +246,9 @@ internal fun LightroomColorSwapWorkbench(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(8.dp)
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        // ROW 1: CALM LIGHTROOM HEADER (Swatches/Slots on left · PRO · Pipette · Clear · Collapse on right)
+        // ROW 1: CALM MONOCHROME HEADER (Swatches/Slots on left · PRO · Pipette · Clear · Collapse on right)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -400,12 +256,11 @@ internal fun LightroomColorSwapWorkbench(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Left: In PRO mode show circular Multi-Slot Swatch Dots; in Standard mode show Source -> Target badge
             if (isProEnabled) {
                 val slotCount = MultiSlotColorHelper.slotCount(targetedColor)
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     modifier = Modifier.weight(1f, fill = false)
                 ) {
                     for (i in 0 until slotCount) {
@@ -419,50 +274,50 @@ internal fun LightroomColorSwapWorkbench(
                         }
                         Row(
                             modifier = Modifier
-                                .height(28.dp)
+                                .height(30.dp)
                                 .clip(RoundedCornerShape(50))
-                                .background(if (isSel) Color.White.copy(alpha = 0.14f) else Color.White.copy(alpha = 0.05f))
+                                .background(if (isSel) LightroomTokens.ElevatedSurface else Color.Transparent)
                                 .border(
-                                    width = if (isSel) 1.2.dp else 0.6.dp,
-                                    color = if (isSel) accentColor else Color.White.copy(alpha = 0.18f),
+                                    width = if (isSel) 1.dp else 0.6.dp,
+                                    color = if (isSel) Color.White.copy(alpha = 0.75f) else LightroomTokens.Hairline,
                                     shape = RoundedCornerShape(50)
                                 )
                                 .clickable(enabled = enabled) {
                                     onSelectSlot(i)
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
-                                .padding(horizontal = if (isSel && slotCount > 1) 7.dp else 8.dp),
+                                .padding(horizontal = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
                             Box(
                                 modifier = Modifier
-                                    .size(11.dp)
+                                    .size(12.dp)
                                     .clip(CircleShape)
                                     .background(dotColor)
                                     .border(0.8.dp, Color.White.copy(alpha = 0.85f), CircleShape)
                             )
                             Text(
                                 text = "${i + 1}",
-                                color = if (isSel) Color.White else IrPalette.TextSecondary,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.Bold
+                                color = if (isSel) LightroomTokens.TextPrimary else LightroomTokens.TextSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.SemiBold
                             )
                             if (isSel && slotCount > 1) {
-                                Text(
-                                    text = "×",
-                                    color = IrPalette.IrCoral,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
+                                Box(
                                     modifier = Modifier
+                                        .size(18.dp)
+                                        .clip(CircleShape)
                                         .clickable(enabled = enabled) {
                                             val (nextRoot, nextIdx) = MultiSlotColorHelper.removeSlot(targetedColor, i)
                                             onUpdateTargetedColor(nextRoot)
                                             onSelectSlot(nextIdx)
                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        }
-                                        .padding(start = 2.dp)
-                                )
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    LrCloseXIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(11.dp))
+                                }
                             }
                         }
                     }
@@ -470,10 +325,10 @@ internal fun LightroomColorSwapWorkbench(
                     if (slotCount < MultiSlotColorHelper.MAX_SLOTS) {
                         Box(
                             modifier = Modifier
-                                .size(28.dp)
+                                .size(30.dp)
                                 .clip(CircleShape)
-                                .background(accentColor.copy(alpha = 0.15f))
-                                .border(0.8.dp, accentColor.copy(alpha = 0.55f), CircleShape)
+                                .background(LightroomTokens.SubtleSurface)
+                                .border(0.7.dp, LightroomTokens.ButtonBorder, CircleShape)
                                 .clickable(enabled = enabled) {
                                     val (nextRoot, newIdx) = MultiSlotColorHelper.addSlot(targetedColor)
                                     onUpdateTargetedColor(nextRoot)
@@ -484,9 +339,9 @@ internal fun LightroomColorSwapWorkbench(
                         ) {
                             Text(
                                 text = "+",
-                                color = accentColor,
-                                fontSize = 14.sp,
-                                fontWeight = FontWeight.Bold
+                                color = LightroomTokens.TextPrimary,
+                                fontSize = 15.sp,
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -498,9 +353,9 @@ internal fun LightroomColorSwapWorkbench(
                             } else {
                                 getHueName(context, activeSlot.targetHue)
                             },
-                            color = IrPalette.TextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            color = LightroomTokens.TextSecondary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
                             modifier = Modifier.padding(start = 2.dp)
@@ -510,12 +365,12 @@ internal fun LightroomColorSwapWorkbench(
             } else {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                     modifier = Modifier.weight(1f, fill = false)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(15.dp)
+                            .size(16.dp)
                             .clip(CircleShape)
                             .background(
                                 Color(
@@ -523,7 +378,7 @@ internal fun LightroomColorSwapWorkbench(
                                     else hslToArgbInt(activeSlot.targetHue, 0.85f, 0.50f)
                                 )
                             )
-                            .border(1.dp, Color.White.copy(alpha = 0.8f), CircleShape)
+                            .border(1.dp, Color.White.copy(alpha = 0.85f), CircleShape)
                     )
                     if (hasShift) {
                         val targetDotColor = if (activeSlot.deltaSat <= -0.85f) {
@@ -531,13 +386,12 @@ internal fun LightroomColorSwapWorkbench(
                         } else {
                             Color(hslToArgbInt(shiftedHue, 0.92f, (0.50f + activeSlot.deltaLum * 0.45f).coerceIn(0.24f, 0.80f)))
                         }
-                        Text("→", color = IrPalette.TextTertiary, fontSize = 11.sp)
                         Box(
                             modifier = Modifier
-                                .size(15.dp)
+                                .size(16.dp)
                                 .clip(CircleShape)
                                 .background(targetDotColor)
-                                .border(1.dp, Color.White.copy(alpha = 0.9f), CircleShape)
+                                .border(1.2.dp, Color.White, CircleShape)
                         )
                     }
                     Text(
@@ -553,8 +407,8 @@ internal fun LightroomColorSwapWorkbench(
                             else ->
                                 getHueName(context, activeSlot.targetHue)
                         },
-                        color = IrPalette.TextPrimary,
-                        fontSize = 12.sp,
+                        color = LightroomTokens.TextPrimary,
+                        fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
@@ -562,27 +416,26 @@ internal fun LightroomColorSwapWorkbench(
                 }
             }
 
-            // Right action cluster (max 4 clean, comfortable hit targets)
+            // Right monochrome action cluster
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 if (isMaskPreviewActive) {
                     Box(
                         modifier = Modifier
-                            .height(28.dp)
+                            .height(30.dp)
                             .clip(RoundedCornerShape(8.dp))
-                            .background(IrPalette.IrTeal.copy(alpha = 0.22f))
-                            .border(0.8.dp, IrPalette.IrTeal, RoundedCornerShape(8.dp))
+                            .background(LightroomTokens.AccentBlue)
                             .clickable(enabled = enabled) { onMaskPreviewChange(false) }
-                            .padding(horizontal = 7.dp),
+                            .padding(horizontal = 9.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = stringResource(R.string.mask_preview_label),
-                            color = IrPalette.IrTeal,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
+                            color = LightroomTokens.TextPrimary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
@@ -592,7 +445,6 @@ internal fun LightroomColorSwapWorkbench(
                         isProEnabled = isProEnabled,
                         hasProModifications = hasAnyProExtras,
                         enabled = enabled,
-                        compact = true,
                         onClick = {
                             val nextPro = !isProEnabled
                             onProEnabledChange(nextPro)
@@ -605,41 +457,34 @@ internal fun LightroomColorSwapWorkbench(
                     )
                 }
 
-                // Pipette re-pick button
+                // Minimal monochrome pipette button
                 Box(
                     modifier = Modifier
-                        .size(30.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(accentColor.copy(alpha = 0.16f))
-                        .border(0.7.dp, accentColor.copy(alpha = 0.5f), RoundedCornerShape(9.dp))
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(LightroomTokens.SubtleSurface)
                         .clickable(enabled = enabled, onClick = onActivatePipette),
                     contentAlignment = Alignment.Center
                 ) {
-                    PipetteIcon(tint = accentColor, modifier = Modifier.size(14.dp))
+                    PipetteIcon(tint = LightroomTokens.TextPrimary, modifier = Modifier.size(15.dp))
                 }
 
-                // Clear / remove color swap button
+                // Minimal monochrome clear button
                 Box(
                     modifier = Modifier
-                        .height(30.dp)
-                        .clip(RoundedCornerShape(9.dp))
-                        .background(IrPalette.IrCoral.copy(alpha = 0.12f))
+                        .size(32.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(LightroomTokens.SubtleSurface)
                         .clickable(enabled = enabled) {
                             onMaskPreviewChange(false)
                             onSelectSlot(0)
                             activeProTab = ColorSwapProTab.COLOR
                             onUpdateTargetedColor(TargetedColorConfig())
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        }
-                        .padding(horizontal = 8.dp),
+                        },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = stringResource(R.string.action_remove),
-                        color = IrPalette.IrCoral,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    LrCloseXIcon(tint = LightroomTokens.Destructive, modifier = Modifier.size(14.dp))
                 }
 
                 if (showCollapseButton) {
@@ -650,16 +495,16 @@ internal fun LightroomColorSwapWorkbench(
                     )
                     Box(
                         modifier = Modifier
-                            .size(30.dp)
-                            .clip(RoundedCornerShape(9.dp))
-                            .background(Color.White.copy(alpha = 0.08f))
+                            .size(32.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(LightroomTokens.SubtleSurface)
                             .clickable(onClick = onToggleCollapse),
                         contentAlignment = Alignment.Center
                     ) {
                         ChevronIcon(
-                            tint = IrPalette.TextPrimary,
+                            tint = LightroomTokens.TextPrimary,
                             modifier = Modifier
-                                .size(12.dp)
+                                .size(13.dp)
                                 .rotate(chevRot)
                         )
                     }
@@ -670,10 +515,10 @@ internal fun LightroomColorSwapWorkbench(
         AnimatedVisibility(visible = !isCollapsed) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 if (!isProEnabled) {
-                    // STANDARD MODE (General User): 1 clean bar [Table | Fine Tune] + [Narrow · Balanced · Wide]
+                    // STANDARD MODE: 1 clean bar [Table | Fine Tune] + [Narrow · Balanced · Wide]
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
@@ -683,8 +528,8 @@ internal fun LightroomColorSwapWorkbench(
                     ) {
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(Color.White.copy(alpha = 0.06f))
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(LightroomTokens.SubtleSurface)
                                 .padding(2.dp),
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
@@ -696,8 +541,8 @@ internal fun LightroomColorSwapWorkbench(
                                 Box(
                                     modifier = Modifier
                                         .height(28.dp)
-                                        .clip(RoundedCornerShape(7.dp))
-                                        .background(if (sel) accentColor else Color.Transparent)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(if (sel) LightroomTokens.ElevatedSurface else Color.Transparent)
                                         .clickable(enabled = enabled) {
                                             colorInputStyle = style
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -707,19 +552,17 @@ internal fun LightroomColorSwapWorkbench(
                                 ) {
                                     Text(
                                         text = lbl,
-                                        color = if (sel) Color.Black else IrPalette.TextSecondary,
-                                        fontSize = 11.sp,
-                                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                        color = if (sel) LightroomTokens.TextPrimary else LightroomTokens.TextSecondary,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                                         maxLines = 1
                                     )
                                 }
                             }
                         }
 
-                        // Compact Narrow / Balanced / Wide chips
                         LightroomRangeQuickChips(
                             slot = activeSlot,
-                            accentColor = accentColor,
                             enabled = enabled,
                             onSelectPreset = { w, f ->
                                 updateActiveSlot(activeSlot.withSymmetricHuePreset(w, f))
@@ -730,95 +573,66 @@ internal fun LightroomColorSwapWorkbench(
                     LightroomColorShiftWorkspace(
                         activeSlot = activeSlot,
                         inputStyle = colorInputStyle,
-                        accentColor = accentColor,
                         enabled = enabled,
                         onUpdateSlot = ::updateActiveSlot,
                         onDraggingChange = onDraggingChange,
                         onStatusMessage = onStatusMessage
                     )
                 } else {
-                    // PRO MODE: Single-Row Lightroom Tool Rail (ZERO stacked toolbars!)
-                    val proTabs = remember(showSpatialMask) {
-                        buildList {
-                            add(ColorSwapProTab.COLOR)
-                            add(ColorSwapProTab.MASK)
-                            add(ColorSwapProTab.REFINE)
-                            if (showSpatialMask) add(ColorSwapProTab.REGION)
-                            add(ColorSwapProTab.CURVES)
-                        }
-                    }
+                    // PRO MODE: Borderless Lightroom Underline Tab Bar (ZERO nested boxes!)
                     val currentTab = if (activeProTab == ColorSwapProTab.REGION && !showSpatialMask) {
                         ColorSwapProTab.COLOR
                     } else {
                         activeProTab
                     }
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .alpha(ghostChromeAlpha)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(Color.White.copy(alpha = 0.055f))
-                            .border(0.6.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(10.dp))
-                            .padding(2.dp),
-                        horizontalArrangement = Arrangement.spacedBy(2.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        proTabs.forEach { tab ->
-                            val isSel = currentTab == tab
-                            val label = when (tab) {
-                                ColorSwapProTab.COLOR -> stringResource(R.string.chip_color)
-                                ColorSwapProTab.MASK -> stringResource(R.string.mask_preview_label)
-                                ColorSwapProTab.REFINE -> stringResource(R.string.range_fine)
-                                ColorSwapProTab.REGION -> stringResource(R.string.spatial_mask_toggle)
-                                ColorSwapProTab.CURVES -> stringResource(R.string.color_table_mode_zones)
-                            }
-                            val isModified = when (tab) {
-                                ColorSwapProTab.COLOR -> abs(activeSlot.deltaHue) > 1f || abs(activeSlot.deltaSat) > 0.02f || abs(activeSlot.deltaLum) > 0.02f || activeSlot.colorPop
-                                ColorSwapProTab.MASK -> activeSlot.hasCustomMask || isMaskPreviewActive || smartPipetteMode != SmartPipetteMode.PICK
-                                ColorSwapProTab.REFINE -> activeSlot.hasProModifiers || activeSlot.perceptualMode
-                                ColorSwapProTab.REGION -> targetedColor.spatialEnabled
-                                ColorSwapProTab.CURVES -> colorZones.isModified
-                            }
-                            Box(
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(31.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(if (isSel) accentColor else Color.Transparent)
-                                    .clickable(enabled = enabled) {
-                                        activeProTab = tab
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    },
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Text(
-                                        text = label,
-                                        color = if (isSel) Color.Black else IrPalette.TextSecondary,
-                                        fontSize = 10.5.sp,
-                                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    if (isModified && !isSel) {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(5.dp)
-                                                .clip(CircleShape)
-                                                .background(IrPalette.IrAmber)
-                                        )
-                                    }
-                                }
-                            }
+                    val tabItems = buildList {
+                        add(
+                            Triple(
+                                ColorSwapProTab.COLOR,
+                                stringResource(R.string.chip_color),
+                                abs(activeSlot.deltaHue) > 1f || abs(activeSlot.deltaSat) > 0.02f || abs(activeSlot.deltaLum) > 0.02f || activeSlot.colorPop
+                            )
+                        )
+                        add(
+                            Triple(
+                                ColorSwapProTab.MASK,
+                                stringResource(R.string.mask_preview_label),
+                                activeSlot.hasCustomMask || isMaskPreviewActive || smartPipetteMode != SmartPipetteMode.PICK
+                            )
+                        )
+                        add(
+                            Triple(
+                                ColorSwapProTab.REFINE,
+                                stringResource(R.string.range_fine),
+                                activeSlot.hasProModifiers || activeSlot.perceptualMode
+                            )
+                        )
+                        if (showSpatialMask) {
+                            add(
+                                Triple(
+                                    ColorSwapProTab.REGION,
+                                    stringResource(R.string.spatial_mask_toggle),
+                                    targetedColor.spatialEnabled
+                                )
+                            )
                         }
+                        add(
+                            Triple(
+                                ColorSwapProTab.CURVES,
+                                stringResource(R.string.color_table_mode_zones),
+                                colorZones.isModified
+                            )
+                        )
                     }
 
-                    // SINGLE FOCUSED PRO WORKSPACE (Fixed comfortable height, smooth Crossfade!)
+                    LightroomUnderlineTabBar(
+                        items = tabItems,
+                        selected = currentTab,
+                        enabled = enabled,
+                        modifier = Modifier.alpha(ghostChromeAlpha),
+                        onSelect = { activeProTab = it }
+                    )
+
                     Crossfade(
                         targetState = currentTab,
                         animationSpec = tween(150),
@@ -826,7 +640,7 @@ internal fun LightroomColorSwapWorkbench(
                     ) { tab ->
                         when (tab) {
                             ColorSwapProTab.COLOR -> {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -837,7 +651,7 @@ internal fun LightroomColorSwapWorkbench(
                                         Row(
                                             modifier = Modifier
                                                 .clip(RoundedCornerShape(8.dp))
-                                                .background(Color.White.copy(alpha = 0.055f))
+                                                .background(LightroomTokens.SubtleSurface)
                                                 .padding(2.dp),
                                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                                         ) {
@@ -848,9 +662,9 @@ internal fun LightroomColorSwapWorkbench(
                                                 val sel = colorInputStyle == style
                                                 Box(
                                                     modifier = Modifier
-                                                        .height(26.dp)
+                                                        .height(27.dp)
                                                         .clip(RoundedCornerShape(6.dp))
-                                                        .background(if (sel) Color.White.copy(alpha = 0.16f) else Color.Transparent)
+                                                        .background(if (sel) LightroomTokens.ElevatedSurface else Color.Transparent)
                                                         .clickable(enabled = enabled) {
                                                             colorInputStyle = style
                                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -860,9 +674,9 @@ internal fun LightroomColorSwapWorkbench(
                                                 ) {
                                                     Text(
                                                         text = lbl,
-                                                        color = if (sel) Color.White else IrPalette.TextSecondary,
-                                                        fontSize = 10.5.sp,
-                                                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                                        color = if (sel) LightroomTokens.TextPrimary else LightroomTokens.TextSecondary,
+                                                        fontSize = 11.sp,
+                                                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                                                         maxLines = 1
                                                     )
                                                 }
@@ -870,12 +684,12 @@ internal fun LightroomColorSwapWorkbench(
                                         }
 
                                         if (colorInputStyle == PipetteControlStyle.SLIDERS) {
-                                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                                                 Box(
                                                     modifier = Modifier
-                                                        .height(26.dp)
+                                                        .height(27.dp)
                                                         .clip(RoundedCornerShape(7.dp))
-                                                        .background(if (activeSlot.colorPop) IrPalette.IrAmber else Color.White.copy(alpha = 0.07f))
+                                                        .background(if (activeSlot.colorPop) LightroomTokens.AccentBlue else LightroomTokens.SubtleSurface)
                                                         .clickable(enabled = enabled) {
                                                             val nextPop = !activeSlot.colorPop
                                                             val nextSat = if (nextPop && activeSlot.deltaSat <= -0.80f) 0f else activeSlot.deltaSat
@@ -886,33 +700,33 @@ internal fun LightroomColorSwapWorkbench(
                                                                 )
                                                             )
                                                         }
-                                                        .padding(horizontal = 8.dp),
+                                                        .padding(horizontal = 9.dp),
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Text(
                                                         text = stringResource(R.string.color_pop_label),
-                                                        color = if (activeSlot.colorPop) Color.Black else IrPalette.TextSecondary,
-                                                        fontSize = 10.sp,
-                                                        fontWeight = FontWeight.Bold
+                                                        color = LightroomTokens.TextPrimary,
+                                                        fontSize = 10.5.sp,
+                                                        fontWeight = FontWeight.Medium
                                                     )
                                                 }
                                                 Box(
                                                     modifier = Modifier
-                                                        .height(26.dp)
+                                                        .height(27.dp)
                                                         .clip(RoundedCornerShape(7.dp))
-                                                        .background(Color.White.copy(alpha = 0.07f))
+                                                        .background(LightroomTokens.SubtleSurface)
                                                         .clickable(enabled = enabled) {
                                                             updateActiveSlot(activeSlot.copy(deltaHue = 0f, deltaSat = 0f, deltaLum = 0f, colorPop = false))
                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                         }
-                                                        .padding(horizontal = 8.dp),
+                                                        .padding(horizontal = 9.dp),
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Text(
                                                         text = stringResource(R.string.action_reset),
-                                                        color = IrPalette.TextSecondary,
-                                                        fontSize = 10.sp,
-                                                        fontWeight = FontWeight.SemiBold
+                                                        color = LightroomTokens.TextSecondary,
+                                                        fontSize = 10.5.sp,
+                                                        fontWeight = FontWeight.Medium
                                                     )
                                                 }
                                             }
@@ -922,7 +736,6 @@ internal fun LightroomColorSwapWorkbench(
                                     LightroomColorShiftWorkspace(
                                         activeSlot = activeSlot,
                                         inputStyle = colorInputStyle,
-                                        accentColor = accentColor,
                                         enabled = enabled,
                                         onUpdateSlot = ::updateActiveSlot,
                                         onDraggingChange = onDraggingChange,
@@ -932,8 +745,7 @@ internal fun LightroomColorSwapWorkbench(
                             }
 
                             ColorSwapProTab.MASK -> {
-                                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                                    // Top row: Narrow/Balanced/Wide + Smart Pipette (+Add / -Exclude)
+                                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -943,7 +755,6 @@ internal fun LightroomColorSwapWorkbench(
                                     ) {
                                         LightroomRangeQuickChips(
                                             slot = activeSlot,
-                                            accentColor = accentColor,
                                             enabled = enabled,
                                             onSelectPreset = { w, f ->
                                                 updateActiveSlot(activeSlot.withSymmetricHuePreset(w, f))
@@ -960,29 +771,24 @@ internal fun LightroomColorSwapWorkbench(
                                                 SmartPipetteMode.EXCLUDE to stringResource(R.string.smart_pipette_exclude)
                                             ).forEach { (mode, lbl) ->
                                                 val sel = smartPipetteMode == mode
-                                                val pillAccent = when (mode) {
-                                                    SmartPipetteMode.PICK -> accentColor
-                                                    SmartPipetteMode.ADD -> IrPalette.IrEmerald
-                                                    SmartPipetteMode.EXCLUDE -> IrPalette.IrCoral
-                                                }
                                                 Box(
                                                     modifier = Modifier
-                                                        .height(26.dp)
+                                                        .height(27.dp)
                                                         .clip(RoundedCornerShape(7.dp))
-                                                        .background(if (sel) pillAccent else Color.White.copy(alpha = 0.06f))
+                                                        .background(if (sel) LightroomTokens.AccentBlue else LightroomTokens.SubtleSurface)
                                                         .clickable(enabled = enabled) {
                                                             onSelectPipetteMode(mode)
                                                             if (mode != SmartPipetteMode.PICK) onActivatePipette()
                                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                         }
-                                                        .padding(horizontal = 7.dp),
+                                                        .padding(horizontal = 8.dp),
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Text(
                                                         text = lbl,
-                                                        color = if (sel) Color.Black else IrPalette.TextSecondary,
-                                                        fontSize = 10.sp,
-                                                        fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                                                        color = if (sel) LightroomTokens.TextPrimary else LightroomTokens.TextSecondary,
+                                                        fontSize = 10.5.sp,
+                                                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                                                         maxLines = 1
                                                     )
                                                 }
@@ -1003,61 +809,44 @@ internal fun LightroomColorSwapWorkbench(
                             }
 
                             ColorSwapProTab.REFINE -> {
-                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                    // 3 Clean Lightroom Toggle Pills: Skin Safe · Invert · OKLCH
+                                Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
                                     ) {
-                                        LightroomRefineTogglePill(
+                                        LightroomActionButton(
                                             label = stringResource(R.string.pro_mod_skin_protect),
                                             selected = activeSlot.skinProtect,
-                                            activeColor = IrPalette.IrEmerald,
                                             enabled = enabled,
                                             modifier = Modifier.weight(1f),
-                                            onClick = {
-                                                updateActiveSlot(activeSlot.copy(skinProtect = !activeSlot.skinProtect))
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            }
+                                            onClick = { updateActiveSlot(activeSlot.copy(skinProtect = !activeSlot.skinProtect)) }
                                         )
-                                        LightroomRefineTogglePill(
+                                        LightroomActionButton(
                                             label = stringResource(R.string.pro_mod_invert),
                                             selected = activeSlot.invertMask,
-                                            activeColor = IrPalette.IrCoral,
                                             enabled = enabled,
                                             modifier = Modifier.weight(1f),
-                                            onClick = {
-                                                updateActiveSlot(activeSlot.copy(invertMask = !activeSlot.invertMask))
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            }
+                                            onClick = { updateActiveSlot(activeSlot.copy(invertMask = !activeSlot.invertMask)) }
                                         )
-                                        LightroomRefineTogglePill(
+                                        LightroomActionButton(
                                             label = stringResource(R.string.pro_mode_oklch),
                                             selected = activeSlot.perceptualMode,
-                                            activeColor = IrPalette.IrAmber,
                                             enabled = enabled,
                                             modifier = Modifier.weight(1f),
-                                            onClick = {
-                                                updateActiveSlot(activeSlot.copy(perceptualMode = !activeSlot.perceptualMode))
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            }
+                                            onClick = { updateActiveSlot(activeSlot.copy(perceptualMode = !activeSlot.perceptualMode)) }
                                         )
                                     }
 
-                                    // Uniformity (Hue Squeeze) sleek slider
+                                    // Fixed: clean label without duplicated percentage ("Uniformity" left, "0%" right)
                                     val unifPct = (activeSlot.uniformity * 100f).roundToInt()
-                                    LightroomSlimSlider(
-                                        label = stringResource(R.string.pro_mod_uniformity, unifPct),
+                                    LightroomSlider(
+                                        label = stringResource(R.string.pro_mod_uniformity_label),
                                         valueText = "$unifPct%",
                                         value = activeSlot.uniformity,
                                         defaultValue = 0f,
                                         valueRange = 0f..1f,
-                                        gradient = Brush.horizontalGradient(
-                                            listOf(Color(0xFF475569), accentColor, IrPalette.IrAmber)
-                                        ),
                                         enabled = enabled && !activeSlot.invertMask,
                                         isModified = activeSlot.uniformity > 0.01f,
-                                        accentColor = IrPalette.IrAmber,
                                         onDraggingChange = onDraggingChange,
                                         onReset = { updateActiveSlot(activeSlot.copy(uniformity = 0f)) },
                                         onValueChange = { updateActiveSlot(activeSlot.copy(uniformity = it)) }
@@ -1095,7 +884,6 @@ internal fun LightroomColorSwapWorkbench(
 private fun LightroomColorShiftWorkspace(
     activeSlot: TargetedColorConfig,
     inputStyle: PipetteControlStyle,
-    accentColor: Color,
     enabled: Boolean,
     onUpdateSlot: (TargetedColorConfig) -> Unit,
     onDraggingChange: (Boolean) -> Unit,
@@ -1106,7 +894,7 @@ private fun LightroomColorShiftWorkspace(
         ContinuousColorTablePad(
             targetedColor = activeSlot,
             enabled = enabled,
-            padHeight = 84.dp,
+            padHeight = 86.dp,
             showQuickSwatches = true,
             onDraggingChange = onDraggingChange,
             onToggleColorPop = {
@@ -1151,17 +939,17 @@ private fun LightroomColorShiftWorkspace(
             }
         )
     } else {
-        // Lightroom Point Color 3-Slider Stack: Hue + Saturation + Luminance visible simultaneously!
+        // Authentic Lightroom 3-Slider Stack (Hue + Saturation + Luminance visible together!)
         val hueSpectrum = remember(activeSlot.targetHue) {
             List(9) { idx ->
-                Color.hsv(normalizedHue(activeSlot.targetHue - 180f + idx * 45f), 0.88f, 0.96f)
+                Color.hsv(normalizedHue(activeSlot.targetHue - 180f + idx * 45f), 0.85f, 0.92f)
             }
         }
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            LightroomSlimSlider(
+            LightroomSlider(
                 label = stringResource(R.string.sub_tint),
                 valueText = "${formatSigned(activeSlot.deltaHue)}°",
                 value = activeSlot.deltaHue,
@@ -1171,39 +959,36 @@ private fun LightroomColorShiftWorkspace(
                 enabled = enabled,
                 isModified = abs(activeSlot.deltaHue) > 0.5f,
                 snapTolerance = 4f,
-                accentColor = accentColor,
                 onDraggingChange = onDraggingChange,
                 onReset = { onUpdateSlot(activeSlot.copy(deltaHue = 0f)) },
                 onValueChange = { onUpdateSlot(activeSlot.copy(deltaHue = it)) }
             )
-            LightroomSlimSlider(
+            LightroomSlider(
                 label = stringResource(R.string.sub_sat_short),
                 valueText = "${formatSigned(activeSlot.deltaSat * 100f)}%",
                 value = activeSlot.deltaSat,
                 defaultValue = 0f,
                 valueRange = -1f..1f,
                 gradient = Brush.horizontalGradient(
-                    listOf(Color(0xFF64748B), Color(0xFF22C55E), Color(0xFFF59E0B), Color(0xFFEF4444))
+                    listOf(Color(0xFF52525B), Color(0xFF8E8E93), Color(0xFFEF4444))
                 ),
                 enabled = enabled,
                 isModified = abs(activeSlot.deltaSat) > 0.02f,
                 snapTolerance = 0.04f,
-                accentColor = accentColor,
                 onDraggingChange = onDraggingChange,
                 onReset = { onUpdateSlot(activeSlot.copy(deltaSat = 0f)) },
                 onValueChange = { onUpdateSlot(activeSlot.copy(deltaSat = it)) }
             )
-            LightroomSlimSlider(
+            LightroomSlider(
                 label = stringResource(R.string.sub_lum_short),
                 valueText = "${formatSigned(activeSlot.deltaLum * 100f)}%",
                 value = activeSlot.deltaLum,
                 defaultValue = 0f,
                 valueRange = -1f..1f,
-                gradient = Brush.horizontalGradient(listOf(Color(0xFF334155), Color.White)),
+                gradient = Brush.horizontalGradient(listOf(Color(0xFF27272A), Color(0xFFE4E4E7))),
                 enabled = enabled,
                 isModified = abs(activeSlot.deltaLum) > 0.02f,
                 snapTolerance = 0.04f,
-                accentColor = accentColor,
                 onDraggingChange = onDraggingChange,
                 onReset = { onUpdateSlot(activeSlot.copy(deltaLum = 0f)) },
                 onValueChange = { onUpdateSlot(activeSlot.copy(deltaLum = it)) }
@@ -1217,42 +1002,37 @@ private fun LightroomProTogglePill(
     isProEnabled: Boolean,
     hasProModifications: Boolean,
     enabled: Boolean,
-    compact: Boolean = false,
     onClick: () -> Unit
 ) {
     Row(
         modifier = Modifier
-            .height(if (compact) 30.dp else 36.dp)
-            .clip(RoundedCornerShape(9.dp))
+            .height(30.dp)
+            .clip(RoundedCornerShape(8.dp))
             .background(
-                when {
-                    isProEnabled -> IrPalette.IrAmber
-                    hasProModifications -> IrPalette.IrAmber.copy(alpha = 0.20f)
-                    else -> Color.White.copy(alpha = 0.07f)
-                }
+                if (isProEnabled) LightroomTokens.AccentBlue else LightroomTokens.SubtleSurface
             )
             .border(
-                width = if (isProEnabled || hasProModifications) 0.8.dp else 0.6.dp,
-                color = if (isProEnabled || hasProModifications) IrPalette.IrAmber else Color.White.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(9.dp)
+                width = 0.7.dp,
+                color = if (isProEnabled) LightroomTokens.AccentBlue else LightroomTokens.ButtonBorder,
+                shape = RoundedCornerShape(8.dp)
             )
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = if (compact) 8.dp else 11.dp),
+            .padding(horizontal = 9.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         Text(
             text = stringResource(R.string.color_swap_pro_toggle),
-            color = if (isProEnabled) Color.Black else IrPalette.IrAmber,
-            fontSize = if (compact) 10.sp else 11.sp,
-            fontWeight = FontWeight.ExtraBold
+            color = LightroomTokens.TextPrimary,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.Bold
         )
         if (!isProEnabled && hasProModifications) {
             Box(
                 modifier = Modifier
                     .size(5.dp)
                     .clip(CircleShape)
-                    .background(IrPalette.IrAmber)
+                    .background(LightroomTokens.ModifiedDot)
             )
         }
     }
@@ -1261,7 +1041,6 @@ private fun LightroomProTogglePill(
 @Composable
 private fun LightroomRangeQuickChips(
     slot: TargetedColorConfig,
-    accentColor: Color,
     enabled: Boolean,
     onSelectPreset: (width: Float, feather: Float) -> Unit
 ) {
@@ -1270,7 +1049,7 @@ private fun LightroomRangeQuickChips(
     Row(
         modifier = Modifier
             .clip(RoundedCornerShape(8.dp))
-            .background(Color.White.copy(alpha = 0.055f))
+            .background(LightroomTokens.SubtleSurface)
             .padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1283,59 +1062,24 @@ private fun LightroomRangeQuickChips(
             val sel = !isCustom && abs(slot.hueWidth - w) < 0.5f
             Box(
                 modifier = Modifier
-                    .height(26.dp)
+                    .height(27.dp)
                     .clip(RoundedCornerShape(6.dp))
-                    .background(if (sel) accentColor else Color.Transparent)
+                    .background(if (sel) LightroomTokens.ElevatedSurface else Color.Transparent)
                     .clickable(enabled = enabled) {
                         onSelectPreset(w, f)
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
-                    .padding(horizontal = 7.dp),
+                    .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = lbl,
-                    color = if (sel) Color.Black else IrPalette.TextSecondary,
-                    fontSize = 10.sp,
-                    fontWeight = if (sel) FontWeight.Bold else FontWeight.Medium,
+                    color = if (sel) LightroomTokens.TextPrimary else LightroomTokens.TextSecondary,
+                    fontSize = 10.5.sp,
+                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1
                 )
             }
         }
-    }
-}
-
-@Composable
-private fun LightroomRefineTogglePill(
-    label: String,
-    selected: Boolean,
-    activeColor: Color,
-    enabled: Boolean,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    Box(
-        modifier = modifier
-            .height(34.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .background(if (selected) activeColor else Color.White.copy(alpha = 0.07f))
-            .border(
-                width = 0.7.dp,
-                color = if (selected) activeColor else Color.White.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(10.dp)
-            )
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 8.dp),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = label,
-            color = if (selected) Color.Black else IrPalette.TextPrimary,
-            fontSize = 11.sp,
-            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-            maxLines = 1,
-            softWrap = false,
-            overflow = TextOverflow.Ellipsis
-        )
     }
 }

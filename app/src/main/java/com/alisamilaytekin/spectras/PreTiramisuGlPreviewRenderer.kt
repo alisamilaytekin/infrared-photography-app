@@ -88,7 +88,13 @@ internal data class GlesUniformSnapshot(
     val deltaLum: Float = 0f,
     val colorPop: Boolean = false,
     val maskPreview: Boolean = false,
+    val invertMask: Boolean = false,
+    val skinProtect: Boolean = false,
+    val uniformity: Float = 0f,
     val hasBands: Boolean = false,
+    val zonesActive: Boolean = false,
+    val zonesKey: Int = 0,
+    val zonesBitmap: Bitmap? = null,
     val bandHue: FloatArray = FloatArray(12),
     val bandSat: FloatArray = FloatArray(12),
     val bandLum: FloatArray = FloatArray(12),
@@ -113,7 +119,8 @@ internal data class GlesUniformSnapshot(
         ): GlesUniformSnapshot {
             val activeMaskPreview = !bypass && config.isActive && maskPreview
             val hasPoint = config.hasEffect || activeMaskPreview
-            val hasBands = colorBands.hasAnyModification
+            val hasBandMod = colorBands.hasBandModification
+            val hasZones = colorBands.colorZones.isModified
             val hasLook = lookGrade.isActive
             val (wbR, wbG, wbB) = if (hasLook) computeLookWbGains(lookGrade.tempShift, lookGrade.tintShift) else Triple(1f, 1f, 1f)
             val hasSplit = hasLook && lookGrade.hasSplitToning
@@ -130,6 +137,8 @@ internal data class GlesUniformSnapshot(
             val hasCurve = hasLook && lookGrade.toneCurve.isModified
             val curveKey = if (hasCurve) lookGrade.toneCurve.cacheKey else 0
             val curveBmp = if (hasCurve) CurveTextureCache.getOrBuildCurveBitmap(lookGrade.toneCurve) else null
+            val zonesKey = if (hasZones) colorBands.colorZones.cacheKey else 0
+            val zonesBmp = if (hasZones) ColorZonesTextureCache.getOrBuildZonesBitmap(colorBands.colorZones) else null
 
             return GlesUniformSnapshot(
                 bypass = bypass,
@@ -187,7 +196,13 @@ internal data class GlesUniformSnapshot(
                 deltaLum = config.deltaLum,
                 colorPop = config.colorPop,
                 maskPreview = activeMaskPreview,
-                hasBands = hasBands,
+                invertMask = config.invertMask,
+                skinProtect = config.skinProtect,
+                uniformity = config.uniformity.coerceIn(0f, 1f),
+                hasBands = hasBandMod,
+                zonesActive = hasZones,
+                zonesKey = zonesKey,
+                zonesBitmap = zonesBmp,
                 bandHue = bh,
                 bandSat = bs,
                 bandLum = bl,
@@ -253,8 +268,10 @@ internal class GlesGradingShaderProgram {
     private var lutTexId: Int = 0
     private var dateTexId: Int = 0
     private var curveTexId: Int = 0
+    private var zonesTexId: Int = 0
     private var uploadedLutId: String? = null
     private var uploadedCurveKey: Int = -1
+    private var uploadedZonesKey: Int = -1
     private var dateTexInitialized: Boolean = false
     private var lastUploadedSnapshot: GlesUniformSnapshot? = null
     private var lastUsedProgram: Int = 0
@@ -305,6 +322,7 @@ internal class GlesGradingShaderProgram {
     private var uLutTexLoc = -1
     private var uDateTexLoc = -1
     private var uCurveTexLoc = -1
+    private var uZonesTexLoc = -1
     private var uTexelSizeLoc = -1
 
     private var uEdPreActiveLoc = -1
@@ -351,8 +369,10 @@ internal class GlesGradingShaderProgram {
     private var uDeltaLumLoc = -1
     private var uColorPopLoc = -1
     private var uMaskPreviewLoc = -1
+    private var uPointModifiersLoc = -1
     private var uActiveLoc = -1
     private var uBandsActiveLoc = -1
+    private var uZonesActiveLoc = -1
     private var uBandHueALoc = -1
     private var uBandHueBLoc = -1
     private var uBandHueCLoc = -1
@@ -393,6 +413,7 @@ internal class GlesGradingShaderProgram {
         uLutTexLoc = GLES20.glGetUniformLocation(prog, "uLutTex")
         uDateTexLoc = GLES20.glGetUniformLocation(prog, "uDateTex")
         uCurveTexLoc = GLES20.glGetUniformLocation(prog, "uCurveTex")
+        uZonesTexLoc = GLES20.glGetUniformLocation(prog, "uZonesTex")
         uTexelSizeLoc = GLES20.glGetUniformLocation(prog, "uTexelSize")
 
         uEdPreActiveLoc = GLES20.glGetUniformLocation(prog, "uEdPreActive")
@@ -439,8 +460,10 @@ internal class GlesGradingShaderProgram {
         uDeltaLumLoc = GLES20.glGetUniformLocation(prog, "uDeltaLum")
         uColorPopLoc = GLES20.glGetUniformLocation(prog, "uColorPop")
         uMaskPreviewLoc = GLES20.glGetUniformLocation(prog, "uMaskPreview")
+        uPointModifiersLoc = GLES20.glGetUniformLocation(prog, "uPointModifiers")
         uActiveLoc = GLES20.glGetUniformLocation(prog, "uActive")
         uBandsActiveLoc = GLES20.glGetUniformLocation(prog, "uBandsActive")
+        uZonesActiveLoc = GLES20.glGetUniformLocation(prog, "uZonesActive")
         uBandHueALoc = GLES20.glGetUniformLocation(prog, "uBandHueA")
         uBandHueBLoc = GLES20.glGetUniformLocation(prog, "uBandHueB")
         uBandHueCLoc = GLES20.glGetUniformLocation(prog, "uBandHueC")
@@ -452,12 +475,13 @@ internal class GlesGradingShaderProgram {
         uBandLumCLoc = GLES20.glGetUniformLocation(prog, "uBandLumC")
         uFocusPeakingLoc = GLES20.glGetUniformLocation(prog, "uFocusPeaking")
 
-        // Allocate 2D textures for 3D .cube LUT atlas (unit 1), Date Stamp (unit 2), and 256x2 Tone Curve (unit 3)
-        val auxTex = IntArray(3)
-        GLES20.glGenTextures(3, auxTex, 0)
+        // Allocate 2D textures for 3D .cube LUT atlas (unit 1), Date Stamp (unit 2), 256x2 Tone Curve (unit 3), and 256x1 Color Zones (unit 4)
+        val auxTex = IntArray(4)
+        GLES20.glGenTextures(4, auxTex, 0)
         lutTexId = auxTex[0]
         dateTexId = auxTex[1]
         curveTexId = auxTex[2]
+        zonesTexId = auxTex[3]
 
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, lutTexId)
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
@@ -480,6 +504,14 @@ internal class GlesGradingShaderProgram {
         GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
         GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, CurveTextureCache.DUMMY_CURVE_BITMAP, 0)
         uploadedCurveKey = 0
+
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, zonesTexId)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MIN_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_MAG_FILTER, GLES20.GL_LINEAR)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_S, GLES20.GL_REPEAT)
+        GLES20.glTexParameteri(GLES20.GL_TEXTURE_2D, GLES20.GL_TEXTURE_WRAP_T, GLES20.GL_CLAMP_TO_EDGE)
+        GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, ColorZonesTextureCache.DUMMY_ZONES_BITMAP, 0)
+        uploadedZonesKey = 0
 
         try {
             val pVs = compileShader(GLES20.GL_VERTEX_SHADER, VERTEX_SHADER)
@@ -516,13 +548,15 @@ internal class GlesGradingShaderProgram {
         lastUploadedSnapshot = null
         uploadedLutId = null
         uploadedCurveKey = -1
+        uploadedZonesKey = -1
         dateTexInitialized = false
-        if (lutTexId != 0 || dateTexId != 0 || curveTexId != 0) {
-            val arr = intArrayOf(lutTexId, dateTexId, curveTexId)
-            GLES20.glDeleteTextures(3, arr, 0)
+        if (lutTexId != 0 || dateTexId != 0 || curveTexId != 0 || zonesTexId != 0) {
+            val arr = intArrayOf(lutTexId, dateTexId, curveTexId, zonesTexId)
+            GLES20.glDeleteTextures(4, arr, 0)
             lutTexId = 0
             dateTexId = 0
             curveTexId = 0
+            zonesTexId = 0
         }
         if (program != 0) {
             GLES20.glDeleteProgram(program)
@@ -563,6 +597,18 @@ internal class GlesGradingShaderProgram {
             GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, wantCurveBmp, 0)
             uploadedCurveKey = wantCurveKey
         }
+        val wantZonesBmp = if (s.zonesActive && s.zonesBitmap != null && !s.zonesBitmap.isRecycled) {
+            s.zonesBitmap
+        } else {
+            ColorZonesTextureCache.DUMMY_ZONES_BITMAP
+        }
+        val wantZonesKey = if (s.zonesActive) s.zonesKey else 0
+        if (wantZonesKey != uploadedZonesKey) {
+            GLES20.glActiveTexture(GLES20.GL_TEXTURE4)
+            GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, zonesTexId)
+            GLUtils.texImage2D(GLES20.GL_TEXTURE_2D, 0, wantZonesBmp, 0)
+            uploadedZonesKey = wantZonesKey
+        }
     }
 
     fun renderPass(
@@ -582,11 +628,12 @@ internal class GlesGradingShaderProgram {
         val activeSwap = !s.bypass && s.channelSwap
         val activePoint = !s.bypass && s.hasPoint
         val activeBands = !s.bypass && s.hasBands
+        val activeZones = !s.bypass && s.zonesActive
         val activeLut = !s.bypass && s.lutIntensity > 0.004f && s.lutBitmap != null
         val activeDate = !s.bypass && bakeDateStamp && s.dateStampEnabled
         val activePeaking = allowFocusPeaking && s.focusPeaking
         val needsGrading = activeEdPre || activeLook || activeSwap || activePoint ||
-            activeBands || activeLut || activeDate || activePeaking
+            activeBands || activeZones || activeLut || activeDate || activePeaking
         val verts = if (rotate90Ccw) quadVerticesRot90Ccw else quadVertices
 
         if (!needsGrading && passthroughProgram != 0) {
@@ -649,6 +696,10 @@ internal class GlesGradingShaderProgram {
         GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, curveTexId)
         GLES20.glUniform1i(uCurveTexLoc, 3)
 
+        GLES20.glActiveTexture(GLES20.GL_TEXTURE4)
+        GLES20.glBindTexture(GLES20.GL_TEXTURE_2D, zonesTexId)
+        GLES20.glUniform1i(uZonesTexLoc, 4)
+
         if (switchedProgram || lastUploadedSnapshot !== s) {
             lastUploadedSnapshot = s
             GLES20.glUniform1f(uEdPreActiveLoc, if (activeEdPre) 1f else 0f)
@@ -693,8 +744,15 @@ internal class GlesGradingShaderProgram {
             GLES20.glUniform1f(uDeltaLumLoc, s.deltaLum)
             GLES20.glUniform1f(uColorPopLoc, if (s.colorPop) 1f else 0f)
             GLES20.glUniform1f(uMaskPreviewLoc, if (s.maskPreview) 1f else 0f)
+            GLES20.glUniform3f(
+                uPointModifiersLoc,
+                if (s.invertMask) 1f else 0f,
+                if (s.skinProtect) 1f else 0f,
+                s.uniformity
+            )
             GLES20.glUniform1f(uActiveLoc, if (activePoint) 1f else 0f)
             GLES20.glUniform1f(uBandsActiveLoc, if (activeBands) 1f else 0f)
+            GLES20.glUniform1f(uZonesActiveLoc, if (activeZones) 1f else 0f)
 
             GLES20.glUniform4f(uBandHueALoc, s.bandHue[0], s.bandHue[1], s.bandHue[2], s.bandHue[3])
             GLES20.glUniform4f(uBandHueBLoc, s.bandHue[4], s.bandHue[5], s.bandHue[6], s.bandHue[7])
@@ -771,6 +829,7 @@ internal class GlesGradingShaderProgram {
             uniform sampler2D uLutTex;
             uniform sampler2D uDateTex;
             uniform sampler2D uCurveTex;
+            uniform sampler2D uZonesTex;
             uniform vec2 uTexelSize;
 
             uniform float uEdPreActive;
@@ -817,8 +876,10 @@ internal class GlesGradingShaderProgram {
             uniform float uDeltaLum;
             uniform float uColorPop;
             uniform float uMaskPreview;
+            uniform vec3 uPointModifiers;
             uniform float uActive;
             uniform float uBandsActive;
+            uniform float uZonesActive;
             uniform vec4 uBandHueA;
             uniform vec4 uBandHueB;
             uniform vec4 uBandHueC;
@@ -1077,6 +1138,31 @@ internal class GlesGradingShaderProgram {
                     }
                 }
 
+                if (uZonesActive > 0.5) {
+                    vec3 hsl = rgb2hsl(rgb);
+                    float satClamp = clamp((hsl.y - 0.05) / 0.14, 0.0, 1.0);
+                    float wS = satClamp * satClamp * (3.0 - 2.0 * satClamp);
+                    float lumLow = clamp((hsl.z - 0.04) / 0.10, 0.0, 1.0);
+                    float lumHigh = 1.0 - clamp((hsl.z - 0.93) / 0.06, 0.0, 1.0);
+                    float zMask = wS * lumLow * lumHigh;
+                    if (zMask > 0.001) {
+                        float uUv = (mod(max(hsl.x, 0.0), 360.0) / 360.0 * 256.0 + 0.5) / 256.0;
+                        vec3 rawZ = texture2D(uZonesTex, vec2(uUv, 0.5)).rgb;
+                        float zDH = clamp((rawZ.r * 255.0 - 127.0) / 127.0, -1.0, 1.0) * 180.0;
+                        float zDS = clamp((rawZ.g * 255.0 - 127.0) / 127.0, -1.0, 1.0);
+                        float zDL = clamp((rawZ.b * 255.0 - 127.0) / 127.0, -1.0, 1.0);
+                        if (abs(zDH) > 0.4 || abs(zDS) > 0.008 || abs(zDL) > 0.008) {
+                            float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
+                            vec3 sh = vec3(
+                                mod(hsl.x + zDH + 360.0, 360.0),
+                                clamp(hsl.y * (1.0 + zDS), 0.0, 1.0),
+                                clamp(hsl.z + zDL * 0.42 * lumBell, 0.0, 1.0)
+                            );
+                            rgb = mix(rgb, hsl2rgb(sh), zMask);
+                        }
+                    }
+                }
+
                 if (uActive > 0.5) {
                     vec3 hsl = rgb2hsl(rgb);
                     float sdh = mod(hsl.x - uTargetHue + 540.0, 360.0) - 180.0;
@@ -1107,6 +1193,17 @@ internal class GlesGradingShaderProgram {
                     float wL = wLLow * wLHigh;
 
                     float weight = wH * wS * wL;
+                    if (uPointModifiers.x > 0.5) {
+                        weight = 1.0 - weight;
+                    }
+                    if (uPointModifiers.y > 0.5 && weight > 0.001) {
+                        float skDH = abs(mod(hsl.x - 22.0 + 540.0, 360.0) - 180.0);
+                        float skH = (skDH <= 14.0) ? 1.0 : ((skDH <= 24.0) ? (1.0 - smoothstep(14.0, 24.0, skDH)) : 0.0);
+                        float skS = smoothstep(0.10, 0.22, hsl.y) * (1.0 - smoothstep(0.58, 0.76, hsl.y));
+                        float skL = smoothstep(0.14, 0.28, hsl.z) * (1.0 - smoothstep(0.78, 0.90, hsl.z));
+                        weight = weight * (1.0 - skH * skS * skL * 0.92);
+                    }
+
                     vec3 origRgb = rgb;
                     if (uMaskPreview > 0.5) {
                         float mLuma = dot(origRgb, vec3(0.2126, 0.7152, 0.0722));
@@ -1116,8 +1213,9 @@ internal class GlesGradingShaderProgram {
                     } else {
                         if (weight > 0.001) {
                             float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
+                            float effU = (uPointModifiers.x > 0.5) ? 0.0 : uPointModifiers.z;
                             vec3 shifted = hsl;
-                            shifted.x = mod(hsl.x + uDeltaHue + 360.0, 360.0);
+                            shifted.x = mod(hsl.x + uDeltaHue - sdh * effU + 360.0, 360.0);
                             shifted.y = clamp(hsl.y * (1.0 + uDeltaSat), 0.0, 1.0);
                             shifted.z = clamp(hsl.z + uDeltaLum * 0.42 * lumBell, 0.0, 1.0);
                             rgb = mix(rgb, hsl2rgb(shifted), weight);

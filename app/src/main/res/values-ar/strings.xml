@@ -438,4 +438,14 @@
     <string name="mask_hue_left_readout">يسار: -%1$d° (تدرج %2$d°)</string>
     <string name="mask_hue_right_readout">يمين: +%1$d° (تدرج %2$d°)</string>
     <string name="mask_feather_label">تدرج %1$d%%</string>
+    <string name="color_swap_pro_toggle">PRO</string>
+    <string name="color_table_mode_zones">المنحنيات</string>
+    <string name="pro_mod_invert">عكس</string>
+    <string name="pro_mod_skin_protect">حماية البشرة</string>
+    <string name="pro_mod_uniformity">تجانس %1$d%%</string>
+    <string name="zones_tab_hue">H → H</string>
+    <string name="zones_tab_sat">H → S</string>
+    <string name="zones_tab_lum">H → L</string>
+    <string name="zones_hint">اسحب النقاط أو اضغط للإضافة</string>
+    <string name="zones_zero_node">تصفير</string>
 </resources>

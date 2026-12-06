@@ -72,7 +72,7 @@ import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
 
-internal enum class PipetteControlStyle { TABLE, SLIDERS }
+internal enum class PipetteControlStyle { TABLE, SLIDERS, ZONES }
 
 internal data class QuickSourceColor(
     val hue: Float,
@@ -466,6 +466,7 @@ internal fun ContinuousColorTablePad(
 @Composable
 internal fun ColorSwapCameraDeck(
     targetedColor: TargetedColorConfig,
+    colorZones: ColorZonesConfig = ColorZonesConfig(),
     hueBins: FloatArray = FloatArray(0),
     isColorPipetteActive: Boolean,
     isMaskPreviewActive: Boolean = false,
@@ -477,6 +478,7 @@ internal fun ColorSwapCameraDeck(
     onActivatePipette: () -> Unit,
     onQuickSelectSource: (QuickSourceColor) -> Unit,
     onUpdateTargetedColor: (TargetedColorConfig) -> Unit,
+    onUpdateColorZones: (ColorZonesConfig) -> Unit = {},
     onMaskPreviewChange: (Boolean) -> Unit = {},
     onDraggingChange: (Boolean) -> Unit
 ) {
@@ -484,12 +486,23 @@ internal fun ColorSwapCameraDeck(
     val haptic = LocalHapticFeedback.current
     var controlStyle by remember { mutableStateOf(PipetteControlStyle.TABLE) }
     var activeSubSlider by remember { mutableStateOf(PointColorSubSlider.TON) }
+    var isColorSwapProEnabled by remember { mutableStateOf(false) }
     var isFineRangeExpanded by remember { mutableStateOf(false) }
 
     LaunchedEffect(targetedColor.isActive) {
         if (!targetedColor.isActive) {
             isFineRangeExpanded = false
             onMaskPreviewChange(false)
+        }
+    }
+
+    LaunchedEffect(isColorSwapProEnabled) {
+        if (!isColorSwapProEnabled) {
+            isFineRangeExpanded = false
+            onMaskPreviewChange(false)
+            if (controlStyle == PipetteControlStyle.ZONES) {
+                controlStyle = PipetteControlStyle.TABLE
+            }
         }
     }
 
@@ -507,11 +520,11 @@ internal fun ColorSwapCameraDeck(
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         if (!targetedColor.isActive) {
-            // Henüz renk seçilmediyse: Net 1-dokunuş çağrı + hızlı kaynak renk noktaları
+            // Henüz renk seçilmediyse: Net 1-dokunuş çağrı + PRO anahtarı + hızlı kaynak renk noktaları
             Row(
                 modifier = Modifier.fillMaxWidth().alpha(ghostChromeAlpha),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 ActionPillButton(
                     label = if (isColorPipetteActive) stringResource(R.string.action_color_pipette_active) else stringResource(R.string.action_color_pipette),
@@ -522,10 +535,51 @@ internal fun ColorSwapCameraDeck(
                     leadingIcon = { tint -> PipetteIcon(tint = tint, modifier = Modifier.size(13.dp)) },
                     onClick = onActivatePipette
                 )
+
+                val hasActiveProTweaks = colorZones.isModified
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            when {
+                                isColorSwapProEnabled -> IrPalette.IrAmber
+                                hasActiveProTweaks -> IrPalette.IrAmber.copy(alpha = 0.22f)
+                                else -> Color.White.copy(alpha = 0.09f)
+                            }
+                        )
+                        .border(
+                            width = 0.8.dp,
+                            color = if (isColorSwapProEnabled || hasActiveProTweaks) IrPalette.IrAmber else Color.White.copy(alpha = 0.24f),
+                            shape = RoundedCornerShape(50)
+                        )
+                        .clickable(enabled = cameraReady) {
+                            isColorSwapProEnabled = !isColorSwapProEnabled
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        .padding(horizontal = 9.dp, vertical = 6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.color_swap_pro_toggle),
+                        color = if (isColorSwapProEnabled) Color.Black else IrPalette.IrAmber,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                }
             }
 
             AnimatedVisibility(visible = !isDeckCollapsed) {
                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
+                    AnimatedVisibility(visible = isColorSwapProEnabled) {
+                        ColorZonesCurveEditor(
+                            colorZones = colorZones,
+                            hueBins = hueBins,
+                            enabled = cameraReady,
+                            onUpdateColorZones = onUpdateColorZones,
+                            onDraggingChange = onDraggingChange
+                        )
+                    }
                     Text(
                         text = stringResource(R.string.color_swap_pick_prompt),
                         color = IrPalette.TextSecondary,
@@ -643,11 +697,12 @@ internal fun ColorSwapCameraDeck(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     ParametricMaskPresetChips(
                         targetedColor = targetedColor,
                         isFineExpanded = isFineRangeExpanded,
+                        showFineToggle = isColorSwapProEnabled,
                         accentColor = IrPalette.IrTeal,
                         onSelectPreset = { w, f ->
                             onUpdateTargetedColor(targetedColor.withSymmetricHuePreset(w, f))
@@ -657,6 +712,36 @@ internal fun ColorSwapCameraDeck(
                             if (!isFineRangeExpanded) onMaskPreviewChange(false)
                         }
                     )
+
+                    val hasProExtras = targetedColor.hasCustomMask || targetedColor.hasProModifiers || colorZones.isModified
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(
+                                when {
+                                    isColorSwapProEnabled -> IrPalette.IrAmber
+                                    hasProExtras -> IrPalette.IrAmber.copy(alpha = 0.22f)
+                                    else -> IrPalette.SurfaceSubtle
+                                }
+                            )
+                            .border(
+                                width = if (isColorSwapProEnabled || hasProExtras) 0.7.dp else 0.dp,
+                                color = if (isColorSwapProEnabled || hasProExtras) IrPalette.IrAmber else Color.Transparent,
+                                shape = RoundedCornerShape(6.dp)
+                            )
+                            .clickable(enabled = cameraReady) {
+                                isColorSwapProEnabled = !isColorSwapProEnabled
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                            .padding(horizontal = 5.5.dp, vertical = 3.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.color_swap_pro_toggle),
+                            color = if (isColorSwapProEnabled) Color.Black else IrPalette.IrAmber,
+                            fontSize = 9.sp,
+                            fontWeight = FontWeight.ExtraBold
+                        )
+                    }
 
                     Box(
                         modifier = Modifier
@@ -707,7 +792,7 @@ internal fun ColorSwapCameraDeck(
 
             AnimatedVisibility(visible = !isDeckCollapsed) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AnimatedVisibility(visible = isFineRangeExpanded) {
+                    AnimatedVisibility(visible = isColorSwapProEnabled && isFineRangeExpanded) {
                         ParametricMaskEditor(
                             targetedColor = targetedColor,
                             hueBins = hueBins,
@@ -719,57 +804,89 @@ internal fun ColorSwapCameraDeck(
                         )
                     }
 
-                    SegmentedChoiceRow(
-                        options = listOf(
+                    AnimatedVisibility(visible = isColorSwapProEnabled) {
+                        ProColorSwapModifiersRow(
+                            targetedColor = targetedColor,
+                            enabled = cameraReady,
+                            onDraggingChange = onDraggingChange,
+                            onUpdateTargetedColor = onUpdateTargetedColor
+                        )
+                    }
+
+                    val styleOptions = if (isColorSwapProEnabled) {
+                        listOf(
+                            PipetteControlStyle.TABLE to stringResource(R.string.color_table_mode_pad),
+                            PipetteControlStyle.SLIDERS to stringResource(R.string.color_table_mode_sliders),
+                            PipetteControlStyle.ZONES to stringResource(R.string.color_table_mode_zones)
+                        )
+                    } else {
+                        listOf(
                             PipetteControlStyle.TABLE to stringResource(R.string.color_table_mode_pad),
                             PipetteControlStyle.SLIDERS to stringResource(R.string.color_table_mode_sliders)
-                        ),
+                        )
+                    }
+                    SegmentedChoiceRow(
+                        options = styleOptions,
                         selected = controlStyle,
                         enabled = cameraReady,
                         modifier = Modifier.alpha(ghostChromeAlpha),
                         onSelect = { controlStyle = it }
                     )
 
-                    if (controlStyle == PipetteControlStyle.TABLE) {
-                        ContinuousColorTablePad(
-                            targetedColor = targetedColor,
-                            enabled = cameraReady,
-                            padHeight = 88.dp,
-                            showQuickSwatches = true,
-                            onDraggingChange = onDraggingChange,
-                            onToggleColorPop = {
-                                val nextPop = !targetedColor.colorPop
-                                val nextSat = if (nextPop && targetedColor.deltaSat <= -0.80f) 0f else targetedColor.deltaSat
-                                onUpdateTargetedColor(
-                                    targetedColor.copy(
-                                        colorPop = nextPop,
-                                        deltaSat = nextSat
+                    when (controlStyle) {
+                        PipetteControlStyle.ZONES -> {
+                            ColorZonesCurveEditor(
+                                colorZones = colorZones,
+                                hueBins = hueBins,
+                                enabled = cameraReady,
+                                onUpdateColorZones = onUpdateColorZones,
+                                onDraggingChange = onDraggingChange
+                            )
+                        }
+                        PipetteControlStyle.TABLE -> {
+                            ContinuousColorTablePad(
+                                targetedColor = targetedColor,
+                                enabled = cameraReady,
+                                padHeight = 88.dp,
+                                showQuickSwatches = true,
+                                onDraggingChange = onDraggingChange,
+                                onToggleColorPop = {
+                                    val nextPop = !targetedColor.colorPop
+                                    val nextSat = if (nextPop && targetedColor.deltaSat <= -0.80f) 0f else targetedColor.deltaSat
+                                    onUpdateTargetedColor(
+                                        targetedColor.copy(
+                                            colorPop = nextPop,
+                                            deltaSat = nextSat
+                                        )
                                     )
-                                )
-                            },
-                            onResetAll = {
-                                onUpdateTargetedColor(
-                                    targetedColor.copy(
-                                        deltaHue = 0f,
-                                        deltaSat = 0f,
-                                        deltaLum = 0f,
-                                        colorPop = false
+                                },
+                                onResetAll = {
+                                    onUpdateTargetedColor(
+                                        targetedColor.copy(
+                                            deltaHue = 0f,
+                                            deltaSat = 0f,
+                                            deltaLum = 0f,
+                                            colorPop = false,
+                                            invertMask = false,
+                                            skinProtect = false,
+                                            uniformity = 0f
+                                        )
                                     )
-                                )
-                            },
-                            onColorTransformChange = { dHue, dSat, dLum ->
-                                val clearPop = dSat <= -0.85f && targetedColor.colorPop
-                                onUpdateTargetedColor(
-                                    targetedColor.copy(
-                                        deltaHue = dHue,
-                                        deltaSat = dSat,
-                                        deltaLum = dLum,
-                                        colorPop = if (clearPop) false else targetedColor.colorPop
+                                },
+                                onColorTransformChange = { dHue, dSat, dLum ->
+                                    val clearPop = dSat <= -0.85f && targetedColor.colorPop
+                                    onUpdateTargetedColor(
+                                        targetedColor.copy(
+                                            deltaHue = dHue,
+                                            deltaSat = dSat,
+                                            deltaLum = dLum,
+                                            colorPop = if (clearPop) false else targetedColor.colorPop
+                                        )
                                     )
-                                )
-                            }
-                        )
-                    } else {
+                                }
+                            )
+                        }
+                        PipetteControlStyle.SLIDERS -> {
                         SegmentedChoiceRow(
                             options = listOf(
                                 PointColorSubSlider.TON to "${stringResource(R.string.sub_tint)} · ${formatSigned(targetedColor.deltaHue)}°",
@@ -838,6 +955,7 @@ internal fun ColorSwapCameraDeck(
                                 onReset = { onUpdateTargetedColor(targetedColor.copy(deltaLum = 0f)) },
                                 onValueChange = { onUpdateTargetedColor(targetedColor.copy(deltaLum = it)) }
                             )
+                        }
                         }
                     }
                 }

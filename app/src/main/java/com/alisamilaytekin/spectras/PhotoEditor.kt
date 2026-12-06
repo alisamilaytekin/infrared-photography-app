@@ -153,6 +153,7 @@ private const val EDITOR_FULL_SKSL = """
     uniform shader uContent;
     uniform shader uLut;
     uniform shader uCurveLut;
+    uniform shader uZonesLut;
     uniform vec2 uResolution;
     uniform vec3 uWbGains;
     uniform float uExposureScale;
@@ -193,8 +194,10 @@ private const val EDITOR_FULL_SKSL = """
     uniform float uDeltaLum;
     uniform float uColorPop;
     uniform float uMaskPreview;
+    uniform vec3 uPointModifiers;
     uniform float uPointActive;
     uniform float uBandsActive;
+    uniform float uZonesActive;
     uniform vec4 uBandHueA;
     uniform vec4 uBandHueB;
     uniform vec4 uBandHueC;
@@ -459,7 +462,33 @@ private const val EDITOR_FULL_SKSL = """
             }
         }
 
-        // 6) 360-degree Point Color Pipette (4-point asymmetric Hue + S/L parametric mask + live mask preview)
+        // 5b) Darktable Color Zones 360-degree Spline LUT (Hue vs Hue / Sat / Lum)
+        if (uZonesActive > 0.5) {
+            vec3 hsl = rgb2hsl(rgb);
+            float satClamp = clamp((hsl.y - 0.05) / 0.14, 0.0, 1.0);
+            float wS = satClamp * satClamp * (3.0 - 2.0 * satClamp);
+            float lumLow = clamp((hsl.z - 0.04) / 0.10, 0.0, 1.0);
+            float lumHigh = 1.0 - clamp((hsl.z - 0.93) / 0.06, 0.0, 1.0);
+            float zMask = wS * lumLow * lumHigh;
+            if (zMask > 0.001) {
+                float uPx = mod(max(hsl.x, 0.0), 360.0) / 360.0 * 256.0 + 0.5;
+                vec3 rawZ = uZonesLut.eval(vec2(uPx, 0.5)).rgb;
+                float zDH = clamp((rawZ.r * 255.0 - 127.0) / 127.0, -1.0, 1.0) * 180.0;
+                float zDS = clamp((rawZ.g * 255.0 - 127.0) / 127.0, -1.0, 1.0);
+                float zDL = clamp((rawZ.b * 255.0 - 127.0) / 127.0, -1.0, 1.0);
+                if (abs(zDH) > 0.4 || abs(zDS) > 0.008 || abs(zDL) > 0.008) {
+                    float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
+                    vec3 sh = vec3(
+                        mod(hsl.x + zDH + 360.0, 360.0),
+                        clamp(hsl.y * (1.0 + zDS), 0.0, 1.0),
+                        clamp(hsl.z + zDL * 0.42 * lumBell, 0.0, 1.0)
+                    );
+                    rgb = mix(rgb, hsl2rgb(sh), zMask);
+                }
+            }
+        }
+
+        // 6) 360-degree Point Color Pipette (4-point asymmetric Hue + S/L parametric mask + Invert/Skin/Uniformity + live mask preview)
         if (uPointActive > 0.5) {
             vec3 hsl = rgb2hsl(rgb);
             float sdh = mod(hsl.x - uTargetHue + 540.0, 360.0) - 180.0;
@@ -490,6 +519,17 @@ private const val EDITOR_FULL_SKSL = """
             float wL = wLLow * wLHigh;
 
             float weight = wH * wS * wL;
+            if (uPointModifiers.x > 0.5) {
+                weight = 1.0 - weight;
+            }
+            if (uPointModifiers.y > 0.5 && weight > 0.001) {
+                float skDH = abs(mod(hsl.x - 22.0 + 540.0, 360.0) - 180.0);
+                float skH = (skDH <= 14.0) ? 1.0 : ((skDH <= 24.0) ? (1.0 - smoothstep(14.0, 24.0, skDH)) : 0.0);
+                float skS = smoothstep(0.10, 0.22, hsl.y) * (1.0 - smoothstep(0.58, 0.76, hsl.y));
+                float skL = smoothstep(0.14, 0.28, hsl.z) * (1.0 - smoothstep(0.78, 0.90, hsl.z));
+                weight = weight * (1.0 - skH * skS * skL * 0.92);
+            }
+
             vec3 origRgb = rgb;
             if (uMaskPreview > 0.5) {
                 float mLuma = dot(origRgb, vec3(0.2126, 0.7152, 0.0722));
@@ -499,8 +539,9 @@ private const val EDITOR_FULL_SKSL = """
             } else {
                 if (weight > 0.001) {
                     float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
+                    float effU = (uPointModifiers.x > 0.5) ? 0.0 : uPointModifiers.z;
                     vec3 shifted = hsl;
-                    shifted.x = mod(hsl.x + uDeltaHue + 360.0, 360.0);
+                    shifted.x = mod(hsl.x + uDeltaHue - sdh * effU + 360.0, 360.0);
                     shifted.y = clamp(hsl.y * (1.0 + uDeltaSat), 0.0, 1.0);
                     shifted.z = clamp(hsl.z + uDeltaLum * 0.42 * lumBell, 0.0, 1.0);
                     rgb = mix(rgb, hsl2rgb(shifted), weight);
@@ -606,10 +647,17 @@ internal fun updateEditorImageViewShader(
             val lg = config.lookGrade
             val hasLook = lg.isActive
             val hasCurve = hasLook && lg.toneCurve.isModified
+            val hasBandMod = config.colorBands.hasBandModification
+            val hasZones = config.colorBands.colorZones.isModified
             shader.setInputShader(
                 "uCurveLut",
                 if (hasCurve) CurveTextureCache.createAgslCurveShader(lg.toneCurve)
                 else CurveTextureCache.DUMMY_CURVE_SHADER
+            )
+            shader.setInputShader(
+                "uZonesLut",
+                if (hasZones) ColorZonesTextureCache.createAgslZonesShader(config.colorBands.colorZones)
+                else ColorZonesTextureCache.DUMMY_ZONES_SHADER
             )
             shader.setFloatUniform(
                 "uResolution",
@@ -620,7 +668,6 @@ internal fun updateEditorImageViewShader(
             val evScale = 2.0f.pow(config.exposureEv)
             val pt = config.targetedColor
             val hasPoint = pt.hasEffect || activeMaskPreview
-            val hasBands = config.colorBands.hasAnyModification
             val (lWbR, lWbG, lWbB) = if (hasLook) computeLookWbGains(lg.tempShift, lg.tintShift) else Triple(1f, 1f, 1f)
             val hasSplit = hasLook && lg.hasSplitToning
             val (shR, shG, shB) = if (hasSplit) computeSplitWheelTint(lg.shadowHue, lg.shadowSat) else Triple(0f, 0f, 0f)
@@ -672,8 +719,15 @@ internal fun updateEditorImageViewShader(
             shader.setFloatUniform("uDeltaLum", pt.deltaLum)
             shader.setFloatUniform("uColorPop", if (pt.colorPop) 1.0f else 0.0f)
             shader.setFloatUniform("uMaskPreview", if (activeMaskPreview) 1.0f else 0.0f)
+            shader.setFloatUniform(
+                "uPointModifiers",
+                if (pt.invertMask) 1.0f else 0.0f,
+                if (pt.skinProtect) 1.0f else 0.0f,
+                pt.uniformity.coerceIn(0f, 1f)
+            )
             shader.setFloatUniform("uPointActive", if (hasPoint) 1.0f else 0.0f)
-            shader.setFloatUniform("uBandsActive", if (hasBands) 1.0f else 0.0f)
+            shader.setFloatUniform("uBandsActive", if (hasBandMod) 1.0f else 0.0f)
+            shader.setFloatUniform("uZonesActive", if (hasZones) 1.0f else 0.0f)
 
             val b = config.colorBands.bands
             fun bd(idx: Int) = b.getOrElse(idx) { BandHslAdjustment() }
@@ -2062,11 +2116,22 @@ internal fun PhotoEditorScreen(
 
     var isMaskPreviewActive by remember { mutableStateOf(false) }
     var isFineRangeExpanded by remember { mutableStateOf(false) }
+    var isStudioColorSwapProEnabled by remember { mutableStateOf(false) }
 
     LaunchedEffect(editConfig.targetedColor.isActive) {
         if (!editConfig.targetedColor.isActive) {
             isMaskPreviewActive = false
             isFineRangeExpanded = false
+        }
+    }
+
+    LaunchedEffect(isStudioColorSwapProEnabled) {
+        if (!isStudioColorSwapProEnabled) {
+            isFineRangeExpanded = false
+            isMaskPreviewActive = false
+            if (pipetteControlStyle == PipetteControlStyle.ZONES) {
+                pipetteControlStyle = PipetteControlStyle.TABLE
+            }
         }
     }
 
@@ -4103,6 +4168,7 @@ internal fun PhotoEditorScreen(
                                                                     ParametricMaskPresetChips(
                                                                         targetedColor = tc,
                                                                         isFineExpanded = isFineRangeExpanded,
+                                                                        showFineToggle = isStudioColorSwapProEnabled,
                                                                         accentColor = IrPalette.IrAmber,
                                                                         onSelectPreset = { w, f ->
                                                                             editConfig = editConfig.copy(
@@ -4114,6 +4180,34 @@ internal fun PhotoEditorScreen(
                                                                             if (!isFineRangeExpanded) isMaskPreviewActive = false
                                                                         }
                                                                     )
+                                                                    val hasStudioProExtras = tc.hasCustomMask || tc.hasProModifiers || editConfig.colorBands.colorZones.isModified
+                                                                    Box(
+                                                                        modifier = Modifier
+                                                                            .clip(RoundedCornerShape(6.dp))
+                                                                            .background(
+                                                                                when {
+                                                                                    isStudioColorSwapProEnabled -> IrPalette.IrAmber
+                                                                                    hasStudioProExtras -> IrPalette.IrAmber.copy(alpha = 0.22f)
+                                                                                    else -> IrPalette.SurfaceSubtle
+                                                                                }
+                                                                            )
+                                                                            .border(
+                                                                                width = if (isStudioColorSwapProEnabled || hasStudioProExtras) 0.7.dp else 0.dp,
+                                                                                color = if (isStudioColorSwapProEnabled || hasStudioProExtras) IrPalette.IrAmber else Color.Transparent,
+                                                                                shape = RoundedCornerShape(6.dp)
+                                                                            )
+                                                                            .clickable {
+                                                                                isStudioColorSwapProEnabled = !isStudioColorSwapProEnabled
+                                                                            }
+                                                                            .padding(horizontal = 5.5.dp, vertical = 3.dp)
+                                                                    ) {
+                                                                        Text(
+                                                                            text = stringResource(R.string.color_swap_pro_toggle),
+                                                                            color = if (isStudioColorSwapProEnabled) Color.Black else IrPalette.IrAmber,
+                                                                            fontSize = 9.sp,
+                                                                            fontWeight = FontWeight.ExtraBold
+                                                                        )
+                                                                    }
                                                                     Box(
                                                                         modifier = Modifier
                                                                             .clip(RoundedCornerShape(6.dp))
@@ -4143,7 +4237,7 @@ internal fun PhotoEditorScreen(
                                                                 }
                                                             }
 
-                                                            AnimatedVisibility(visible = isFineRangeExpanded) {
+                                                            AnimatedVisibility(visible = isStudioColorSwapProEnabled && isFineRangeExpanded) {
                                                                 ParametricMaskEditor(
                                                                     targetedColor = tc,
                                                                     hueBins = liveHistogram.hueBins,
@@ -4157,18 +4251,50 @@ internal fun PhotoEditorScreen(
                                                                 )
                                                             }
 
-                                                            SegmentedChoiceRow(
-                                                                options = listOf(
+                                                            AnimatedVisibility(visible = isStudioColorSwapProEnabled) {
+                                                                ProColorSwapModifiersRow(
+                                                                    targetedColor = tc,
+                                                                    enabled = true,
+                                                                    onDraggingChange = { isAnySliderDragging = it },
+                                                                    onUpdateTargetedColor = { updated ->
+                                                                        editConfig = editConfig.copy(targetedColor = updated)
+                                                                    }
+                                                                )
+                                                            }
+
+                                                            val studioStyleOptions = if (isStudioColorSwapProEnabled) {
+                                                                listOf(
+                                                                    PipetteControlStyle.TABLE to stringResource(R.string.color_table_mode_pad),
+                                                                    PipetteControlStyle.SLIDERS to stringResource(R.string.color_table_mode_sliders),
+                                                                    PipetteControlStyle.ZONES to stringResource(R.string.color_table_mode_zones)
+                                                                )
+                                                            } else {
+                                                                listOf(
                                                                     PipetteControlStyle.TABLE to stringResource(R.string.color_table_mode_pad),
                                                                     PipetteControlStyle.SLIDERS to stringResource(R.string.color_table_mode_sliders)
-                                                                ),
+                                                                )
+                                                            }
+                                                            SegmentedChoiceRow(
+                                                                options = studioStyleOptions,
                                                                 selected = pipetteControlStyle,
                                                                 enabled = true,
                                                                 modifier = Modifier.alpha(ghostChromeAlpha),
                                                                 onSelect = { pipetteControlStyle = it }
                                                             )
 
-                                                            if (pipetteControlStyle == PipetteControlStyle.TABLE) {
+                                                            if (pipetteControlStyle == PipetteControlStyle.ZONES) {
+                                                                ColorZonesCurveEditor(
+                                                                    colorZones = editConfig.colorBands.colorZones,
+                                                                    hueBins = liveHistogram.hueBins,
+                                                                    enabled = true,
+                                                                    onUpdateColorZones = { zones ->
+                                                                        editConfig = editConfig.copy(
+                                                                            colorBands = editConfig.colorBands.copy(colorZones = zones)
+                                                                        )
+                                                                    },
+                                                                    onDraggingChange = { isAnySliderDragging = it }
+                                                                )
+                                                            } else if (pipetteControlStyle == PipetteControlStyle.TABLE) {
                                                                 ContinuousColorTablePad(
                                                                     targetedColor = tc,
                                                                     enabled = true,

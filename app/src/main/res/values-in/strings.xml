@@ -438,4 +438,14 @@
     <string name="mask_hue_left_readout">Kiri: -%1$d° (halus %2$d°)</string>
     <string name="mask_hue_right_readout">Kanan: +%1$d° (halus %2$d°)</string>
     <string name="mask_feather_label">Halus %1$d%%</string>
+    <string name="color_swap_pro_toggle">PRO</string>
+    <string name="color_table_mode_zones">Kurva</string>
+    <string name="pro_mod_invert">Balik</string>
+    <string name="pro_mod_skin_protect">Kulit</string>
+    <string name="pro_mod_uniformity">Rata %1$d%%</string>
+    <string name="zones_tab_hue">H → H</string>
+    <string name="zones_tab_sat">H → S</string>
+    <string name="zones_tab_lum">H → L</string>
+    <string name="zones_hint">Geser titik atau ketuk kurva untuk menambah</string>
+    <string name="zones_zero_node">Nol</string>
 </resources>

@@ -438,4 +438,14 @@
     <string name="mask_hue_left_readout">L: -%1$d° (soft %2$d°)</string>
     <string name="mask_hue_right_readout">R: +%1$d° (soft %2$d°)</string>
     <string name="mask_feather_label">Soft %1$d%%</string>
+    <string name="color_swap_pro_toggle">PRO</string>
+    <string name="color_table_mode_zones">Curves</string>
+    <string name="pro_mod_invert">Invert</string>
+    <string name="pro_mod_skin_protect">Skin Safe</string>
+    <string name="pro_mod_uniformity">Unif. %1$d%%</string>
+    <string name="zones_tab_hue">H → H</string>
+    <string name="zones_tab_sat">H → S</string>
+    <string name="zones_tab_lum">H → L</string>
+    <string name="zones_hint">Drag nodes or tap curve to add</string>
+    <string name="zones_zero_node">Zero</string>
 </resources>

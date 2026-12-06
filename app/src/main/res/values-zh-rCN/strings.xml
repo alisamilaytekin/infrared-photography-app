@@ -438,4 +438,14 @@
     <string name="mask_hue_left_readout">左: -%1$d° (羽化 %2$d°)</string>
     <string name="mask_hue_right_readout">右: +%1$d° (羽化 %2$d°)</string>
     <string name="mask_feather_label">羽化 %1$d%%</string>
+    <string name="color_swap_pro_toggle">PRO</string>
+    <string name="color_table_mode_zones">曲线</string>
+    <string name="pro_mod_invert">反选</string>
+    <string name="pro_mod_skin_protect">护肤</string>
+    <string name="pro_mod_uniformity">统一 %1$d%%</string>
+    <string name="zones_tab_hue">H → H</string>
+    <string name="zones_tab_sat">H → S</string>
+    <string name="zones_tab_lum">H → L</string>
+    <string name="zones_hint">拖动节点或点击曲线添加</string>
+    <string name="zones_zero_node">归零</string>
 </resources>

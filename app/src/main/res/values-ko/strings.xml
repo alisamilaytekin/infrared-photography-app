@@ -438,4 +438,14 @@
     <string name="mask_hue_left_readout">좌: -%1$d° (페더 %2$d°)</string>
     <string name="mask_hue_right_readout">우: +%1$d° (페더 %2$d°)</string>
     <string name="mask_feather_label">페더 %1$d%%</string>
+    <string name="color_swap_pro_toggle">PRO</string>
+    <string name="color_table_mode_zones">곡선</string>
+    <string name="pro_mod_invert">반전</string>
+    <string name="pro_mod_skin_protect">피부 보호</string>
+    <string name="pro_mod_uniformity">균일 %1$d%%</string>
+    <string name="zones_tab_hue">H → H</string>
+    <string name="zones_tab_sat">H → S</string>
+    <string name="zones_tab_lum">H → L</string>
+    <string name="zones_hint">노드 드래그 또는 탭하여 추가</string>
+    <string name="zones_zero_node">초기화</string>
 </resources>

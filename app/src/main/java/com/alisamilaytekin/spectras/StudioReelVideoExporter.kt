@@ -608,7 +608,7 @@ internal object StudioReelVideoExporter {
                     else -> (r - g) / delta + 4.0f
                 } * 60.0f
 
-                val weight = ParametricMaskMath.computeMaskWeight(hDeg, s, l, tc)
+                val weight = ParametricMaskMath.computeEffectiveMaskWeight(hDeg, s, l, tc)
                 if (weight > 0.002f) {
                     weights[i] = weight
                     hs[i] = hDeg

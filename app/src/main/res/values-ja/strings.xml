@@ -438,4 +438,14 @@
     <string name="mask_hue_left_readout">左: -%1$d° (ぼかし %2$d°)</string>
     <string name="mask_hue_right_readout">右: +%1$d° (ぼかし %2$d°)</string>
     <string name="mask_feather_label">ぼかし %1$d%%</string>
+    <string name="color_swap_pro_toggle">PRO</string>
+    <string name="color_table_mode_zones">カーブ</string>
+    <string name="pro_mod_invert">反転</string>
+    <string name="pro_mod_skin_protect">肌保護</string>
+    <string name="pro_mod_uniformity">均一 %1$d%%</string>
+    <string name="zones_tab_hue">H → H</string>
+    <string name="zones_tab_sat">H → S</string>
+    <string name="zones_tab_lum">H → L</string>
+    <string name="zones_hint">点をドラッグまたはタップで追加</string>
+    <string name="zones_zero_node">ゼロ</string>
 </resources>

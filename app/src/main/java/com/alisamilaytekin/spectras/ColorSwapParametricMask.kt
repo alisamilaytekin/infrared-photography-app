@@ -145,6 +145,57 @@ internal object ParametricMaskMath {
     }
 
     /**
+     * Smooth human skin tone protection mask in [0, 1].
+     * Protects warm skin hues (~8°..36° core, feathering 358°..46°) at moderate saturation & luminance.
+     */
+    fun computeSkinProtectionMask(pixelHue: Float, pixelSat: Float, pixelLum: Float): Float {
+        val skinH = computeHueTrapezoidWeight(pixelHue, 22f, 14f, 14f, 10f, 10f)
+        if (skinH <= 0.0005f) return 0f
+        val skinS = smooth01((pixelSat - 0.10f) / 0.12f) * (1f - smooth01((pixelSat - 0.58f) / 0.18f))
+        if (skinS <= 0.0005f) return 0f
+        val skinL = smooth01((pixelLum - 0.14f) / 0.14f) * (1f - smooth01((pixelLum - 0.78f) / 0.12f))
+        return (skinH * skinS * skinL).coerceIn(0f, 1f)
+    }
+
+    /**
+     * Full effective weight including Invert Mask and Skin Protect modifiers.
+     */
+    fun computeEffectiveMaskWeight(
+        pixelHue: Float,
+        pixelSat: Float,
+        pixelLum: Float,
+        config: TargetedColorConfig
+    ): Float {
+        var w = computeMaskWeight(pixelHue, pixelSat, pixelLum, config)
+        if (config.invertMask) {
+            w = 1f - w
+        }
+        if (config.skinProtect && w > 0.0005f) {
+            val skin = computeSkinProtectionMask(pixelHue, pixelSat, pixelLum)
+            w *= (1f - skin * 0.92f)
+        }
+        return w.coerceIn(0f, 1f)
+    }
+
+    /**
+     * Hue shift with optional Uniformity / Hue Squeeze (0 = relative shift, 1 = lock to exact target hue).
+     * Uniformity is automatically bypassed when [invertMask] is true.
+     */
+    fun computeShiftedHue(
+        pixelHue: Float,
+        targetHue: Float,
+        deltaHue: Float,
+        uniformity: Float,
+        invertMask: Boolean
+    ): Float {
+        val sdh = signedHueDelta(pixelHue, targetHue)
+        val effU = if (invertMask) 0f else uniformity.coerceIn(0f, 1f)
+        var out = (pixelHue + deltaHue - sdh * effU) % 360f
+        if (out < 0f) out += 360f
+        return out
+    }
+
+    /**
      * Approximate visible spectrum wavelength (nm) for spectral hues.
      * Non-spectral magenta/purple (276°..338°) returns null.
      */
@@ -182,6 +233,7 @@ private enum class LinearHandle {
 internal fun ParametricMaskPresetChips(
     targetedColor: TargetedColorConfig,
     isFineExpanded: Boolean,
+    showFineToggle: Boolean = true,
     accentColor: Color = IrPalette.IrTeal,
     onSelectPreset: (width: Float, feather: Float) -> Unit,
     onToggleFine: () -> Unit
@@ -213,46 +265,48 @@ internal fun ParametricMaskPresetChips(
             }
         }
 
-        // Fine / Parametric Mask toggle chip
-        val fineActive = isFineExpanded || isCustom
-        Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .background(
-                    when {
-                        isFineExpanded -> IrPalette.IrTeal
-                        isCustom -> IrPalette.IrTeal.copy(alpha = 0.22f)
-                        else -> IrPalette.SurfaceSubtle
-                    }
-                )
-                .border(
-                    width = if (fineActive) 0.8.dp else 0.dp,
-                    color = if (fineActive) IrPalette.IrTeal else Color.Transparent,
-                    shape = RoundedCornerShape(6.dp)
-                )
-                .clickable(onClick = onToggleFine)
-                .padding(horizontal = 5.5.dp, vertical = 3.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(3.dp)
-        ) {
-            if (isCustom && !isFineExpanded) {
-                Box(
-                    modifier = Modifier
-                        .size(5.dp)
-                        .clip(CircleShape)
-                        .background(IrPalette.IrTeal)
+        if (showFineToggle) {
+            // Fine / Parametric Mask toggle chip (visible in Pro mode)
+            val fineActive = isFineExpanded || isCustom
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(
+                        when {
+                            isFineExpanded -> IrPalette.IrTeal
+                            isCustom -> IrPalette.IrTeal.copy(alpha = 0.22f)
+                            else -> IrPalette.SurfaceSubtle
+                        }
+                    )
+                    .border(
+                        width = if (fineActive) 0.8.dp else 0.dp,
+                        color = if (fineActive) IrPalette.IrTeal else Color.Transparent,
+                        shape = RoundedCornerShape(6.dp)
+                    )
+                    .clickable(onClick = onToggleFine)
+                    .padding(horizontal = 5.5.dp, vertical = 3.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                if (isCustom && !isFineExpanded) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(IrPalette.IrTeal)
+                    )
+                }
+                Text(
+                    text = stringResource(R.string.range_fine),
+                    color = when {
+                        isFineExpanded -> Color.Black
+                        isCustom -> IrPalette.IrTeal
+                        else -> IrPalette.TextSecondary
+                    },
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.ExtraBold
                 )
             }
-            Text(
-                text = stringResource(R.string.range_fine),
-                color = when {
-                    isFineExpanded -> Color.Black
-                    isCustom -> IrPalette.IrTeal
-                    else -> IrPalette.TextSecondary
-                },
-                fontSize = 9.5.sp,
-                fontWeight = FontWeight.ExtraBold
-            )
         }
     }
 }
@@ -1005,3 +1059,145 @@ private fun FeatherCompactRow(
         }
     }
 }
+
+/**
+ * Compact Pro Modifiers strip for Color Swap:
+ * - Invert Mask (swap everything EXCEPT selected color)
+ * - Skin Protect (preserve natural portrait skin tones)
+ * - Uniformity / Hue Squeeze (0..100% — converge varied shades to exact target hue)
+ */
+@Composable
+internal fun ProColorSwapModifiersRow(
+    targetedColor: TargetedColorConfig,
+    enabled: Boolean = true,
+    onDraggingChange: (Boolean) -> Unit = {},
+    onUpdateTargetedColor: (TargetedColorConfig) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val latestCfg by rememberUpdatedState(targetedColor)
+    val latestEnabled by rememberUpdatedState(enabled)
+    val latestOnDrag by rememberUpdatedState(onDraggingChange)
+    val latestOnUpdate by rememberUpdatedState(onUpdateTargetedColor)
+
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(Color.White.copy(alpha = 0.05f))
+            .border(0.7.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+            .padding(horizontal = 7.dp, vertical = 5.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(5.dp)
+    ) {
+        // Invert Mask chip
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(if (targetedColor.invertMask) IrPalette.IrAmber else Color.White.copy(alpha = 0.09f))
+                .border(
+                    width = 0.7.dp,
+                    color = if (targetedColor.invertMask) Color.White else Color.White.copy(alpha = 0.25f),
+                    shape = RoundedCornerShape(50)
+                )
+                .clickable(enabled = enabled) {
+                    onUpdateTargetedColor(targetedColor.copy(invertMask = !targetedColor.invertMask))
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                .padding(horizontal = 7.dp, vertical = 3.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.pro_mod_invert),
+                color = if (targetedColor.invertMask) Color.Black else IrPalette.TextPrimary,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1
+            )
+        }
+
+        // Skin Protect chip
+        Box(
+            modifier = Modifier
+                .clip(RoundedCornerShape(50))
+                .background(if (targetedColor.skinProtect) IrPalette.IrTeal else Color.White.copy(alpha = 0.09f))
+                .border(
+                    width = 0.7.dp,
+                    color = if (targetedColor.skinProtect) Color.White else Color.White.copy(alpha = 0.25f),
+                    shape = RoundedCornerShape(50)
+                )
+                .clickable(enabled = enabled) {
+                    onUpdateTargetedColor(targetedColor.copy(skinProtect = !targetedColor.skinProtect))
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                }
+                .padding(horizontal = 7.dp, vertical = 3.dp)
+        ) {
+            Text(
+                text = stringResource(R.string.pro_mod_skin_protect),
+                color = if (targetedColor.skinProtect) Color.Black else IrPalette.TextPrimary,
+                fontSize = 9.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1
+            )
+        }
+
+        // Uniformity inline drag bar
+        val uNorm = targetedColor.uniformity.coerceIn(0f, 1f)
+        Text(
+            text = stringResource(R.string.pro_mod_uniformity, (uNorm * 100f).roundToInt()),
+            color = if (uNorm > 0.01f) IrPalette.IrTeal else IrPalette.TextSecondary,
+            fontSize = 9.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.Bold,
+            maxLines = 1
+        )
+        Box(
+            modifier = Modifier
+                .weight(1f)
+                .height(20.dp)
+                .pointerInput(Unit) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (!latestEnabled) return@awaitEachGesture
+                        latestOnDrag(true)
+                        val w = size.width.coerceAtLeast(1).toFloat()
+                        fun update(x: Float) {
+                            val raw = (x / w).coerceIn(0f, 1f)
+                            val v = if (raw < 0.04f) 0f else raw
+                            latestOnUpdate(latestCfg.copy(uniformity = v))
+                        }
+                        update(down.position.x)
+                        down.consume()
+                        drag(down.id) { ch ->
+                            update(ch.position.x)
+                            ch.consume()
+                        }
+                        latestOnDrag(false)
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val trackH = 3.5.dp.toPx()
+                val cy = size.height * 0.5f
+                drawRoundRect(
+                    color = Color.White.copy(alpha = 0.16f),
+                    topLeft = Offset(0f, cy - trackH * 0.5f),
+                    size = Size(size.width, trackH),
+                    cornerRadius = CornerRadius(trackH, trackH)
+                )
+                val fillW = (uNorm * size.width).coerceAtLeast(trackH)
+                drawRoundRect(
+                    color = IrPalette.IrTeal,
+                    topLeft = Offset(0f, cy - trackH * 0.5f),
+                    size = Size(fillW, trackH),
+                    cornerRadius = CornerRadius(trackH, trackH)
+                )
+                val cx = uNorm * size.width
+                drawCircle(Color.Black.copy(alpha = 0.55f), 6.5.dp.toPx(), Offset(cx, cy))
+                drawCircle(if (uNorm > 0.01f) IrPalette.IrTeal else Color(0xFF94A3B8), 5.dp.toPx(), Offset(cx, cy))
+                drawCircle(Color.White, 5.dp.toPx(), Offset(cx, cy), style = Stroke(width = 1.3.dp.toPx()))
+            }
+        }
+    }
+}
+

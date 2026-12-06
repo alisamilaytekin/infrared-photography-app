@@ -418,10 +418,14 @@ internal data class BandHslAdjustment(
 }
 
 internal data class ColorBandsConfig(
-    val bands: List<BandHslAdjustment> = List(ColorBand.entries.size) { BandHslAdjustment() }
+    val bands: List<BandHslAdjustment> = List(ColorBand.entries.size) { BandHslAdjustment() },
+    val colorZones: ColorZonesConfig = ColorZonesConfig()
 ) {
-    val hasAnyModification: Boolean
+    val hasBandModification: Boolean
         get() = bands.any { it.isModified }
+
+    val hasAnyModification: Boolean
+        get() = hasBandModification || colorZones.isModified
 
     fun get(band: ColorBand): BandHslAdjustment = bands.getOrElse(band.index) { BandHslAdjustment() }
 
@@ -430,7 +434,7 @@ internal data class ColorBandsConfig(
         if (band.index in next.indices) {
             next[band.index] = transform(next[band.index])
         }
-        return ColorBandsConfig(next)
+        return copy(bands = next)
     }
 
     fun updateAll(targetBands: Set<ColorBand>, transform: (BandHslAdjustment) -> BandHslAdjustment): ColorBandsConfig {
@@ -440,7 +444,7 @@ internal data class ColorBandsConfig(
                 next[band.index] = transform(next[band.index])
             }
         }
-        return ColorBandsConfig(next)
+        return copy(bands = next)
     }
 }
 
@@ -598,6 +602,9 @@ internal fun targetedColorToJson(tc: TargetedColorConfig): JSONObject = JSONObje
         put("lf", ((tc.lumFeather * 100f).roundToInt()) / 100.0)
     }
     if (tc.colorPop) put("pop", true)
+    if (tc.invertMask) put("inv", true)
+    if (tc.skinProtect) put("skp", true)
+    if (tc.uniformity > 0.01f) put("uni", ((tc.uniformity * 100f).roundToInt()) / 100.0)
     put("col", tc.previewColorInt)
 }
 
@@ -626,6 +633,9 @@ internal fun jsonToTargetedColor(obj: JSONObject?): TargetedColorConfig {
         lumMin = obj.optDouble("lmin", 0.04).toFloat().coerceIn(0f, 0.96f),
         lumMax = obj.optDouble("lmax", 0.99).toFloat().coerceIn(0.04f, 1f),
         lumFeather = obj.optDouble("lf", 0.10).toFloat().coerceIn(0.02f, 0.40f),
+        invertMask = obj.optBoolean("inv", false),
+        skinProtect = obj.optBoolean("skp", false),
+        uniformity = obj.optDouble("uni", 0.0).toFloat().coerceIn(0f, 1f),
         isActive = true,
         previewColorInt = preview,
         colorPop = obj.optBoolean("pop", false)
@@ -1134,13 +1144,14 @@ internal fun scaleColorBands(bands: ColorBandsConfig, strength: Float): ColorBan
     if (s >= 0.995f) return bands
     if (s <= 0.005f) return ColorBandsConfig()
     return ColorBandsConfig(
-        bands.bands.map { adj ->
+        bands = bands.bands.map { adj ->
             BandHslAdjustment(
                 deltaHue = adj.deltaHue * s,
                 deltaSat = adj.deltaSat * s,
                 deltaLum = adj.deltaLum * s
             )
-        }
+        },
+        colorZones = scaleColorZones(bands.colorZones, s)
     )
 }
 
@@ -2116,6 +2127,9 @@ data class TargetedColorConfig(
     val lumMin: Float = 0.04f,
     val lumMax: Float = 0.99f,
     val lumFeather: Float = 0.10f,
+    val invertMask: Boolean = false,
+    val skinProtect: Boolean = false,
+    val uniformity: Float = 0f,
     val isActive: Boolean = false,
     val previewColorInt: Int = 0,
     val colorPop: Boolean = false
@@ -2146,6 +2160,9 @@ data class TargetedColorConfig(
     val hasCustomMask: Boolean
         get() = hasCustomHueTrapezoid || hasCustomSatGate || hasCustomLumGate
 
+    val hasProModifiers: Boolean
+        get() = invertMask || skinProtect || uniformity > 0.01f
+
     fun withSymmetricHuePreset(width: Float, feather: Float): TargetedColorConfig = copy(
         hueWidth = width,
         hueFeather = feather,
@@ -2175,7 +2192,8 @@ data class TargetedColorConfig(
             colorPop ||
                 deltaHue != 0f ||
                 deltaSat != 0f ||
-                deltaLum != 0f
+                deltaLum != 0f ||
+                uniformity > 0.01f
             )
 }
 
@@ -2266,7 +2284,9 @@ internal fun applyTargetedHslToBitmap(
 ): Bitmap {
     val hasPoint = config.hasEffect || (config.isActive && maskPreview)
     val isColorPop = config.colorPop
-    val hasBands = colorBands.hasAnyModification
+    val hasBandMod = colorBands.hasBandModification
+    val hasZones = colorBands.colorZones.isModified
+    val hasBands = hasBandMod || hasZones
     val hasLook = lookGrade.isActive
     val doLut = activeLut != null && lutIntensity > 0.004f
     val doDate = bakeDateStamp && lookGrade.dateStampEnabled
@@ -2324,6 +2344,7 @@ internal fun applyTargetedHslToBitmap(
     val bandDS = FloatArray(12) { colorBands.bands.getOrNull(it)?.deltaSat ?: 0f }
     val bandDL = FloatArray(12) { colorBands.bands.getOrNull(it)?.deltaLum ?: 0f }
     val bandActive = BooleanArray(12) { colorBands.bands.getOrNull(it)?.isModified == true }
+    val zonesTables = if (hasZones) buildColorZonesLutTables(colorBands.colorZones) else null
 
     val stripHeight = 128.coerceAtMost(h)
     val padRadius = if (doClarity) 3 else if (doSharp) 1 else 0
@@ -2569,7 +2590,36 @@ internal fun applyTargetedHslToBitmap(
                     }
                 }
 
-                // 2) Noktasal Renk Pipeti (4-noktalı asimetrik Hue + S/L parametrik maske + Color Pop)
+                // 1b) Darktable Color Zones 360° Spline LUT (Hue vs Hue / Sat / Lum)
+                if (zonesTables != null) {
+                    rgbToHsl01(rf, gf, bf, hsl)
+                    val hVal = hsl[0]
+                    val sVal = hsl[1]
+                    val lVal = hsl[2]
+                    val satClamp = ((sVal - 0.05f) / 0.14f).coerceIn(0f, 1f)
+                    val wS = satClamp * satClamp * (3f - 2f * satClamp)
+                    val lumLow = ((lVal - 0.04f) / 0.10f).coerceIn(0f, 1f)
+                    val lumHigh = 1.0f - ((lVal - 0.93f) / 0.06f).coerceIn(0f, 1f)
+                    val zMask = wS * lumLow * lumHigh
+                    if (zMask > 0.001f) {
+                        val zDH = samplePeriodicLut256(zonesTables.hueNorm, hVal) * 180f
+                        val zDS = samplePeriodicLut256(zonesTables.satNorm, hVal)
+                        val zDL = samplePeriodicLut256(zonesTables.lumNorm, hVal)
+                        if (abs(zDH) > 0.4f || abs(zDS) > 0.008f || abs(zDL) > 0.008f) {
+                            val lumBell = 4.0f * lVal * (1.0f - lVal)
+                            var nh = (hVal + zDH) % 360f
+                            if (nh < 0f) nh += 360f
+                            val ns = (sVal * (1.0f + zDS)).coerceIn(0f, 1f)
+                            val nl = (lVal + zDL * 0.42f * lumBell).coerceIn(0f, 1f)
+                            hslToRgb01(nh, ns, nl, rgbTmp)
+                            rf = (rf + (rgbTmp[0] - rf) * zMask).coerceIn(0f, 1f)
+                            gf = (gf + (rgbTmp[1] - gf) * zMask).coerceIn(0f, 1f)
+                            bf = (bf + (rgbTmp[2] - bf) * zMask).coerceIn(0f, 1f)
+                        }
+                    }
+                }
+
+                // 2) Noktasal Renk Pipeti (4-noktalı asimetrik Hue + S/L parametrik maske + Invert/Skin/Uniformity + Color Pop)
                 if (hasPoint) {
                     rgbToHsl01(rf, gf, bf, hsl)
                     val hVal = hsl[0]
@@ -2579,7 +2629,7 @@ internal fun applyTargetedHslToBitmap(
                     val origR = rf
                     val origG = gf
                     val origB = bf
-                    val weight = ParametricMaskMath.computeMaskWeight(hVal, sVal, lVal, config)
+                    val weight = ParametricMaskMath.computeEffectiveMaskWeight(hVal, sVal, lVal, config)
 
                     if (maskPreview) {
                         val mLuma = (0.2126f * origR + 0.7152f * origG + 0.0722f * origB).coerceIn(0f, 1f)
@@ -2591,9 +2641,14 @@ internal fun applyTargetedHslToBitmap(
                         gf = (bg + (fgG - bg) * weight).coerceIn(0f, 1f)
                         bf = (bg + (fgB - bg) * weight).coerceIn(0f, 1f)
                     } else {
-                        if (weight > 0.001f && (dH != 0f || dS != 0f || dL != 0f)) {
-                            var newH = (hVal + dH) % 360f
-                            if (newH < 0f) newH += 360f
+                        if (weight > 0.001f && (dH != 0f || dS != 0f || dL != 0f || config.uniformity > 0.01f)) {
+                            val newH = ParametricMaskMath.computeShiftedHue(
+                                pixelHue = hVal,
+                                targetHue = config.targetHue,
+                                deltaHue = dH,
+                                uniformity = config.uniformity,
+                                invertMask = config.invertMask
+                            )
                             val newS = (sVal * (1.0f + dS)).coerceIn(0f, 1f)
                             val lumBell = 4.0f * lVal * (1.0f - lVal)
                             val newL = (lVal + dL * 0.42f * lumBell).coerceIn(0f, 1f)
@@ -2750,6 +2805,7 @@ private const val HSL_SKSL = """
     uniform shader uContent;
     uniform shader uLut;
     uniform shader uCurveLut;
+    uniform shader uZonesLut;
     uniform vec2 uResolution;
     uniform float uLookActive;
     uniform float uLookSharpness;
@@ -2786,8 +2842,10 @@ private const val HSL_SKSL = """
     uniform float uDeltaLum;
     uniform float uColorPop;
     uniform float uMaskPreview;
+    uniform vec3 uPointModifiers;
     uniform float uActive;
     uniform float uBandsActive;
+    uniform float uZonesActive;
     uniform vec4 uBandHueA;
     uniform vec4 uBandHueB;
     uniform vec4 uBandHueC;
@@ -3026,7 +3084,33 @@ private const val HSL_SKSL = """
             }
         }
 
-        // 2) Noktasal Renk Pipeti katmanı (4-noktalı asimetrik Hue + S/L parametrik maske + Canlı Maske Önizleme)
+        // 1b) Darktable Color Zones 360° Spline LUT (Hue vs Hue / Sat / Lum)
+        if (uZonesActive > 0.5) {
+            vec3 hsl = rgb2hsl(rgb);
+            float satClamp = clamp((hsl.y - 0.05) / 0.14, 0.0, 1.0);
+            float wS = satClamp * satClamp * (3.0 - 2.0 * satClamp);
+            float lumLow = clamp((hsl.z - 0.04) / 0.10, 0.0, 1.0);
+            float lumHigh = 1.0 - clamp((hsl.z - 0.93) / 0.06, 0.0, 1.0);
+            float zMask = wS * lumLow * lumHigh;
+            if (zMask > 0.001) {
+                float uPx = mod(max(hsl.x, 0.0), 360.0) / 360.0 * 256.0 + 0.5;
+                vec3 rawZ = uZonesLut.eval(vec2(uPx, 0.5)).rgb;
+                float zDH = clamp((rawZ.r * 255.0 - 127.0) / 127.0, -1.0, 1.0) * 180.0;
+                float zDS = clamp((rawZ.g * 255.0 - 127.0) / 127.0, -1.0, 1.0);
+                float zDL = clamp((rawZ.b * 255.0 - 127.0) / 127.0, -1.0, 1.0);
+                if (abs(zDH) > 0.4 || abs(zDS) > 0.008 || abs(zDL) > 0.008) {
+                    float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
+                    vec3 sh = vec3(
+                        mod(hsl.x + zDH + 360.0, 360.0),
+                        clamp(hsl.y * (1.0 + zDS), 0.0, 1.0),
+                        clamp(hsl.z + zDL * 0.42 * lumBell, 0.0, 1.0)
+                    );
+                    rgb = mix(rgb, hsl2rgb(sh), zMask);
+                }
+            }
+        }
+
+        // 2) Noktasal Renk Pipeti katmanı (4-noktalı asimetrik Hue + S/L parametrik maske + Invert/Skin/Uniformity + Canlı Maske Önizleme)
         if (uActive > 0.5) {
             vec3 hsl = rgb2hsl(rgb);
             float sdh = mod(hsl.x - uTargetHue + 540.0, 360.0) - 180.0;
@@ -3057,6 +3141,17 @@ private const val HSL_SKSL = """
             float wL = wLLow * wLHigh;
 
             float weight = wH * wS * wL;
+            if (uPointModifiers.x > 0.5) {
+                weight = 1.0 - weight;
+            }
+            if (uPointModifiers.y > 0.5 && weight > 0.001) {
+                float skDH = abs(mod(hsl.x - 22.0 + 540.0, 360.0) - 180.0);
+                float skH = (skDH <= 14.0) ? 1.0 : ((skDH <= 24.0) ? (1.0 - smoothstep(14.0, 24.0, skDH)) : 0.0);
+                float skS = smoothstep(0.10, 0.22, hsl.y) * (1.0 - smoothstep(0.58, 0.76, hsl.y));
+                float skL = smoothstep(0.14, 0.28, hsl.z) * (1.0 - smoothstep(0.78, 0.90, hsl.z));
+                weight = weight * (1.0 - skH * skS * skL * 0.92);
+            }
+
             vec3 origRgb = rgb;
             if (uMaskPreview > 0.5) {
                 float mLuma = dot(origRgb, vec3(0.2126, 0.7152, 0.0722));
@@ -3066,8 +3161,9 @@ private const val HSL_SKSL = """
             } else {
                 if (weight > 0.001) {
                     float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
+                    float effU = (uPointModifiers.x > 0.5) ? 0.0 : uPointModifiers.z;
                     vec3 shifted = hsl;
-                    shifted.x = mod(hsl.x + uDeltaHue + 360.0, 360.0);
+                    shifted.x = mod(hsl.x + uDeltaHue - sdh * effU + 360.0, 360.0);
                     shifted.y = clamp(hsl.y * (1.0 + uDeltaSat), 0.0, 1.0);
                     shifted.z = clamp(hsl.z + uDeltaLum * 0.42 * lumBell, 0.0, 1.0);
                     rgb = mix(rgb, hsl2rgb(shifted), weight);
@@ -3179,7 +3275,9 @@ private fun updateTextureViewShader(
         try {
             val activeMaskPreview = !bypass && config.isActive && maskPreview
             val hasPoint = !bypass && (config.hasEffect || activeMaskPreview)
-            val hasBands = !bypass && colorBands.hasAnyModification
+            val hasBandMod = !bypass && colorBands.hasBandModification
+            val hasZones = !bypass && colorBands.colorZones.isModified
+            val hasBands = hasBandMod || hasZones
             val hasLook = !bypass && lookGrade.isActive
             val activeSwap = !bypass && channelSwap
             val hasLut = !bypass && activeLut != null && lutIntensity > 0.004f
@@ -3194,6 +3292,11 @@ private fun updateTextureViewShader(
                 "uCurveLut",
                 if (hasCurve) CurveTextureCache.createAgslCurveShader(lookGrade.toneCurve)
                 else CurveTextureCache.DUMMY_CURVE_SHADER
+            )
+            shader.setInputShader(
+                "uZonesLut",
+                if (hasZones) ColorZonesTextureCache.createAgslZonesShader(colorBands.colorZones)
+                else ColorZonesTextureCache.DUMMY_ZONES_SHADER
             )
             shader.setFloatUniform(
                 "uResolution",
@@ -3248,8 +3351,15 @@ private fun updateTextureViewShader(
             shader.setFloatUniform("uDeltaLum", config.deltaLum)
             shader.setFloatUniform("uColorPop", if (config.colorPop) 1.0f else 0.0f)
             shader.setFloatUniform("uMaskPreview", if (activeMaskPreview) 1.0f else 0.0f)
+            shader.setFloatUniform(
+                "uPointModifiers",
+                if (config.invertMask) 1.0f else 0.0f,
+                if (config.skinProtect) 1.0f else 0.0f,
+                config.uniformity.coerceIn(0f, 1f)
+            )
             shader.setFloatUniform("uActive", if (hasPoint) 1.0f else 0.0f)
-            shader.setFloatUniform("uBandsActive", if (hasBands) 1.0f else 0.0f)
+            shader.setFloatUniform("uBandsActive", if (hasBandMod) 1.0f else 0.0f)
+            shader.setFloatUniform("uZonesActive", if (hasZones) 1.0f else 0.0f)
             val b = colorBands.bands
             fun bd(idx: Int) = b.getOrElse(idx) { BandHslAdjustment() }
             shader.setFloatUniform("uBandHueA", bd(0).deltaHue, bd(1).deltaHue, bd(2).deltaHue, bd(3).deltaHue)
@@ -8579,6 +8689,7 @@ fun CameraScreen(
                 ) {
                     ColorSwapCameraDeck(
                         targetedColor = targetedColorConfig,
+                        colorZones = colorBandsConfig.colorZones,
                         hueBins = liveHistogram.hueBins,
                         isColorPipetteActive = isColorPipetteActive,
                         isMaskPreviewActive = isMaskPreviewActive,
@@ -8614,6 +8725,9 @@ fun CameraScreen(
                         },
                         onUpdateTargetedColor = { updated ->
                             targetedColorConfig = updated
+                        },
+                        onUpdateColorZones = { zones ->
+                            colorBandsConfig = colorBandsConfig.copy(colorZones = zones)
                         },
                         onMaskPreviewChange = { isMaskPreviewActive = it },
                         onDraggingChange = { isAnySliderDragging = it }
@@ -9821,10 +9935,18 @@ fun CameraScreen(
                                                     )
                                                 }
 
+                                                ProColorSwapModifiersRow(
+                                                    targetedColor = targetedColorConfig,
+                                                    enabled = cameraReady,
+                                                    onDraggingChange = { isAnySliderDragging = it },
+                                                    onUpdateTargetedColor = { targetedColorConfig = it }
+                                                )
+
                                                 SegmentedChoiceRow(
                                                     options = listOf(
                                                         PipetteControlStyle.TABLE to stringResource(R.string.color_table_mode_pad),
-                                                        PipetteControlStyle.SLIDERS to stringResource(R.string.color_table_mode_sliders)
+                                                        PipetteControlStyle.SLIDERS to stringResource(R.string.color_table_mode_sliders),
+                                                        PipetteControlStyle.ZONES to stringResource(R.string.color_table_mode_zones)
                                                     ),
                                                     selected = pipetteControlStyle,
                                                     enabled = cameraReady,
@@ -9832,7 +9954,17 @@ fun CameraScreen(
                                                     onSelect = { pipetteControlStyle = it }
                                                 )
 
-                                                if (pipetteControlStyle == PipetteControlStyle.TABLE) {
+                                                if (pipetteControlStyle == PipetteControlStyle.ZONES) {
+                                                    ColorZonesCurveEditor(
+                                                        colorZones = colorBandsConfig.colorZones,
+                                                        hueBins = liveHistogram.hueBins,
+                                                        enabled = cameraReady,
+                                                        onUpdateColorZones = { zones ->
+                                                            colorBandsConfig = colorBandsConfig.copy(colorZones = zones)
+                                                        },
+                                                        onDraggingChange = { isAnySliderDragging = it }
+                                                    )
+                                                } else if (pipetteControlStyle == PipetteControlStyle.TABLE) {
                                                     ContinuousColorTablePad(
                                                         targetedColor = targetedColorConfig,
                                                         enabled = cameraReady,

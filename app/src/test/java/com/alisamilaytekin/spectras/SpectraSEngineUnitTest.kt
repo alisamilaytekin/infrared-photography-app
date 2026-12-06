@@ -505,5 +505,63 @@ class SpectraSEngineUnitTest {
         assertTrue((ParametricMaskMath.hueToApproxWavelengthNm(120f) ?: 0) in 520..555)
         assertEquals(null, ParametricMaskMath.hueToApproxWavelengthNm(305f))
     }
+
+    @Test
+    fun colorZonesPeriodicSplineWrapsSmoothlyWithZeroOvershootAndExactNeutralEncoding() {
+        // Exact neutral encoding at 127/255 -> 0.0
+        assertEquals(127, encodeZoneDeltaByte(0f))
+        assertEquals(0f, decodeZoneDeltaNormalized(127f / 255f), 1e-6f)
+        assertEquals(-1f, decodeZoneDeltaNormalized(encodeZoneDeltaByte(-1f) / 255f), 1e-4f)
+        assertEquals(1f, decodeZoneDeltaNormalized(encodeZoneDeltaByte(1f) / 255f), 1e-4f)
+
+        // Raise red node at 0° to +0.5 while all other anchors remain 0.0
+        val nodes = ColorZonesConfig.DEFAULT_NODES.map {
+            if (it.hue == 0f) it.copy(value = 0.5f) else it
+        }
+        val lut = evaluatePeriodicMonotoneCurve256(nodes)
+        assertEquals(0.5f, lut[0], 1e-3f)
+        // Periodic wrap: 358.6° (bin 255) must approach 0.5 smoothly from the left
+        assertTrue("Periodic wrap near 360° should stay close to 0.5 (${lut[255]})", lut[255] > 0.45f)
+        // Zero overshoot: no bin may exceed 0.5 or dip below 0.0
+        for (v in lut) {
+            assertTrue("Spline should not overshoot above 0.5 ($v)", v <= 0.501f)
+            assertTrue("Spline should not undershoot below 0.0 ($v)", v >= -0.001f)
+        }
+        // Opposite hue (180° = bin 128) remains untouched at 0.0
+        assertEquals(0f, lut[128], 1e-4f)
+    }
+
+    @Test
+    fun proModifiersInvertSkinProtectAndUniformityWorkAccurately() {
+        val cfg = TargetedColorConfig(
+            targetHue = 10f,
+            hueWidth = 20f,
+            hueFeather = 10f,
+            deltaHue = 90f,
+            skinProtect = true,
+            uniformity = 1.0f,
+            isActive = true
+        )
+        // Vivid red at 10° (S=0.90) is NOT skin -> weight remains ~1.0
+        val vividRedW = ParametricMaskMath.computeEffectiveMaskWeight(10f, 0.90f, 0.50f, cfg)
+        assertTrue("Vivid red should not be blocked by skin protect ($vividRedW)", vividRedW > 0.95f)
+
+        // Warm skin tone at 22°, moderate sat 0.35, mid lum 0.55 -> strongly attenuated
+        val skinW = ParametricMaskMath.computeEffectiveMaskWeight(22f, 0.35f, 0.55f, cfg)
+        assertTrue("Skin tone should be strongly protected ($skinW)", skinW < 0.15f)
+
+        // Inverted mask flips weight: blue (210°) becomes selected (1.0), target red (10°) becomes 0.0
+        val invCfg = cfg.copy(invertMask = true, skinProtect = false)
+        assertEquals(0f, ParametricMaskMath.computeEffectiveMaskWeight(10f, 0.90f, 0.50f, invCfg), 1e-4f)
+        assertEquals(1f, ParametricMaskMath.computeEffectiveMaskWeight(210f, 0.85f, 0.50f, invCfg), 1e-4f)
+
+        // Uniformity = 1.0 locks shifted hue of 20° (delta +10° from target 10°) to exact target+deltaHue = 100°
+        assertEquals(100f, ParametricMaskMath.computeShiftedHue(20f, 10f, 90f, 1.0f, false), 1e-3f)
+        // Uniformity = 0.0 preserves relative shift: 20° + 90° = 110°
+        assertEquals(110f, ParametricMaskMath.computeShiftedHue(20f, 10f, 90f, 0.0f, false), 1e-3f)
+        // When inverted, uniformity is bypassed so relative shift is preserved
+        assertEquals(300f, ParametricMaskMath.computeShiftedHue(210f, 10f, 90f, 1.0f, true), 1e-3f)
+    }
 }
+
 

@@ -605,6 +605,23 @@ internal fun targetedColorToJson(tc: TargetedColorConfig): JSONObject = JSONObje
     if (tc.invertMask) put("inv", true)
     if (tc.skinProtect) put("skp", true)
     if (tc.uniformity > 0.01f) put("uni", ((tc.uniformity * 100f).roundToInt()) / 100.0)
+    if (tc.perceptualMode) put("ok", true)
+    if (tc.spatialEnabled) {
+        put("sp", JSONArray().apply {
+            put((tc.spatialCenterX * 1000f).roundToInt() / 1000.0)
+            put((tc.spatialCenterY * 1000f).roundToInt() / 1000.0)
+            put((tc.spatialRadius * 1000f).roundToInt() / 1000.0)
+            put((tc.spatialFeather * 1000f).roundToInt() / 1000.0)
+            put(if (tc.spatialInvert) 1 else 0)
+        })
+    }
+    if (tc.extraSlots.isNotEmpty()) {
+        put("slots", JSONArray().apply {
+            for (slot in tc.extraSlots.take(3)) {
+                put(targetedColorToJson(slot.copy(extraSlots = emptyList())))
+            }
+        })
+    }
     put("col", tc.previewColorInt)
 }
 
@@ -614,6 +631,14 @@ internal fun jsonToTargetedColor(obj: JSONObject?): TargetedColorConfig {
     val preview = if (obj.has("col")) obj.optInt("col") else AndroidColor.HSVToColor(floatArrayOf(th, 0.85f, 0.9f))
     val hw = obj.optDouble("hw", 22.0).toFloat().coerceIn(2f, 90f)
     val hf = obj.optDouble("hf", 18.0).toFloat().coerceIn(1f, 90f)
+    val spArr = obj.optJSONArray("sp")
+    val spEnabled = spArr != null && spArr.length() >= 4
+    val slotsArr = obj.optJSONArray("slots")
+    val extras = if (slotsArr != null && slotsArr.length() > 0) {
+        (0 until slotsArr.length().coerceAtMost(3)).mapNotNull { idx ->
+            slotsArr.optJSONObject(idx)?.let { jsonToTargetedColor(it).copy(extraSlots = emptyList()) }
+        }
+    } else emptyList()
     return TargetedColorConfig(
         targetHue = th,
         targetSat = obj.optDouble("ts", 0.85).toFloat().coerceIn(0f, 1f),
@@ -636,6 +661,14 @@ internal fun jsonToTargetedColor(obj: JSONObject?): TargetedColorConfig {
         invertMask = obj.optBoolean("inv", false),
         skinProtect = obj.optBoolean("skp", false),
         uniformity = obj.optDouble("uni", 0.0).toFloat().coerceIn(0f, 1f),
+        perceptualMode = obj.optBoolean("ok", false),
+        spatialEnabled = spEnabled,
+        spatialCenterX = if (spEnabled) spArr!!.optDouble(0, 0.5).toFloat().coerceIn(0.05f, 0.95f) else 0.5f,
+        spatialCenterY = if (spEnabled) spArr!!.optDouble(1, 0.5).toFloat().coerceIn(0.05f, 0.95f) else 0.5f,
+        spatialRadius = if (spEnabled) spArr!!.optDouble(2, 0.30).toFloat().coerceIn(0.06f, 0.80f) else 0.30f,
+        spatialFeather = if (spEnabled) spArr!!.optDouble(3, 0.15).toFloat().coerceIn(0.02f, 0.45f) else 0.15f,
+        spatialInvert = if (spEnabled && spArr!!.length() >= 5) spArr.optInt(4, 0) != 0 else false,
+        extraSlots = extras,
         isActive = true,
         previewColorInt = preview,
         colorPop = obj.optBoolean("pop", false)
@@ -2130,6 +2163,14 @@ data class TargetedColorConfig(
     val invertMask: Boolean = false,
     val skinProtect: Boolean = false,
     val uniformity: Float = 0f,
+    val perceptualMode: Boolean = false,
+    val spatialEnabled: Boolean = false,
+    val spatialCenterX: Float = 0.5f,
+    val spatialCenterY: Float = 0.5f,
+    val spatialRadius: Float = 0.30f,
+    val spatialFeather: Float = 0.15f,
+    val spatialInvert: Boolean = false,
+    val extraSlots: List<TargetedColorConfig> = emptyList(),
     val isActive: Boolean = false,
     val previewColorInt: Int = 0,
     val colorPop: Boolean = false
@@ -2161,7 +2202,7 @@ data class TargetedColorConfig(
         get() = hasCustomHueTrapezoid || hasCustomSatGate || hasCustomLumGate
 
     val hasProModifiers: Boolean
-        get() = invertMask || skinProtect || uniformity > 0.01f
+        get() = invertMask || skinProtect || uniformity > 0.01f || perceptualMode || spatialEnabled || extraSlots.isNotEmpty()
 
     fun withSymmetricHuePreset(width: Float, feather: Float): TargetedColorConfig = copy(
         hueWidth = width,
@@ -2187,7 +2228,7 @@ data class TargetedColorConfig(
         lumFeather = 0.10f
     )
 
-    val hasEffect: Boolean
+    val hasSingleSlotEffect: Boolean
         get() = isActive && (
             colorPop ||
                 deltaHue != 0f ||
@@ -2195,6 +2236,9 @@ data class TargetedColorConfig(
                 deltaLum != 0f ||
                 uniformity > 0.01f
             )
+
+    val hasEffect: Boolean
+        get() = hasSingleSlotEffect || extraSlots.any { it.hasSingleSlotEffect }
 }
 
 internal fun getHueName(context: Context, hue: Float): String {
@@ -2619,8 +2663,22 @@ internal fun applyTargetedHslToBitmap(
                     }
                 }
 
-                // 2) Noktasal Renk Pipeti (4-noktalı asimetrik Hue + S/L parametrik maske + Invert/Skin/Uniformity + Color Pop)
+                // 2) Noktasal Renk Pipeti (4-slot çoklu renk + OKLCH algısal mod + Bölgesel Radyal Maske + Invert/Skin/Uniformity + Color Pop)
                 if (hasPoint) {
+                    val spatialW = if (config.spatialEnabled) {
+                        SpatialMaskMath.computeRadialWeight(
+                            u = rx.toFloat() / w.coerceAtLeast(1).toFloat(),
+                            v = (y + ry).toFloat() / h.coerceAtLeast(1).toFloat(),
+                            aspectRatio = w.toFloat() / h.coerceAtLeast(1).toFloat(),
+                            centerX = config.spatialCenterX,
+                            centerY = config.spatialCenterY,
+                            radius = config.spatialRadius,
+                            feather = config.spatialFeather,
+                            invert = config.spatialInvert
+                        )
+                    } else 1.0f
+
+                    // Slot 0
                     rgbToHsl01(rf, gf, bf, hsl)
                     val hVal = hsl[0]
                     val sVal = hsl[1]
@@ -2629,7 +2687,7 @@ internal fun applyTargetedHslToBitmap(
                     val origR = rf
                     val origG = gf
                     val origB = bf
-                    val weight = ParametricMaskMath.computeEffectiveMaskWeight(hVal, sVal, lVal, config)
+                    val weight = ParametricMaskMath.computeEffectiveMaskWeight(hVal, sVal, lVal, config) * spatialW
 
                     if (maskPreview) {
                         val mLuma = (0.2126f * origR + 0.7152f * origG + 0.0722f * origB).coerceIn(0f, 1f)
@@ -2641,18 +2699,32 @@ internal fun applyTargetedHslToBitmap(
                         gf = (bg + (fgG - bg) * weight).coerceIn(0f, 1f)
                         bf = (bg + (fgB - bg) * weight).coerceIn(0f, 1f)
                     } else {
-                        if (weight > 0.001f && (dH != 0f || dS != 0f || dL != 0f || config.uniformity > 0.01f)) {
-                            val newH = ParametricMaskMath.computeShiftedHue(
-                                pixelHue = hVal,
-                                targetHue = config.targetHue,
-                                deltaHue = dH,
-                                uniformity = config.uniformity,
-                                invertMask = config.invertMask
-                            )
-                            val newS = (sVal * (1.0f + dS)).coerceIn(0f, 1f)
-                            val lumBell = 4.0f * lVal * (1.0f - lVal)
-                            val newL = (lVal + dL * 0.42f * lumBell).coerceIn(0f, 1f)
-                            hslToRgb01(newH, newS, newL, rgbTmp)
+                        if (config.isActive && weight > 0.001f && (dH != 0f || dS != 0f || dL != 0f || config.uniformity > 0.01f)) {
+                            if (config.perceptualMode) {
+                                OklchColorMath.applyOklchShift(
+                                    r = rf, g = gf, b = bf,
+                                    pixelHueDeg = hVal,
+                                    targetHueDeg = config.targetHue,
+                                    deltaHueDeg = dH,
+                                    deltaSat = dS,
+                                    deltaLum = dL,
+                                    uniformity = config.uniformity,
+                                    invertMask = config.invertMask,
+                                    outRgb = rgbTmp
+                                )
+                            } else {
+                                val newH = ParametricMaskMath.computeShiftedHue(
+                                    pixelHue = hVal,
+                                    targetHue = config.targetHue,
+                                    deltaHue = dH,
+                                    uniformity = config.uniformity,
+                                    invertMask = config.invertMask
+                                )
+                                val newS = (sVal * (1.0f + dS)).coerceIn(0f, 1f)
+                                val lumBell = 4.0f * lVal * (1.0f - lVal)
+                                val newL = (lVal + dL * 0.42f * lumBell).coerceIn(0f, 1f)
+                                hslToRgb01(newH, newS, newL, rgbTmp)
+                            }
                             rf = (rf + (rgbTmp[0] - rf) * weight).coerceIn(0f, 1f)
                             gf = (gf + (rgbTmp[1] - gf) * weight).coerceIn(0f, 1f)
                             bf = (bf + (rgbTmp[2] - bf) * weight).coerceIn(0f, 1f)
@@ -2662,6 +2734,50 @@ internal fun applyTargetedHslToBitmap(
                             rf = (popLuma + (rf - popLuma) * weight).coerceIn(0f, 1f)
                             gf = (popLuma + (gf - popLuma) * weight).coerceIn(0f, 1f)
                             bf = (popLuma + (bf - popLuma) * weight).coerceIn(0f, 1f)
+                        }
+
+                        // Extra Slots 1..3
+                        val extras = config.extraSlots
+                        if (extras.isNotEmpty()) {
+                            for (sIdx in extras.indices) {
+                                val slot = extras[sIdx]
+                                if (!slot.hasSingleSlotEffect) continue
+                                rgbToHsl01(rf, gf, bf, hsl)
+                                val shVal = hsl[0]
+                                val ssVal = hsl[1]
+                                val slVal = hsl[2]
+                                val sWeight = ParametricMaskMath.computeEffectiveMaskWeight(shVal, ssVal, slVal, slot) * spatialW
+                                if (sWeight > 0.001f) {
+                                    if (slot.perceptualMode) {
+                                        OklchColorMath.applyOklchShift(
+                                            r = rf, g = gf, b = bf,
+                                            pixelHueDeg = shVal,
+                                            targetHueDeg = slot.targetHue,
+                                            deltaHueDeg = slot.deltaHue,
+                                            deltaSat = slot.deltaSat,
+                                            deltaLum = slot.deltaLum,
+                                            uniformity = slot.uniformity,
+                                            invertMask = slot.invertMask,
+                                            outRgb = rgbTmp
+                                        )
+                                    } else {
+                                        val newH = ParametricMaskMath.computeShiftedHue(
+                                            pixelHue = shVal,
+                                            targetHue = slot.targetHue,
+                                            deltaHue = slot.deltaHue,
+                                            uniformity = slot.uniformity,
+                                            invertMask = slot.invertMask
+                                        )
+                                        val newS = (ssVal * (1.0f + slot.deltaSat)).coerceIn(0f, 1f)
+                                        val lumBell = 4.0f * slVal * (1.0f - slVal)
+                                        val newL = (slVal + slot.deltaLum * 0.42f * lumBell).coerceIn(0f, 1f)
+                                        hslToRgb01(newH, newS, newL, rgbTmp)
+                                    }
+                                    rf = (rf + (rgbTmp[0] - rf) * sWeight).coerceIn(0f, 1f)
+                                    gf = (gf + (rgbTmp[1] - gf) * sWeight).coerceIn(0f, 1f)
+                                    bf = (bf + (rgbTmp[2] - bf) * sWeight).coerceIn(0f, 1f)
+                                }
+                            }
                         }
                     }
                 }
@@ -2843,6 +2959,22 @@ private const val HSL_SKSL = """
     uniform float uColorPop;
     uniform float uMaskPreview;
     uniform vec3 uPointModifiers;
+    uniform float uPerceptualMode;
+    uniform vec4 uSpatialMask;
+    uniform float uSpatialMode;
+    uniform float uExtraSlotCount;
+    uniform vec4 uSlot1A;
+    uniform vec4 uSlot1B;
+    uniform vec4 uSlot1C;
+    uniform vec4 uSlot1D;
+    uniform vec4 uSlot2A;
+    uniform vec4 uSlot2B;
+    uniform vec4 uSlot2C;
+    uniform vec4 uSlot2D;
+    uniform vec4 uSlot3A;
+    uniform vec4 uSlot3B;
+    uniform vec4 uSlot3C;
+    uniform vec4 uSlot3D;
     uniform float uActive;
     uniform float uBandsActive;
     uniform float uZonesActive;
@@ -2920,6 +3052,111 @@ private const val HSL_SKSL = """
         float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
         float pk = max(max(c.r, c.g), c.b);
         return clamp((lum * 0.65 + pk * 0.35 - 0.70) / 0.30, 0.0, 1.0);
+    }
+
+    vec3 srgbToLinear3(vec3 c) {
+        vec3 v = clamp(c, 0.0, 1.0);
+        return vec3(
+            (v.r <= 0.04045) ? (v.r / 12.92) : pow((v.r + 0.055) / 1.055, 2.4),
+            (v.g <= 0.04045) ? (v.g / 12.92) : pow((v.g + 0.055) / 1.055, 2.4),
+            (v.b <= 0.04045) ? (v.b / 12.92) : pow((v.b + 0.055) / 1.055, 2.4)
+        );
+    }
+
+    vec3 linearToSrgb3(vec3 c) {
+        vec3 v = clamp(c, 0.0, 1.0);
+        return vec3(
+            (v.r <= 0.0031308) ? (v.r * 12.92) : (1.055 * pow(v.r, 1.0 / 2.4) - 0.055),
+            (v.g <= 0.0031308) ? (v.g * 12.92) : (1.055 * pow(v.g, 1.0 / 2.4) - 0.055),
+            (v.b <= 0.0031308) ? (v.b * 12.92) : (1.055 * pow(v.b, 1.0 / 2.4) - 0.055)
+        );
+    }
+
+    vec3 applyOklchShift(vec3 rgb, float sdh, float dHue, float dSat, float dLum, float effU) {
+        vec3 lin = srgbToLinear3(rgb);
+        float l = 0.4122214708 * lin.r + 0.5363325363 * lin.g + 0.0514459929 * lin.b;
+        float m = 0.2119034982 * lin.r + 0.6806995451 * lin.g + 0.1073969566 * lin.b;
+        float s = 0.0883024619 * lin.r + 0.2817188376 * lin.g + 0.6299787005 * lin.b;
+        float l_ = pow(max(l, 0.0), 0.33333333);
+        float m_ = pow(max(m, 0.0), 0.33333333);
+        float s_ = pow(max(s, 0.0), 0.33333333);
+        float L = 0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_;
+        float a = 1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_;
+        float b = 0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_;
+        float C = sqrt(a * a + b * b);
+        float hRad = atan(b, a);
+        float newHRad = hRad + (dHue - sdh * effU) * 0.0174532925;
+        float newC = clamp(C * (1.0 + dSat), 0.0, 0.37);
+        float newL = clamp(L + dLum * 0.28 * (4.0 * L * (1.0 - L)), 0.0, 1.0);
+        float na = newC * cos(newHRad);
+        float nb = newC * sin(newHRad);
+        float ol_ = newL + 0.3963377774 * na + 0.2158037573 * nb;
+        float om_ = newL - 0.1055613458 * na - 0.0638541728 * nb;
+        float os_ = newL - 0.0894841775 * na - 1.2914855480 * nb;
+        float ol = ol_ * ol_ * ol_;
+        float om = om_ * om_ * om_;
+        float os = os_ * os_ * os_;
+        vec3 outLin = vec3(
+            4.0767416621 * ol - 3.3077115913 * om + 0.2309699292 * os,
+            -1.2684380046 * ol + 2.6097574011 * om - 0.3413193965 * os,
+            -0.0041960863 * ol - 0.7034186147 * om + 1.7076147010 * os
+        );
+        return clamp(linearToSrgb3(outLin), 0.0, 1.0);
+    }
+
+    vec3 applyExtraPointSlot(vec3 rgb, vec4 sA, vec4 sB, vec4 sC, vec4 sD, float spatialW) {
+        if (abs(sA.y) < 0.01 && abs(sA.z) < 0.005 && abs(sA.w) < 0.005 && sD.w < 0.01) return rgb;
+        vec3 hsl = rgb2hsl(rgb);
+        float sdh = mod(hsl.x - sA.x + 540.0, 360.0) - 180.0;
+        float distH = abs(sdh);
+        float hW = (sdh >= 0.0) ? sB.y : sB.x;
+        float hF = max((sdh >= 0.0) ? sB.w : sB.z, 0.5);
+        float wH = 0.0;
+        if (distH <= hW) {
+            wH = 1.0;
+        } else if (distH <= hW + hF) {
+            float t = (distH - hW) / hF;
+            wH = 1.0 - t * t * (3.0 - 2.0 * t);
+        }
+        float sF = max(sD.x, 0.01);
+        float sLowT = clamp((hsl.y - sC.x) / sF, 0.0, 1.0);
+        float wSLow = (sC.x <= 0.001) ? 1.0 : (sLowT * sLowT * (3.0 - 2.0 * sLowT));
+        float sHighT = clamp((sC.y - hsl.y) / sF, 0.0, 1.0);
+        float wSHigh = (sC.y >= 0.999) ? 1.0 : (sHighT * sHighT * (3.0 - 2.0 * sHighT));
+        float lF = max(sD.y, 0.01);
+        float lLowT = clamp((hsl.z - sC.z) / lF, 0.0, 1.0);
+        float wLLow = (sC.z <= 0.001) ? 1.0 : (lLowT * lLowT * (3.0 - 2.0 * lLowT));
+        float lHighT = clamp((sC.w - hsl.z) / lF, 0.0, 1.0);
+        float wLHigh = (sC.w >= 0.999) ? 1.0 : (lHighT * lHighT * (3.0 - 2.0 * lHighT));
+        float weight = wH * (wSLow * wSHigh) * (wLLow * wLHigh);
+        float flags = sD.z;
+        float invFlag = mod(floor(flags), 2.0);
+        float skpFlag = mod(floor(flags * 0.5), 2.0);
+        float okFlag = mod(floor(flags * 0.25), 2.0);
+        if (invFlag > 0.5) weight = 1.0 - weight;
+        if (skpFlag > 0.5 && weight > 0.001) {
+            float skDH = abs(mod(hsl.x - 22.0 + 540.0, 360.0) - 180.0);
+            float skH = (skDH <= 14.0) ? 1.0 : ((skDH <= 24.0) ? (1.0 - smoothstep(14.0, 24.0, skDH)) : 0.0);
+            float skS = smoothstep(0.10, 0.22, hsl.y) * (1.0 - smoothstep(0.58, 0.76, hsl.y));
+            float skL = smoothstep(0.14, 0.28, hsl.z) * (1.0 - smoothstep(0.78, 0.90, hsl.z));
+            weight = weight * (1.0 - skH * skS * skL * 0.92);
+        }
+        weight *= spatialW;
+        if (weight <= 0.001) return rgb;
+        float effU = (invFlag > 0.5) ? 0.0 : sD.w;
+        vec3 targetRgb;
+        if (okFlag > 0.5) {
+            targetRgb = applyOklchShift(rgb, sdh, sA.y, sA.z, sA.w, effU);
+        } else {
+            float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
+            vec3 shifted = vec3(
+                mod(hsl.x + sA.y - sdh * effU + 360.0, 360.0),
+                clamp(hsl.y * (1.0 + sA.z), 0.0, 1.0),
+                clamp(hsl.z + sA.w * 0.42 * lumBell, 0.0, 1.0)
+            );
+            targetRgb = hsl2rgb(shifted);
+        }
+        return mix(rgb, targetRgb, weight);
     }
 
     vec4 main(vec2 fragCoord) {
@@ -3151,6 +3388,16 @@ private const val HSL_SKSL = """
                 float skL = smoothstep(0.14, 0.28, hsl.z) * (1.0 - smoothstep(0.78, 0.90, hsl.z));
                 weight = weight * (1.0 - skH * skS * skL * 0.92);
             }
+            float spatialW = 1.0;
+            if (abs(uSpatialMode) > 0.5) {
+                vec2 safeResS = max(uResolution, vec2(1.0, 1.0));
+                vec2 uvS = fragCoord / safeResS;
+                vec2 dS = (uvS - uSpatialMask.xy) * vec2(safeResS.x / safeResS.y, 1.0);
+                float distS = length(dS);
+                spatialW = 1.0 - smoothstep(uSpatialMask.z, uSpatialMask.z + max(uSpatialMask.w, 0.01), distS);
+                if (uSpatialMode < 0.0) spatialW = 1.0 - spatialW;
+            }
+            weight *= spatialW;
 
             vec3 origRgb = rgb;
             if (uMaskPreview > 0.5) {
@@ -3159,18 +3406,33 @@ private const val HSL_SKSL = """
                 vec3 fg = mix(origRgb, vec3(0.18, 0.92, 0.82), 0.18);
                 rgb = mix(bg, fg, weight);
             } else {
-                if (weight > 0.001) {
-                    float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
+                if (weight > 0.001 && (abs(uDeltaHue) > 0.01 || abs(uDeltaSat) > 0.005 || abs(uDeltaLum) > 0.005 || uPointModifiers.z > 0.01)) {
                     float effU = (uPointModifiers.x > 0.5) ? 0.0 : uPointModifiers.z;
-                    vec3 shifted = hsl;
-                    shifted.x = mod(hsl.x + uDeltaHue - sdh * effU + 360.0, 360.0);
-                    shifted.y = clamp(hsl.y * (1.0 + uDeltaSat), 0.0, 1.0);
-                    shifted.z = clamp(hsl.z + uDeltaLum * 0.42 * lumBell, 0.0, 1.0);
-                    rgb = mix(rgb, hsl2rgb(shifted), weight);
+                    vec3 targetRgb;
+                    if (uPerceptualMode > 0.5) {
+                        targetRgb = applyOklchShift(rgb, sdh, uDeltaHue, uDeltaSat, uDeltaLum, effU);
+                    } else {
+                        float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
+                        vec3 shifted = hsl;
+                        shifted.x = mod(hsl.x + uDeltaHue - sdh * effU + 360.0, 360.0);
+                        shifted.y = clamp(hsl.y * (1.0 + uDeltaSat), 0.0, 1.0);
+                        shifted.z = clamp(hsl.z + uDeltaLum * 0.42 * lumBell, 0.0, 1.0);
+                        targetRgb = hsl2rgb(shifted);
+                    }
+                    rgb = mix(rgb, targetRgb, weight);
                 }
                 if (uColorPop > 0.5) {
                     float popLuma = dot(origRgb, vec3(0.2126, 0.7152, 0.0722));
                     rgb = mix(vec3(popLuma), rgb, weight);
+                }
+                if (uExtraSlotCount >= 1.0) {
+                    rgb = applyExtraPointSlot(rgb, uSlot1A, uSlot1B, uSlot1C, uSlot1D, spatialW);
+                }
+                if (uExtraSlotCount >= 2.0) {
+                    rgb = applyExtraPointSlot(rgb, uSlot2A, uSlot2B, uSlot2C, uSlot2D, spatialW);
+                }
+                if (uExtraSlotCount >= 3.0) {
+                    rgb = applyExtraPointSlot(rgb, uSlot3A, uSlot3B, uSlot3C, uSlot3D, spatialW);
                 }
             }
         }
@@ -3357,6 +3619,37 @@ private fun updateTextureViewShader(
                 if (config.skinProtect) 1.0f else 0.0f,
                 config.uniformity.coerceIn(0f, 1f)
             )
+            shader.setFloatUniform("uPerceptualMode", if (config.perceptualMode) 1.0f else 0.0f)
+            shader.setFloatUniform(
+                "uSpatialMask",
+                config.spatialCenterX,
+                config.spatialCenterY,
+                config.spatialRadius,
+                config.spatialFeather
+            )
+            shader.setFloatUniform(
+                "uSpatialMode",
+                if (!config.spatialEnabled) 0.0f else if (config.spatialInvert) -1.0f else 1.0f
+            )
+            val extras = config.extraSlots
+            shader.setFloatUniform("uExtraSlotCount", extras.size.coerceAtMost(3).toFloat())
+            fun bindExtraSlot(idx: Int, name: String) {
+                val s = extras.getOrNull(idx)
+                if (s != null && s.isActive) {
+                    shader.setFloatUniform("${name}A", s.targetHue, s.deltaHue, s.deltaSat, s.deltaLum)
+                    shader.setFloatUniform("${name}B", s.effectiveHueWidthLow, s.effectiveHueWidthHigh, s.effectiveHueFeatherLow, s.effectiveHueFeatherHigh)
+                    shader.setFloatUniform("${name}C", s.satMin, s.satMax, s.lumMin, s.lumMax)
+                    shader.setFloatUniform("${name}D", s.satFeather, s.lumFeather, MultiSlotColorHelper.packSlotFlags(s), s.uniformity.coerceIn(0f, 1f))
+                } else {
+                    shader.setFloatUniform("${name}A", 0f, 0f, 0f, 0f)
+                    shader.setFloatUniform("${name}B", 22f, 22f, 18f, 18f)
+                    shader.setFloatUniform("${name}C", 0.06f, 1f, 0.04f, 0.99f)
+                    shader.setFloatUniform("${name}D", 0.14f, 0.10f, 0f, 0f)
+                }
+            }
+            bindExtraSlot(0, "uSlot1")
+            bindExtraSlot(1, "uSlot2")
+            bindExtraSlot(2, "uSlot3")
             shader.setFloatUniform("uActive", if (hasPoint) 1.0f else 0.0f)
             shader.setFloatUniform("uBandsActive", if (hasBandMod) 1.0f else 0.0f)
             shader.setFloatUniform("uZonesActive", if (hasZones) 1.0f else 0.0f)
@@ -4578,11 +4871,15 @@ fun CameraScreen(
 
     var isMaskPreviewActive by remember { mutableStateOf(false) }
     var isProFineRangeExpanded by remember { mutableStateOf(false) }
+    var activeColorSlotIndex by remember { mutableStateOf(0) }
+    var smartPipetteMode by remember { mutableStateOf(SmartPipetteMode.PICK) }
 
     LaunchedEffect(targetedColorConfig.isActive, isStudioMode) {
         if (!targetedColorConfig.isActive || isStudioMode) {
             isMaskPreviewActive = false
             isProFineRangeExpanded = false
+            activeColorSlotIndex = 0
+            smartPipetteMode = SmartPipetteMode.PICK
         }
     }
 
@@ -7602,20 +7899,27 @@ fun CameraScreen(
                                                 val x = (offset.x * bitmap.width / view.width.coerceAtLeast(1)).toInt().coerceIn(0, bitmap.width - 1)
                                                 val y = (offset.y * bitmap.height / view.height.coerceAtLeast(1)).toInt().coerceIn(0, bitmap.height - 1)
                                                 val pixel = bitmap[x, y]
-                                                val hsv = FloatArray(3)
-                                                AndroidColor.RGBToHSV(
-                                                    AndroidColor.red(pixel),
-                                                    AndroidColor.green(pixel),
-                                                    AndroidColor.blue(pixel),
-                                                    hsv
-                                                )
-                                                targetedColorConfig = targetedColorConfig.copy(
-                                                    targetHue = hsv[0],
-                                                    targetSat = hsv[1],
-                                                    targetLum = hsv[2],
-                                                    isActive = true,
-                                                    previewColorInt = pixel
-                                                )
+                                                val r01 = AndroidColor.red(pixel) / 255f
+                                                val g01 = AndroidColor.green(pixel) / 255f
+                                                val b01 = AndroidColor.blue(pixel) / 255f
+                                                val hslSample = FloatArray(3)
+                                                rgbToHsl01(r01, g01, b01, hslSample)
+                                                val slotIdx = activeColorSlotIndex.coerceIn(0, (MultiSlotColorHelper.slotCount(targetedColorConfig) - 1).coerceAtLeast(0))
+                                                val curSlot = MultiSlotColorHelper.getSlot(targetedColorConfig, slotIdx)
+                                                val nextSlot = when {
+                                                    smartPipetteMode == SmartPipetteMode.ADD && curSlot.isActive ->
+                                                        SmartPipetteEngine.expandMaskToInclude(curSlot, hslSample[0], hslSample[1], hslSample[2])
+                                                    smartPipetteMode == SmartPipetteMode.EXCLUDE && curSlot.isActive ->
+                                                        SmartPipetteEngine.shrinkMaskToExclude(curSlot, hslSample[0], hslSample[1], hslSample[2])
+                                                    else -> curSlot.copy(
+                                                        targetHue = hslSample[0],
+                                                        targetSat = hslSample[1],
+                                                        targetLum = hslSample[2],
+                                                        isActive = true,
+                                                        previewColorInt = pixel
+                                                    )
+                                                }
+                                                targetedColorConfig = MultiSlotColorHelper.updateSlot(targetedColorConfig, slotIdx, nextSlot)
                                                 isColorPipetteActive = false
                                                 colorPanelMode = ColorPanelMode.PIPET
                                                 pickedMarkerPos = offset
@@ -7631,9 +7935,10 @@ fun CameraScreen(
                                                     forceGlPipeline = isVideoMode,
                                                     activeLut = activeLut,
                                                     lutIntensity = lutIntensity,
-                                                    splitWipePos = if (splitWipeActive) splitWipePos else -1f
+                                                    splitWipePos = if (splitWipeActive) splitWipePos else -1f,
+                                                    maskPreview = isMaskPreviewActive
                                                 )
-                                                showStatus(context.getString(R.string.status_color_picked, getHueName(context, hsv[0])))
+                                                showStatus(context.getString(R.string.status_color_picked, getHueName(context, hslSample[0])))
                                             } finally {
                                                 bitmap.recycle()
                                             }
@@ -8691,6 +8996,8 @@ fun CameraScreen(
                         targetedColor = targetedColorConfig,
                         colorZones = colorBandsConfig.colorZones,
                         hueBins = liveHistogram.hueBins,
+                        activeSlotIndex = activeColorSlotIndex,
+                        smartPipetteMode = smartPipetteMode,
                         isColorPipetteActive = isColorPipetteActive,
                         isMaskPreviewActive = isMaskPreviewActive,
                         isDeckCollapsed = isDeckCollapsed,
@@ -8729,6 +9036,8 @@ fun CameraScreen(
                         onUpdateColorZones = { zones ->
                             colorBandsConfig = colorBandsConfig.copy(colorZones = zones)
                         },
+                        onSelectSlot = { activeColorSlotIndex = it },
+                        onSelectPipetteMode = { smartPipetteMode = it },
                         onMaskPreviewChange = { isMaskPreviewActive = it },
                         onDraggingChange = { isAnySliderDragging = it }
                     )
@@ -9922,6 +10231,42 @@ fun CameraScreen(
                                                         )
                                                     }
                                                 }
+
+                                                ProPhase3SlotsAndToolsBar(
+                                                    rootConfig = targetedColorConfig,
+                                                    activeSlotIndex = activeColorSlotIndex.coerceIn(0, (MultiSlotColorHelper.slotCount(targetedColorConfig) - 1).coerceAtLeast(0)),
+                                                    pipetteMode = smartPipetteMode,
+                                                    enabled = cameraReady,
+                                                    onSelectSlot = { activeColorSlotIndex = it },
+                                                    onAddSlot = {
+                                                        val (nextRoot, newIdx) = MultiSlotColorHelper.addSlot(targetedColorConfig)
+                                                        targetedColorConfig = nextRoot
+                                                        activeColorSlotIndex = newIdx
+                                                    },
+                                                    onRemoveSlot = { idx ->
+                                                        val (nextRoot, nextIdx) = MultiSlotColorHelper.removeSlot(targetedColorConfig, idx)
+                                                        targetedColorConfig = nextRoot
+                                                        activeColorSlotIndex = nextIdx
+                                                    },
+                                                    onTogglePerceptual = {
+                                                        val sIdx = activeColorSlotIndex.coerceIn(0, (MultiSlotColorHelper.slotCount(targetedColorConfig) - 1).coerceAtLeast(0))
+                                                        val cur = MultiSlotColorHelper.getSlot(targetedColorConfig, sIdx)
+                                                        targetedColorConfig = MultiSlotColorHelper.updateSlot(
+                                                            targetedColorConfig,
+                                                            sIdx,
+                                                            cur.copy(perceptualMode = !cur.perceptualMode)
+                                                        )
+                                                    },
+                                                    onSelectPipetteMode = { mode ->
+                                                        smartPipetteMode = mode
+                                                        if (mode != SmartPipetteMode.PICK) {
+                                                            isColorPipetteActive = true
+                                                            isPickerActive = false
+                                                            isExposureBoxPicking = false
+                                                            showStatus(strTapColor)
+                                                        }
+                                                    }
+                                                )
 
                                                 AnimatedVisibility(visible = isProFineRangeExpanded) {
                                                     ParametricMaskEditor(

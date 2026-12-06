@@ -448,4 +448,14 @@
     <string name="zones_tab_lum">H → L</string>
     <string name="zones_hint">اسحب النقاط أو اضغط للإضافة</string>
     <string name="zones_zero_node">تصفير</string>
+    <string name="pro_mode_oklch">OKLCH</string>
+    <string name="smart_pipette_label">الماصة:</string>
+    <string name="smart_pipette_pick">اختيار</string>
+    <string name="smart_pipette_add">+ إضافة</string>
+    <string name="smart_pipette_exclude">− استبعاد</string>
+    <string name="spatial_mask_toggle">منطقة</string>
+    <string name="spatial_mask_inside">داخل</string>
+    <string name="spatial_mask_outside">خارج</string>
+    <string name="spatial_mask_drag_hint">اسحب الدائرة على الصورة</string>
+    <string name="spatial_mask_radius">ن %1$d%%</string>
 </resources>

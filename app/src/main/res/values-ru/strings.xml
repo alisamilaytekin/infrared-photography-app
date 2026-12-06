@@ -448,4 +448,14 @@
     <string name="zones_tab_lum">H → L</string>
     <string name="zones_hint">Тяните точки или нажмите для добавления</string>
     <string name="zones_zero_node">Сброс</string>
+    <string name="pro_mode_oklch">OKLCH</string>
+    <string name="smart_pipette_label">Пипетка:</string>
+    <string name="smart_pipette_pick">Выбор</string>
+    <string name="smart_pipette_add">+ Доб.</string>
+    <string name="smart_pipette_exclude">− Искл.</string>
+    <string name="spatial_mask_toggle">Область</string>
+    <string name="spatial_mask_inside">Внутри</string>
+    <string name="spatial_mask_outside">Снаружи</string>
+    <string name="spatial_mask_drag_hint">Перетащите круг на фото</string>
+    <string name="spatial_mask_radius">R %1$d%%</string>
 </resources>

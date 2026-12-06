@@ -448,4 +448,14 @@
     <string name="zones_tab_lum">H → L</string>
     <string name="zones_hint">Geser titik atau ketuk kurva untuk menambah</string>
     <string name="zones_zero_node">Nol</string>
+    <string name="pro_mode_oklch">OKLCH</string>
+    <string name="smart_pipette_label">Pipet:</string>
+    <string name="smart_pipette_pick">Pilih</string>
+    <string name="smart_pipette_add">+ Tambah</string>
+    <string name="smart_pipette_exclude">− Kurangi</string>
+    <string name="spatial_mask_toggle">Area</string>
+    <string name="spatial_mask_inside">Dalam</string>
+    <string name="spatial_mask_outside">Luar</string>
+    <string name="spatial_mask_drag_hint">Geser lingkaran di foto</string>
+    <string name="spatial_mask_radius">R %1$d%%</string>
 </resources>

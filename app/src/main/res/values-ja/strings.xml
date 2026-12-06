@@ -448,4 +448,14 @@
     <string name="zones_tab_lum">H → L</string>
     <string name="zones_hint">点をドラッグまたはタップで追加</string>
     <string name="zones_zero_node">ゼロ</string>
+    <string name="pro_mode_oklch">OKLCH</string>
+    <string name="smart_pipette_label">スポイト:</string>
+    <string name="smart_pipette_pick">選択</string>
+    <string name="smart_pipette_add">+ 追加</string>
+    <string name="smart_pipette_exclude">− 除外</string>
+    <string name="spatial_mask_toggle">範囲</string>
+    <string name="spatial_mask_inside">内側</string>
+    <string name="spatial_mask_outside">外側</string>
+    <string name="spatial_mask_drag_hint">写真上で円をドラッグ</string>
+    <string name="spatial_mask_radius">R %1$d%%</string>
 </resources>

@@ -448,4 +448,14 @@
     <string name="zones_tab_lum">H → L</string>
     <string name="zones_hint">Arraste os nós ou toque na curva para adicionar</string>
     <string name="zones_zero_node">Zerar</string>
+    <string name="pro_mode_oklch">OKLCH</string>
+    <string name="smart_pipette_label">Pipeta:</string>
+    <string name="smart_pipette_pick">Escolher</string>
+    <string name="smart_pipette_add">+ Somar</string>
+    <string name="smart_pipette_exclude">− Excluir</string>
+    <string name="spatial_mask_toggle">Região</string>
+    <string name="spatial_mask_inside">Dentro</string>
+    <string name="spatial_mask_outside">Fora</string>
+    <string name="spatial_mask_drag_hint">Arraste o círculo na foto</string>
+    <string name="spatial_mask_radius">R %1$d%%</string>
 </resources>

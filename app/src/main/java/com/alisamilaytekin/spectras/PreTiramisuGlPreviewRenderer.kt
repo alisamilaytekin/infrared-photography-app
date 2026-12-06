@@ -91,6 +91,13 @@ internal data class GlesUniformSnapshot(
     val invertMask: Boolean = false,
     val skinProtect: Boolean = false,
     val uniformity: Float = 0f,
+    val perceptualMode: Boolean = false,
+    val spatialCenterX: Float = 0.5f,
+    val spatialCenterY: Float = 0.5f,
+    val spatialRadius: Float = 0.30f,
+    val spatialFeather: Float = 0.15f,
+    val spatialMode: Float = 0f,
+    val extraSlots: List<TargetedColorConfig> = emptyList(),
     val hasBands: Boolean = false,
     val zonesActive: Boolean = false,
     val zonesKey: Int = 0,
@@ -199,6 +206,13 @@ internal data class GlesUniformSnapshot(
                 invertMask = config.invertMask,
                 skinProtect = config.skinProtect,
                 uniformity = config.uniformity.coerceIn(0f, 1f),
+                perceptualMode = config.perceptualMode,
+                spatialCenterX = config.spatialCenterX,
+                spatialCenterY = config.spatialCenterY,
+                spatialRadius = config.spatialRadius,
+                spatialFeather = config.spatialFeather,
+                spatialMode = if (!config.spatialEnabled) 0f else if (config.spatialInvert) -1f else 1f,
+                extraSlots = config.extraSlots.take(3),
                 hasBands = hasBandMod,
                 zonesActive = hasZones,
                 zonesKey = zonesKey,
@@ -370,6 +384,14 @@ internal class GlesGradingShaderProgram {
     private var uColorPopLoc = -1
     private var uMaskPreviewLoc = -1
     private var uPointModifiersLoc = -1
+    private var uPerceptualModeLoc = -1
+    private var uSpatialMaskLoc = -1
+    private var uSpatialModeLoc = -1
+    private var uExtraSlotCountLoc = -1
+    private val uSlotALoc = IntArray(3) { -1 }
+    private val uSlotBLoc = IntArray(3) { -1 }
+    private val uSlotCLoc = IntArray(3) { -1 }
+    private val uSlotDLoc = IntArray(3) { -1 }
     private var uActiveLoc = -1
     private var uBandsActiveLoc = -1
     private var uZonesActiveLoc = -1
@@ -461,6 +483,17 @@ internal class GlesGradingShaderProgram {
         uColorPopLoc = GLES20.glGetUniformLocation(prog, "uColorPop")
         uMaskPreviewLoc = GLES20.glGetUniformLocation(prog, "uMaskPreview")
         uPointModifiersLoc = GLES20.glGetUniformLocation(prog, "uPointModifiers")
+        uPerceptualModeLoc = GLES20.glGetUniformLocation(prog, "uPerceptualMode")
+        uSpatialMaskLoc = GLES20.glGetUniformLocation(prog, "uSpatialMask")
+        uSpatialModeLoc = GLES20.glGetUniformLocation(prog, "uSpatialMode")
+        uExtraSlotCountLoc = GLES20.glGetUniformLocation(prog, "uExtraSlotCount")
+        for (i in 0 until 3) {
+            val n = i + 1
+            uSlotALoc[i] = GLES20.glGetUniformLocation(prog, "uSlot${n}A")
+            uSlotBLoc[i] = GLES20.glGetUniformLocation(prog, "uSlot${n}B")
+            uSlotCLoc[i] = GLES20.glGetUniformLocation(prog, "uSlot${n}C")
+            uSlotDLoc[i] = GLES20.glGetUniformLocation(prog, "uSlot${n}D")
+        }
         uActiveLoc = GLES20.glGetUniformLocation(prog, "uActive")
         uBandsActiveLoc = GLES20.glGetUniformLocation(prog, "uBandsActive")
         uZonesActiveLoc = GLES20.glGetUniformLocation(prog, "uZonesActive")
@@ -750,6 +783,24 @@ internal class GlesGradingShaderProgram {
                 if (s.skinProtect) 1f else 0f,
                 s.uniformity
             )
+            GLES20.glUniform1f(uPerceptualModeLoc, if (s.perceptualMode) 1f else 0f)
+            GLES20.glUniform4f(uSpatialMaskLoc, s.spatialCenterX, s.spatialCenterY, s.spatialRadius, s.spatialFeather)
+            GLES20.glUniform1f(uSpatialModeLoc, s.spatialMode)
+            GLES20.glUniform1f(uExtraSlotCountLoc, s.extraSlots.size.coerceAtMost(3).toFloat())
+            for (i in 0 until 3) {
+                val sl = s.extraSlots.getOrNull(i)
+                if (sl != null && sl.isActive) {
+                    GLES20.glUniform4f(uSlotALoc[i], sl.targetHue, sl.deltaHue, sl.deltaSat, sl.deltaLum)
+                    GLES20.glUniform4f(uSlotBLoc[i], sl.effectiveHueWidthLow, sl.effectiveHueWidthHigh, sl.effectiveHueFeatherLow, sl.effectiveHueFeatherHigh)
+                    GLES20.glUniform4f(uSlotCLoc[i], sl.satMin, sl.satMax, sl.lumMin, sl.lumMax)
+                    GLES20.glUniform4f(uSlotDLoc[i], sl.satFeather, sl.lumFeather, MultiSlotColorHelper.packSlotFlags(sl), sl.uniformity.coerceIn(0f, 1f))
+                } else {
+                    GLES20.glUniform4f(uSlotALoc[i], 0f, 0f, 0f, 0f)
+                    GLES20.glUniform4f(uSlotBLoc[i], 22f, 22f, 18f, 18f)
+                    GLES20.glUniform4f(uSlotCLoc[i], 0.06f, 1f, 0.04f, 0.99f)
+                    GLES20.glUniform4f(uSlotDLoc[i], 0.14f, 0.10f, 0f, 0f)
+                }
+            }
             GLES20.glUniform1f(uActiveLoc, if (activePoint) 1f else 0f)
             GLES20.glUniform1f(uBandsActiveLoc, if (activeBands) 1f else 0f)
             GLES20.glUniform1f(uZonesActiveLoc, if (activeZones) 1f else 0f)
@@ -877,6 +928,22 @@ internal class GlesGradingShaderProgram {
             uniform float uColorPop;
             uniform float uMaskPreview;
             uniform vec3 uPointModifiers;
+            uniform float uPerceptualMode;
+            uniform vec4 uSpatialMask;
+            uniform float uSpatialMode;
+            uniform float uExtraSlotCount;
+            uniform vec4 uSlot1A;
+            uniform vec4 uSlot1B;
+            uniform vec4 uSlot1C;
+            uniform vec4 uSlot1D;
+            uniform vec4 uSlot2A;
+            uniform vec4 uSlot2B;
+            uniform vec4 uSlot2C;
+            uniform vec4 uSlot2D;
+            uniform vec4 uSlot3A;
+            uniform vec4 uSlot3B;
+            uniform vec4 uSlot3C;
+            uniform vec4 uSlot3D;
             uniform float uActive;
             uniform float uBandsActive;
             uniform float uZonesActive;
@@ -963,6 +1030,111 @@ internal class GlesGradingShaderProgram {
                 float pk = max(max(c.r, c.g), c.b);
                 float m = lum * 0.65 + pk * 0.35;
                 return clamp((m - 0.70) / 0.30, 0.0, 1.0);
+            }
+
+            vec3 srgbToLinear3(vec3 c) {
+                vec3 v = clamp(c, 0.0, 1.0);
+                return vec3(
+                    (v.r <= 0.04045) ? (v.r / 12.92) : pow((v.r + 0.055) / 1.055, 2.4),
+                    (v.g <= 0.04045) ? (v.g / 12.92) : pow((v.g + 0.055) / 1.055, 2.4),
+                    (v.b <= 0.04045) ? (v.b / 12.92) : pow((v.b + 0.055) / 1.055, 2.4)
+                );
+            }
+
+            vec3 linearToSrgb3(vec3 c) {
+                vec3 v = clamp(c, 0.0, 1.0);
+                return vec3(
+                    (v.r <= 0.0031308) ? (v.r * 12.92) : (1.055 * pow(v.r, 1.0 / 2.4) - 0.055),
+                    (v.g <= 0.0031308) ? (v.g * 12.92) : (1.055 * pow(v.g, 1.0 / 2.4) - 0.055),
+                    (v.b <= 0.0031308) ? (v.b * 12.92) : (1.055 * pow(v.b, 1.0 / 2.4) - 0.055)
+                );
+            }
+
+            vec3 applyOklchShift(vec3 rgb, float sdh, float dHue, float dSat, float dLum, float effU) {
+                vec3 lin = srgbToLinear3(rgb);
+                float l = 0.4122214708 * lin.r + 0.5363325363 * lin.g + 0.0514459929 * lin.b;
+                float m = 0.2119034982 * lin.r + 0.6806995451 * lin.g + 0.1073969566 * lin.b;
+                float s = 0.0883024619 * lin.r + 0.2817188376 * lin.g + 0.6299787005 * lin.b;
+                float l_ = pow(max(l, 0.0), 0.33333333);
+                float m_ = pow(max(m, 0.0), 0.33333333);
+                float s_ = pow(max(s, 0.0), 0.33333333);
+                float L = 0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_;
+                float a = 1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_;
+                float b = 0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_;
+                float C = sqrt(a * a + b * b);
+                float hRad = atan(b, a);
+                float newHRad = hRad + (dHue - sdh * effU) * 0.0174532925;
+                float newC = clamp(C * (1.0 + dSat), 0.0, 0.37);
+                float newL = clamp(L + dLum * 0.28 * (4.0 * L * (1.0 - L)), 0.0, 1.0);
+                float na = newC * cos(newHRad);
+                float nb = newC * sin(newHRad);
+                float ol_ = newL + 0.3963377774 * na + 0.2158037573 * nb;
+                float om_ = newL - 0.1055613458 * na - 0.0638541728 * nb;
+                float os_ = newL - 0.0894841775 * na - 1.2914855480 * nb;
+                float ol = ol_ * ol_ * ol_;
+                float om = om_ * om_ * om_;
+                float os = os_ * os_ * os_;
+                vec3 outLin = vec3(
+                    4.0767416621 * ol - 3.3077115913 * om + 0.2309699292 * os,
+                    -1.2684380046 * ol + 2.6097574011 * om - 0.3413193965 * os,
+                    -0.0041960863 * ol - 0.7034186147 * om + 1.7076147010 * os
+                );
+                return clamp(linearToSrgb3(outLin), 0.0, 1.0);
+            }
+
+            vec3 applyExtraPointSlot(vec3 rgb, vec4 sA, vec4 sB, vec4 sC, vec4 sD, float spatialW) {
+                if (abs(sA.y) < 0.01 && abs(sA.z) < 0.005 && abs(sA.w) < 0.005 && sD.w < 0.01) return rgb;
+                vec3 hsl = rgb2hsl(rgb);
+                float sdh = mod(hsl.x - sA.x + 540.0, 360.0) - 180.0;
+                float distH = abs(sdh);
+                float hW = (sdh >= 0.0) ? sB.y : sB.x;
+                float hF = max((sdh >= 0.0) ? sB.w : sB.z, 0.5);
+                float wH = 0.0;
+                if (distH <= hW) {
+                    wH = 1.0;
+                } else if (distH <= hW + hF) {
+                    float t = (distH - hW) / hF;
+                    wH = 1.0 - t * t * (3.0 - 2.0 * t);
+                }
+                float sF = max(sD.x, 0.01);
+                float sLowT = clamp((hsl.y - sC.x) / sF, 0.0, 1.0);
+                float wSLow = (sC.x <= 0.001) ? 1.0 : (sLowT * sLowT * (3.0 - 2.0 * sLowT));
+                float sHighT = clamp((sC.y - hsl.y) / sF, 0.0, 1.0);
+                float wSHigh = (sC.y >= 0.999) ? 1.0 : (sHighT * sHighT * (3.0 - 2.0 * sHighT));
+                float lF = max(sD.y, 0.01);
+                float lLowT = clamp((hsl.z - sC.z) / lF, 0.0, 1.0);
+                float wLLow = (sC.z <= 0.001) ? 1.0 : (lLowT * lLowT * (3.0 - 2.0 * lLowT));
+                float lHighT = clamp((sC.w - hsl.z) / lF, 0.0, 1.0);
+                float wLHigh = (sC.w >= 0.999) ? 1.0 : (lHighT * lHighT * (3.0 - 2.0 * lHighT));
+                float weight = wH * (wSLow * wSHigh) * (wLLow * wLHigh);
+                float flags = sD.z;
+                float invFlag = mod(floor(flags), 2.0);
+                float skpFlag = mod(floor(flags * 0.5), 2.0);
+                float okFlag = mod(floor(flags * 0.25), 2.0);
+                if (invFlag > 0.5) weight = 1.0 - weight;
+                if (skpFlag > 0.5 && weight > 0.001) {
+                    float skDH = abs(mod(hsl.x - 22.0 + 540.0, 360.0) - 180.0);
+                    float skH = (skDH <= 14.0) ? 1.0 : ((skDH <= 24.0) ? (1.0 - smoothstep(14.0, 24.0, skDH)) : 0.0);
+                    float skS = smoothstep(0.10, 0.22, hsl.y) * (1.0 - smoothstep(0.58, 0.76, hsl.y));
+                    float skL = smoothstep(0.14, 0.28, hsl.z) * (1.0 - smoothstep(0.78, 0.90, hsl.z));
+                    weight = weight * (1.0 - skH * skS * skL * 0.92);
+                }
+                weight *= spatialW;
+                if (weight <= 0.001) return rgb;
+                float effU = (invFlag > 0.5) ? 0.0 : sD.w;
+                vec3 targetRgb;
+                if (okFlag > 0.5) {
+                    targetRgb = applyOklchShift(rgb, sdh, sA.y, sA.z, sA.w, effU);
+                } else {
+                    float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
+                    vec3 shifted = vec3(
+                        mod(hsl.x + sA.y - sdh * effU + 360.0, 360.0),
+                        clamp(hsl.y * (1.0 + sA.z), 0.0, 1.0),
+                        clamp(hsl.z + sA.w * 0.42 * lumBell, 0.0, 1.0)
+                    );
+                    targetRgb = hsl2rgb(shifted);
+                }
+                return mix(rgb, targetRgb, weight);
             }
 
             void main() {
@@ -1203,6 +1375,15 @@ internal class GlesGradingShaderProgram {
                         float skL = smoothstep(0.14, 0.28, hsl.z) * (1.0 - smoothstep(0.78, 0.90, hsl.z));
                         weight = weight * (1.0 - skH * skS * skL * 0.92);
                     }
+                    float spatialW = 1.0;
+                    if (abs(uSpatialMode) > 0.5) {
+                        float aspS = uTexelSize.y / max(uTexelSize.x, 0.00001);
+                        vec2 dS = (vTexCoord - uSpatialMask.xy) * vec2(aspS, 1.0);
+                        float distS = length(dS);
+                        spatialW = 1.0 - smoothstep(uSpatialMask.z, uSpatialMask.z + max(uSpatialMask.w, 0.01), distS);
+                        if (uSpatialMode < 0.0) spatialW = 1.0 - spatialW;
+                    }
+                    weight *= spatialW;
 
                     vec3 origRgb = rgb;
                     if (uMaskPreview > 0.5) {
@@ -1211,18 +1392,33 @@ internal class GlesGradingShaderProgram {
                         vec3 fg = mix(origRgb, vec3(0.18, 0.92, 0.82), 0.18);
                         rgb = mix(bg, fg, weight);
                     } else {
-                        if (weight > 0.001) {
-                            float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
+                        if (weight > 0.001 && (abs(uDeltaHue) > 0.01 || abs(uDeltaSat) > 0.005 || abs(uDeltaLum) > 0.005 || uPointModifiers.z > 0.01)) {
                             float effU = (uPointModifiers.x > 0.5) ? 0.0 : uPointModifiers.z;
-                            vec3 shifted = hsl;
-                            shifted.x = mod(hsl.x + uDeltaHue - sdh * effU + 360.0, 360.0);
-                            shifted.y = clamp(hsl.y * (1.0 + uDeltaSat), 0.0, 1.0);
-                            shifted.z = clamp(hsl.z + uDeltaLum * 0.42 * lumBell, 0.0, 1.0);
-                            rgb = mix(rgb, hsl2rgb(shifted), weight);
+                            vec3 targetRgb;
+                            if (uPerceptualMode > 0.5) {
+                                targetRgb = applyOklchShift(rgb, sdh, uDeltaHue, uDeltaSat, uDeltaLum, effU);
+                            } else {
+                                float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
+                                vec3 shifted = hsl;
+                                shifted.x = mod(hsl.x + uDeltaHue - sdh * effU + 360.0, 360.0);
+                                shifted.y = clamp(hsl.y * (1.0 + uDeltaSat), 0.0, 1.0);
+                                shifted.z = clamp(hsl.z + uDeltaLum * 0.42 * lumBell, 0.0, 1.0);
+                                targetRgb = hsl2rgb(shifted);
+                            }
+                            rgb = mix(rgb, targetRgb, weight);
                         }
                         if (uColorPop > 0.5) {
                             float popLuma = dot(origRgb, vec3(0.2126, 0.7152, 0.0722));
                             rgb = mix(vec3(popLuma), rgb, weight);
+                        }
+                        if (uExtraSlotCount >= 1.0) {
+                            rgb = applyExtraPointSlot(rgb, uSlot1A, uSlot1B, uSlot1C, uSlot1D, spatialW);
+                        }
+                        if (uExtraSlotCount >= 2.0) {
+                            rgb = applyExtraPointSlot(rgb, uSlot2A, uSlot2B, uSlot2C, uSlot2D, spatialW);
+                        }
+                        if (uExtraSlotCount >= 3.0) {
+                            rgb = applyExtraPointSlot(rgb, uSlot3A, uSlot3B, uSlot3C, uSlot3D, spatialW);
                         }
                     }
                 }

@@ -448,4 +448,14 @@
     <string name="zones_tab_lum">H → L</string>
     <string name="zones_hint">노드 드래그 또는 탭하여 추가</string>
     <string name="zones_zero_node">초기화</string>
+    <string name="pro_mode_oklch">OKLCH</string>
+    <string name="smart_pipette_label">스포이트:</string>
+    <string name="smart_pipette_pick">선택</string>
+    <string name="smart_pipette_add">+ 추가</string>
+    <string name="smart_pipette_exclude">− 제외</string>
+    <string name="spatial_mask_toggle">영역</string>
+    <string name="spatial_mask_inside">안쪽</string>
+    <string name="spatial_mask_outside">바깥쪽</string>
+    <string name="spatial_mask_drag_hint">사진에서 원을 드래그</string>
+    <string name="spatial_mask_radius">R %1$d%%</string>
 </resources>

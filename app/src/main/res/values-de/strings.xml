@@ -448,4 +448,14 @@
     <string name="zones_tab_lum">H → L</string>
     <string name="zones_hint">Punkte ziehen oder tippen zum Hinzufügen</string>
     <string name="zones_zero_node">Null</string>
+    <string name="pro_mode_oklch">OKLCH</string>
+    <string name="smart_pipette_label">Pipette:</string>
+    <string name="smart_pipette_pick">Wählen</string>
+    <string name="smart_pipette_add">+ Plus</string>
+    <string name="smart_pipette_exclude">− Minus</string>
+    <string name="spatial_mask_toggle">Bereich</string>
+    <string name="spatial_mask_inside">Innen</string>
+    <string name="spatial_mask_outside">Außen</string>
+    <string name="spatial_mask_drag_hint">Kreis im Foto ziehen</string>
+    <string name="spatial_mask_radius">R %1$d%%</string>
 </resources>

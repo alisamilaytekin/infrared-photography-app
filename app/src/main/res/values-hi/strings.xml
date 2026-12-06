@@ -448,4 +448,14 @@
     <string name="zones_tab_lum">H → L</string>
     <string name="zones_hint">बिंदु खींचें या जोड़ने के लिए टैप करें</string>
     <string name="zones_zero_node">शून्य</string>
+    <string name="pro_mode_oklch">OKLCH</string>
+    <string name="smart_pipette_label">पिपेट:</string>
+    <string name="smart_pipette_pick">चुनें</string>
+    <string name="smart_pipette_add">+ जोड़ें</string>
+    <string name="smart_pipette_exclude">− हटाएं</string>
+    <string name="spatial_mask_toggle">क्षेत्र</string>
+    <string name="spatial_mask_inside">अंदर</string>
+    <string name="spatial_mask_outside">बाहर</string>
+    <string name="spatial_mask_drag_hint">फोटो पर गोला खींचें</string>
+    <string name="spatial_mask_radius">R %1$d%%</string>
 </resources>

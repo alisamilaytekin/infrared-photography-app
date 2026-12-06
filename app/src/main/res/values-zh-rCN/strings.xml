@@ -448,4 +448,14 @@
     <string name="zones_tab_lum">H → L</string>
     <string name="zones_hint">拖动节点或点击曲线添加</string>
     <string name="zones_zero_node">归零</string>
+    <string name="pro_mode_oklch">OKLCH</string>
+    <string name="smart_pipette_label">吸管:</string>
+    <string name="smart_pipette_pick">选取</string>
+    <string name="smart_pipette_add">+ 添加</string>
+    <string name="smart_pipette_exclude">− 排除</string>
+    <string name="spatial_mask_toggle">区域</string>
+    <string name="spatial_mask_inside">内部</string>
+    <string name="spatial_mask_outside">外部</string>
+    <string name="spatial_mask_drag_hint">在照片上拖动圆圈</string>
+    <string name="spatial_mask_radius">R %1$d%%</string>
 </resources>

@@ -562,6 +562,64 @@ class SpectraSEngineUnitTest {
         // When inverted, uniformity is bypassed so relative shift is preserved
         assertEquals(300f, ParametricMaskMath.computeShiftedHue(210f, 10f, 90f, 1.0f, true), 1e-3f)
     }
+
+    @Test
+    fun oklchRoundTripAndPerceptualLightnessPreservation() {
+        val lab = FloatArray(3)
+        val back = FloatArray(3)
+        OklchColorMath.srgbToOklab(0.22f, 0.54f, 0.86f, lab)
+        OklchColorMath.oklabToSrgb(lab[0], lab[1], lab[2], back)
+        assertEquals(0.22f, back[0], 1e-3f)
+        assertEquals(0.54f, back[1], 1e-3f)
+        assertEquals(0.86f, back[2], 1e-3f)
+
+        // Shifting hue by +120° in OKLCH preserves perceptual lightness L
+        val shifted = FloatArray(3)
+        val shiftedLab = FloatArray(3)
+        OklchColorMath.applyOklchShift(
+            r = 0.22f, g = 0.54f, b = 0.86f,
+            pixelHueDeg = 210f, targetHueDeg = 210f,
+            deltaHueDeg = 120f, deltaSat = 0f, deltaLum = 0f,
+            uniformity = 0f, invertMask = false, outRgb = shifted
+        )
+        OklchColorMath.srgbToOklab(shifted[0], shifted[1], shifted[2], shiftedLab)
+        assertEquals(lab[0], shiftedLab[0], 0.03f)
+    }
+
+    @Test
+    fun smartPipetteExpandAndShrinkAndMultiSlotAndSpatialMaskWork() {
+        val base = TargetedColorConfig(targetHue = 120f, hueWidth = 14f, hueFeather = 12f, isActive = true)
+        // +Add tone at 150° (+30° right) should expand hueWidthHigh > 30°
+        val expanded = SmartPipetteEngine.expandMaskToInclude(base, 150f, 0.75f, 0.50f)
+        assertTrue("Expected expanded hueWidthHigh >= 30 (${expanded.effectiveHueWidthHigh})", expanded.effectiveHueWidthHigh >= 30f)
+        assertEquals(14f, expanded.effectiveHueWidthLow, 1e-3f)
+
+        // -Exclude tone at 136° (+16° right) should pull hueWidthHigh + hueFeatherHigh below 16°
+        val shrunk = SmartPipetteEngine.shrinkMaskToExclude(expanded, 136f, 0.75f, 0.50f)
+        assertTrue(
+            "Excluded tone at +16° should fall outside core+feather (${shrunk.effectiveHueWidthHigh + shrunk.effectiveHueFeatherHigh})",
+            shrunk.effectiveHueWidthHigh + shrunk.effectiveHueFeatherHigh < 16f
+        )
+
+        // Multi-slot helper: add up to 4 slots and update independently
+        var root = base
+        assertEquals(1, MultiSlotColorHelper.slotCount(root))
+        val (r2, idx2) = MultiSlotColorHelper.addSlot(root)
+        root = r2
+        assertEquals(2, MultiSlotColorHelper.slotCount(root))
+        assertEquals(1, idx2)
+        val slot1Updated = MultiSlotColorHelper.getSlot(root, 1).copy(deltaHue = -75f, perceptualMode = true)
+        root = MultiSlotColorHelper.updateSlot(root, 1, slot1Updated)
+        assertEquals(-75f, MultiSlotColorHelper.getSlot(root, 1).deltaHue, 1e-3f)
+        assertEquals(0f, MultiSlotColorHelper.getSlot(root, 0).deltaHue, 1e-3f)
+        assertEquals(4f, MultiSlotColorHelper.packSlotFlags(slot1Updated), 1e-3f)
+
+        // Radial spatial mask: center = 1.0, far corner = 0.0, inverted flips
+        assertEquals(1f, SpatialMaskMath.computeRadialWeight(0.5f, 0.5f, 1f, 0.5f, 0.5f, 0.25f, 0.10f, false), 1e-4f)
+        assertEquals(0f, SpatialMaskMath.computeRadialWeight(0.95f, 0.95f, 1f, 0.5f, 0.5f, 0.25f, 0.10f, false), 1e-4f)
+        assertEquals(1f, SpatialMaskMath.computeRadialWeight(0.95f, 0.95f, 1f, 0.5f, 0.5f, 0.25f, 0.10f, true), 1e-4f)
+    }
 }
+
 
 

@@ -448,4 +448,14 @@
     <string name="zones_tab_lum">Ton → Parl.</string>
     <string name="zones_hint">Noktaları sürükle veya eklemek için dokun</string>
     <string name="zones_zero_node">Sıfırla</string>
+    <string name="pro_mode_oklch">OKLCH</string>
+    <string name="smart_pipette_label">Pipet:</string>
+    <string name="smart_pipette_pick">Seç</string>
+    <string name="smart_pipette_add">+ Ekle</string>
+    <string name="smart_pipette_exclude">− Çıkar</string>
+    <string name="spatial_mask_toggle">Bölge</string>
+    <string name="spatial_mask_inside">İçi</string>
+    <string name="spatial_mask_outside">Dışı</string>
+    <string name="spatial_mask_drag_hint">Fotoğrafta daireyi sürükle</string>
+    <string name="spatial_mask_radius">R %1$d%%</string>
 </resources>

@@ -468,6 +468,8 @@ internal fun ColorSwapCameraDeck(
     targetedColor: TargetedColorConfig,
     colorZones: ColorZonesConfig = ColorZonesConfig(),
     hueBins: FloatArray = FloatArray(0),
+    activeSlotIndex: Int = 0,
+    smartPipetteMode: SmartPipetteMode = SmartPipetteMode.PICK,
     isColorPipetteActive: Boolean,
     isMaskPreviewActive: Boolean = false,
     isDeckCollapsed: Boolean,
@@ -479,6 +481,8 @@ internal fun ColorSwapCameraDeck(
     onQuickSelectSource: (QuickSourceColor) -> Unit,
     onUpdateTargetedColor: (TargetedColorConfig) -> Unit,
     onUpdateColorZones: (ColorZonesConfig) -> Unit = {},
+    onSelectSlot: (Int) -> Unit = {},
+    onSelectPipetteMode: (SmartPipetteMode) -> Unit = {},
     onMaskPreviewChange: (Boolean) -> Unit = {},
     onDraggingChange: (Boolean) -> Unit
 ) {
@@ -489,10 +493,18 @@ internal fun ColorSwapCameraDeck(
     var isColorSwapProEnabled by remember { mutableStateOf(false) }
     var isFineRangeExpanded by remember { mutableStateOf(false) }
 
+    val safeSlotIdx = activeSlotIndex.coerceIn(0, (MultiSlotColorHelper.slotCount(targetedColor) - 1).coerceAtLeast(0))
+    val activeSlot = MultiSlotColorHelper.getSlot(targetedColor, safeSlotIdx)
+    fun updateActiveSlot(updated: TargetedColorConfig) {
+        onUpdateTargetedColor(MultiSlotColorHelper.updateSlot(targetedColor, safeSlotIdx, updated))
+    }
+
     LaunchedEffect(targetedColor.isActive) {
         if (!targetedColor.isActive) {
             isFineRangeExpanded = false
             onMaskPreviewChange(false)
+            onSelectSlot(0)
+            onSelectPipetteMode(SmartPipetteMode.PICK)
         }
     }
 
@@ -500,6 +512,8 @@ internal fun ColorSwapCameraDeck(
         if (!isColorSwapProEnabled) {
             isFineRangeExpanded = false
             onMaskPreviewChange(false)
+            onSelectSlot(0)
+            onSelectPipetteMode(SmartPipetteMode.PICK)
             if (controlStyle == PipetteControlStyle.ZONES) {
                 controlStyle = PipetteControlStyle.TABLE
             }
@@ -700,12 +714,12 @@ internal fun ColorSwapCameraDeck(
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     ParametricMaskPresetChips(
-                        targetedColor = targetedColor,
+                        targetedColor = activeSlot,
                         isFineExpanded = isFineRangeExpanded,
                         showFineToggle = isColorSwapProEnabled,
                         accentColor = IrPalette.IrTeal,
                         onSelectPreset = { w, f ->
-                            onUpdateTargetedColor(targetedColor.withSymmetricHuePreset(w, f))
+                            updateActiveSlot(activeSlot.withSymmetricHuePreset(w, f))
                         },
                         onToggleFine = {
                             isFineRangeExpanded = !isFineRangeExpanded
@@ -764,6 +778,7 @@ internal fun ColorSwapCameraDeck(
                             .clickable {
                                 isFineRangeExpanded = false
                                 onMaskPreviewChange(false)
+                                onSelectSlot(0)
                                 onUpdateTargetedColor(TargetedColorConfig())
                             }
                             .padding(horizontal = 4.dp, vertical = 3.dp)
@@ -792,24 +807,51 @@ internal fun ColorSwapCameraDeck(
 
             AnimatedVisibility(visible = !isDeckCollapsed) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AnimatedVisibility(visible = isColorSwapProEnabled) {
+                        ProPhase3SlotsAndToolsBar(
+                            rootConfig = targetedColor,
+                            activeSlotIndex = safeSlotIdx,
+                            pipetteMode = smartPipetteMode,
+                            enabled = cameraReady,
+                            onSelectSlot = onSelectSlot,
+                            onAddSlot = {
+                                val (nextRoot, newIdx) = MultiSlotColorHelper.addSlot(targetedColor)
+                                onUpdateTargetedColor(nextRoot)
+                                onSelectSlot(newIdx)
+                            },
+                            onRemoveSlot = { idx ->
+                                val (nextRoot, nextIdx) = MultiSlotColorHelper.removeSlot(targetedColor, idx)
+                                onUpdateTargetedColor(nextRoot)
+                                onSelectSlot(nextIdx)
+                            },
+                            onTogglePerceptual = {
+                                updateActiveSlot(activeSlot.copy(perceptualMode = !activeSlot.perceptualMode))
+                            },
+                            onSelectPipetteMode = { mode ->
+                                onSelectPipetteMode(mode)
+                                if (mode != SmartPipetteMode.PICK) onActivatePipette()
+                            }
+                        )
+                    }
+
                     AnimatedVisibility(visible = isColorSwapProEnabled && isFineRangeExpanded) {
                         ParametricMaskEditor(
-                            targetedColor = targetedColor,
+                            targetedColor = activeSlot,
                             hueBins = hueBins,
                             enabled = cameraReady,
                             isMaskPreviewActive = isMaskPreviewActive,
                             onMaskPreviewChange = onMaskPreviewChange,
-                            onUpdateTargetedColor = onUpdateTargetedColor,
+                            onUpdateTargetedColor = ::updateActiveSlot,
                             onDraggingChange = onDraggingChange
                         )
                     }
 
                     AnimatedVisibility(visible = isColorSwapProEnabled) {
                         ProColorSwapModifiersRow(
-                            targetedColor = targetedColor,
+                            targetedColor = activeSlot,
                             enabled = cameraReady,
                             onDraggingChange = onDraggingChange,
-                            onUpdateTargetedColor = onUpdateTargetedColor
+                            onUpdateTargetedColor = ::updateActiveSlot
                         )
                     }
 
@@ -845,42 +887,43 @@ internal fun ColorSwapCameraDeck(
                         }
                         PipetteControlStyle.TABLE -> {
                             ContinuousColorTablePad(
-                                targetedColor = targetedColor,
+                                targetedColor = activeSlot,
                                 enabled = cameraReady,
                                 padHeight = 88.dp,
                                 showQuickSwatches = true,
                                 onDraggingChange = onDraggingChange,
                                 onToggleColorPop = {
-                                    val nextPop = !targetedColor.colorPop
-                                    val nextSat = if (nextPop && targetedColor.deltaSat <= -0.80f) 0f else targetedColor.deltaSat
-                                    onUpdateTargetedColor(
-                                        targetedColor.copy(
+                                    val nextPop = !activeSlot.colorPop
+                                    val nextSat = if (nextPop && activeSlot.deltaSat <= -0.80f) 0f else activeSlot.deltaSat
+                                    updateActiveSlot(
+                                        activeSlot.copy(
                                             colorPop = nextPop,
                                             deltaSat = nextSat
                                         )
                                     )
                                 },
                                 onResetAll = {
-                                    onUpdateTargetedColor(
-                                        targetedColor.copy(
+                                    updateActiveSlot(
+                                        activeSlot.copy(
                                             deltaHue = 0f,
                                             deltaSat = 0f,
                                             deltaLum = 0f,
                                             colorPop = false,
                                             invertMask = false,
                                             skinProtect = false,
-                                            uniformity = 0f
+                                            uniformity = 0f,
+                                            perceptualMode = false
                                         )
                                     )
                                 },
                                 onColorTransformChange = { dHue, dSat, dLum ->
-                                    val clearPop = dSat <= -0.85f && targetedColor.colorPop
-                                    onUpdateTargetedColor(
-                                        targetedColor.copy(
+                                    val clearPop = dSat <= -0.85f && activeSlot.colorPop
+                                    updateActiveSlot(
+                                        activeSlot.copy(
                                             deltaHue = dHue,
                                             deltaSat = dSat,
                                             deltaLum = dLum,
-                                            colorPop = if (clearPop) false else targetedColor.colorPop
+                                            colorPop = if (clearPop) false else activeSlot.colorPop
                                         )
                                     )
                                 }

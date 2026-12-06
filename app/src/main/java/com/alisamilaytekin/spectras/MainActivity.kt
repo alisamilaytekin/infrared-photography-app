@@ -9145,7 +9145,7 @@ fun CameraScreen(
                                 }
                                 if (aesOptions.size > 1) {
                                     LightroomUnderlineTabBar(
-                                        options = aesOptions.map { (k, lbl) ->
+                                        items = aesOptions.map { (k, lbl) ->
                                             Triple(
                                                 k,
                                                 lbl.removeSuffix(" •"),

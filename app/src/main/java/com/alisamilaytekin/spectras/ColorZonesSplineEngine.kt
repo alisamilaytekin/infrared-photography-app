@@ -406,7 +406,7 @@ internal fun ColorZonesCurveEditor(
         ) {
             Box(modifier = Modifier.weight(1f)) {
                 LightroomUnderlineTabBar(
-                    options = listOf(
+                    items = listOf(
                         Triple(ColorZonesChannel.HUE, stringResource(R.string.zones_tab_hue), colorZones.isChannelModified(ColorZonesChannel.HUE)),
                         Triple(ColorZonesChannel.SAT, stringResource(R.string.zones_tab_sat), colorZones.isChannelModified(ColorZonesChannel.SAT)),
                         Triple(ColorZonesChannel.LUM, stringResource(R.string.zones_tab_lum), colorZones.isChannelModified(ColorZonesChannel.LUM))

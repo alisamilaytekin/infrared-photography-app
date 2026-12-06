@@ -481,7 +481,7 @@ internal fun ParametricMaskEditor(
         val hasSatGate = targetedColor.hasCustomSatGate
         val hasLumGate = targetedColor.hasCustomLumGate
         LightroomUnderlineTabBar(
-            options = listOf(
+            items = listOf(
                 Triple(ParametricMaskChannel.HUE, stringResource(R.string.mask_tab_hue), targetedColor.hasCustomHueTrapezoid),
                 Triple(ParametricMaskChannel.SAT, stringResource(R.string.mask_tab_sat), hasSatGate),
                 Triple(ParametricMaskChannel.LUM, stringResource(R.string.mask_tab_lum), hasLumGate)

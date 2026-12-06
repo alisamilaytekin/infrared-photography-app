@@ -496,7 +496,7 @@ internal fun StudioCropDialog(
             ) {
                 LightroomActionButton(
                     label = stringResource(R.string.crop_rotate_90),
-                    active = (draft.rotationQuarterTurns % 4) != 0,
+                    selected = (draft.rotationQuarterTurns % 4) != 0,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         val nextTurns = (draft.rotationQuarterTurns + 1) % 4
@@ -512,7 +512,7 @@ internal fun StudioCropDialog(
                 )
                 LightroomActionButton(
                     label = stringResource(R.string.crop_flip_horizontal),
-                    active = draft.flipHorizontal,
+                    selected = draft.flipHorizontal,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         draft = draft.copy(flipHorizontal = !draft.flipHorizontal)

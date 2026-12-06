@@ -7578,31 +7578,32 @@ fun CameraScreen(
     }
 
     // Ana dikey yerleşim + ilk açılış deneyim seçici katmanı
-    Box(modifier = Modifier.fillMaxSize().background(IrPalette.VoidBlack)) {
+    Box(modifier = Modifier.fillMaxSize().background(LightroomTokens.CanvasBlack)) {
     Column(
         modifier = Modifier
             .fillMaxSize()
             .alpha(if (showExperienceWelcome || showColorSwapShowcase) 0f else 1f)
-            .background(IrPalette.VoidBlack)
+            .background(LightroomTokens.CanvasBlack)
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // 1) ÜST ARAÇ ÇUBUĞU: Tek dokunuşlu Mod Değiştirici (▾) + Stüdyo + Hızlı Araçlar + Ayarlar (⚙)
+        // 1) ÜST ARAÇ ÇUBUĞU (Mat Halide × Lightroom #000000 monokrom): Mod + Stüdyo | Hızlı Araçlar + Ayarlar
         var showCameraModeMenu by remember { mutableStateOf(false) }
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 8.dp, vertical = 4.dp),
+                .background(LightroomTokens.CanvasBlack)
+                .padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Sol kapsül: Aktif moda dokununca 1-dokunuşla [Renk Değiştir · Estetik · Pro & IR] menüsü açılır!
+            // Sol kapsül: Sade mat monokrom seçici (aktif sekme beyaz, tek dokunuşla mod listesi)
             Box {
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(IrPalette.HudCard)
-                        .border(0.7.dp, IrPalette.BorderSubtle, RoundedCornerShape(50))
+                        .background(LightroomTokens.SubtleSurface)
+                        .border(0.5.dp, LightroomTokens.Hairline, RoundedCornerShape(50))
                         .padding(2.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
@@ -7610,14 +7611,14 @@ fun CameraScreen(
                         ModeSegmentItem(
                             text = "${stringResource(R.string.mode_color_swap_short)} ▾",
                             selected = true,
-                            activeColor = IrPalette.IrTeal,
+                            activeColor = Color.White,
                             enabled = true,
                             onClick = { showCameraModeMenu = true }
                         )
                         ModeSegmentItem(
                             text = strModeStudio,
                             selected = false,
-                            activeColor = IrPalette.IrCyan,
+                            activeColor = Color.White,
                             enabled = true,
                             onClick = { isStudioMode = true }
                         )
@@ -7625,14 +7626,14 @@ fun CameraScreen(
                         ModeSegmentItem(
                             text = "$strModeCameraShort ▾",
                             selected = true,
-                            activeColor = IrPalette.IrMagenta,
+                            activeColor = Color.White,
                             enabled = true,
                             onClick = { showCameraModeMenu = true }
                         )
                         ModeSegmentItem(
                             text = strModeStudio,
                             selected = false,
-                            activeColor = IrPalette.IrCyan,
+                            activeColor = Color.White,
                             enabled = true,
                             onClick = { isStudioMode = true }
                         )
@@ -7640,7 +7641,7 @@ fun CameraScreen(
                         ModeSegmentItem(
                             text = strModeAuto,
                             selected = isAutoMode,
-                            activeColor = IrPalette.IrEmerald,
+                            activeColor = Color.White,
                             enabled = true,
                             onClick = {
                                 if (isAutoMode) {
@@ -7659,7 +7660,7 @@ fun CameraScreen(
                         ModeSegmentItem(
                             text = if (!isAutoMode) "$strModePro ▾" else strModePro,
                             selected = !isAutoMode,
-                            activeColor = IrPalette.IrAmber,
+                            activeColor = Color.White,
                             enabled = true,
                             onClick = {
                                 if (!isAutoMode) {
@@ -7679,7 +7680,7 @@ fun CameraScreen(
                         ModeSegmentItem(
                             text = strModeStudio,
                             selected = false,
-                            activeColor = IrPalette.IrCyan,
+                            activeColor = Color.White,
                             enabled = true,
                             onClick = { isStudioMode = true }
                         )
@@ -7689,13 +7690,13 @@ fun CameraScreen(
                 DropdownMenu(
                     expanded = showCameraModeMenu,
                     onDismissRequest = { showCameraModeMenu = false },
-                    modifier = Modifier.background(IrPalette.HudCard)
+                    modifier = Modifier.background(LightroomTokens.SheetSurface)
                 ) {
                     listOf(
-                        Triple(ExperienceMode.COLOR_SWAP, IrPalette.IrTeal, R.string.exp_color_swap_title to R.string.exp_color_swap_tags),
-                        Triple(ExperienceMode.AESTHETIC, IrPalette.IrMagenta, R.string.exp_aesthetic_title to R.string.exp_aesthetic_tags),
-                        Triple(ExperienceMode.PRO, IrPalette.IrAmber, R.string.exp_pro_title to R.string.exp_pro_tags)
-                    ).forEach { (mode, accent, resPair) ->
+                        ExperienceMode.COLOR_SWAP to (R.string.exp_color_swap_title to R.string.exp_color_swap_tags),
+                        ExperienceMode.AESTHETIC to (R.string.exp_aesthetic_title to R.string.exp_aesthetic_tags),
+                        ExperienceMode.PRO to (R.string.exp_pro_title to R.string.exp_pro_tags)
+                    ).forEach { (mode, resPair) ->
                         val isCur = experienceMode == mode
                         DropdownMenuItem(
                             text = {
@@ -7705,20 +7706,20 @@ fun CameraScreen(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(8.dp)
+                                            .size(6.dp)
                                             .clip(CircleShape)
-                                            .background(if (isCur) accent else accent.copy(alpha = 0.45f))
+                                            .background(if (isCur) LightroomTokens.AccentBlue else LightroomTokens.TextMuted)
                                     )
                                     Column {
                                         Text(
                                             text = stringResource(resPair.first),
-                                            color = if (isCur) accent else IrPalette.TextPrimary,
+                                            color = if (isCur) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
                                             fontSize = 13.sp,
-                                            fontWeight = if (isCur) FontWeight.Bold else FontWeight.Medium
+                                            fontWeight = if (isCur) FontWeight.SemiBold else FontWeight.Normal
                                         )
                                         Text(
                                             text = stringResource(resPair.second),
-                                            color = IrPalette.TextSecondary,
+                                            color = LightroomTokens.TextSecondary,
                                             fontSize = 10.sp
                                         )
                                     }
@@ -7735,10 +7736,10 @@ fun CameraScreen(
                 }
             }
 
-            // Sağ: Moda özel hızlı araçlar + her modda Ayarlar (⚙)
+            // Sağ: Halide/Lightroom tarzı çerçevesiz monokrom üst simgeler
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(0.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 if (experienceMode != ExperienceMode.AESTHETIC && experienceMode != ExperienceMode.COLOR_SWAP) {
                     val activeRes = selectedResolution
@@ -7746,7 +7747,7 @@ fun CameraScreen(
                     TopBadgeButton(
                         text = resLabel,
                         active = false,
-                        accentColor = IrPalette.IrCyan,
+                        accentColor = LightroomTokens.AccentBlue,
                         enabled = availableResolutions.isNotEmpty(),
                         onClick = { showResolutionDialog = true }
                     )
@@ -7755,7 +7756,7 @@ fun CameraScreen(
                         TopBadgeButton(
                             text = strRaw,
                             active = rawEnabled,
-                            accentColor = IrPalette.IrAmber,
+                            accentColor = LightroomTokens.AccentBlue,
                             enabled = cameraReady,
                             onClick = {
                                 rawEnabled = !rawEnabled
@@ -7770,7 +7771,7 @@ fun CameraScreen(
                     TopBadgeButton(
                         text = stringResource(R.string.badge_process_zero),
                         active = processZeroEnabled,
-                        accentColor = IrPalette.IrEmerald,
+                        accentColor = LightroomTokens.AccentBlue,
                         enabled = cameraReady,
                         onClick = {
                             processZeroEnabled = !processZeroEnabled
@@ -7790,7 +7791,7 @@ fun CameraScreen(
                 if (hasFlash) {
                     TopIconButton(
                         active = flashMode != FlashMode.OFF,
-                        accentColor = if (flashMode == FlashMode.TORCH) IrPalette.IrEmerald else IrPalette.IrAmber,
+                        accentColor = LightroomTokens.AccentBlue,
                         contentDesc = strFlashCd,
                         onClick = {
                             flashMode = when (flashMode) {
@@ -7809,25 +7810,25 @@ fun CameraScreen(
                             showStatus(context.getString(R.string.status_flash_set, flashLabel))
                         }
                     ) { tint ->
-                        FlashIcon(mode = flashMode, tint = tint, modifier = Modifier.size(14.dp))
+                        FlashIcon(mode = flashMode, tint = tint, modifier = Modifier.size(16.dp))
                     }
                 }
 
                 if (experienceMode == ExperienceMode.COLOR_SWAP) {
                     TopIconButton(
                         active = showColorSwapShowcase,
-                        accentColor = IrPalette.IrTeal,
+                        accentColor = LightroomTokens.AccentBlue,
                         contentDesc = stringResource(R.string.cd_color_showcase),
                         onClick = { showColorSwapShowcase = true }
                     ) { tint ->
-                        SparkleAutoIcon(tint = tint, modifier = Modifier.size(14.dp))
+                        SparkleAutoIcon(tint = tint, modifier = Modifier.size(16.dp))
                     }
                 }
 
                 if (experienceMode == ExperienceMode.AESTHETIC || experienceMode == ExperienceMode.COLOR_SWAP) {
                     TopIconButton(
                         active = gridGuideMode != GridGuideMode.OFF,
-                        accentColor = if (experienceMode == ExperienceMode.COLOR_SWAP) IrPalette.IrTeal else IrPalette.IrMagenta,
+                        accentColor = LightroomTokens.AccentBlue,
                         contentDesc = strGridCd,
                         onClick = {
                             val next = gridGuideMode.next()
@@ -7836,13 +7837,13 @@ fun CameraScreen(
                             showStatus("${context.getString(R.string.settings_grid)}: ${next.badgeLabel}")
                         }
                     ) { tint ->
-                        GridIcon(tint = tint, modifier = Modifier.size(13.dp))
+                        GridIcon(tint = tint, modifier = Modifier.size(15.dp))
                     }
                 }
 
                 TopIconButton(
                     active = timerSeconds > 0,
-                    accentColor = IrPalette.IrAmber,
+                    accentColor = LightroomTokens.AccentBlue,
                     contentDesc = strTimerCd,
                     onClick = {
                         timerSeconds = when (timerSeconds) {
@@ -7862,36 +7863,32 @@ fun CameraScreen(
                         Text(
                             text = "${timerSeconds}s",
                             color = tint,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold,
                             fontFamily = FontFamily.Monospace
                         )
                     } else {
-                        TimerIcon(tint = tint, modifier = Modifier.size(13.dp))
+                        TimerIcon(tint = tint, modifier = Modifier.size(15.dp))
                     }
                 }
 
                 TopIconButton(
                     active = showSettingsDialog,
-                    accentColor = when (experienceMode) {
-                        ExperienceMode.COLOR_SWAP -> IrPalette.IrTeal
-                        ExperienceMode.AESTHETIC -> IrPalette.IrMagenta
-                        ExperienceMode.PRO -> IrPalette.IrAmber
-                    },
+                    accentColor = LightroomTokens.AccentBlue,
                     contentDesc = strSettingsCd,
                     onClick = { showSettingsDialog = true }
                 ) { tint ->
-                    SettingsGearIcon(tint = tint, modifier = Modifier.size(14.dp))
+                    SettingsGearIcon(tint = tint, modifier = Modifier.size(16.dp))
                 }
             }
         }
 
-        // 2) ÖNİZLEME ALANI: Üste hizalı, hiçbir ayar paneli üstüne binmez
+        // 2) ÖNİZLEME ALANI: Üste hizalı saf vizör
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(IrPalette.VoidBlack),
+                .background(LightroomTokens.CanvasBlack),
             contentAlignment = Alignment.TopCenter
         ) {
             val containerRatio = if (maxHeight > 0.dp) maxWidth / maxHeight else 0.75f
@@ -9114,7 +9111,7 @@ fun CameraScreen(
                     )
                 }
 
-                // A) ESTETİK & FİLTRE MODU PANELİ: Sade canlı filtre şeridi + Filtre Yoğunluğu / Parlaklık
+                // A) ESTETİK & FİLTRE MODU PANELİ: Mat Lightroom/Halide filtre şeridi
                 AnimatedVisibility(
                     visible = experienceMode == ExperienceMode.AESTHETIC && !isPickerActive && !isColorPipetteActive,
                     enter = fadeIn(tween(170)) + slideInVertically(tween(190)) { it / 3 },
@@ -9124,13 +9121,13 @@ fun CameraScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .background(IrPalette.HudGlass.copy(alpha = deckBgAlpha))
+                            .background(LightroomTokens.SheetSurface.copy(alpha = deckBgAlpha.coerceAtLeast(0.88f)))
                             .border(
-                                0.8.dp,
-                                IrPalette.BorderSubtle.copy(alpha = if (isAnySliderDragging) 0.08f else 0.24f),
+                                0.5.dp,
+                                LightroomTokens.Hairline,
                                 RoundedCornerShape(16.dp)
                             )
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         val hasActiveFilter = selectedAestheticPreset.name != "Natural"
@@ -9147,11 +9144,16 @@ fun CameraScreen(
                                     add(AestheticSubSlider.FILM_FX to if (activeLookGrade.hasFilmFx || activeLut != null) "Film·LUT •" else "Film·LUT")
                                 }
                                 if (aesOptions.size > 1) {
-                                    SegmentedChoiceRow(
-                                        options = aesOptions,
+                                    LightroomUnderlineTabBar(
+                                        options = aesOptions.map { (k, lbl) ->
+                                            Triple(
+                                                k,
+                                                lbl.removeSuffix(" •"),
+                                                k == AestheticSubSlider.FILM_FX && (activeLookGrade.hasFilmFx || activeLut != null)
+                                            )
+                                        },
                                         selected = if (aestheticSubSlider == AestheticSubSlider.STRENGTH && !hasActiveFilter && hasAeRange) AestheticSubSlider.BRIGHTNESS else aestheticSubSlider,
                                         enabled = cameraReady,
-                                        modifier = Modifier.alpha(ghostChromeAlpha),
                                         onSelect = { aestheticSubSlider = it }
                                     )
                                 }
@@ -9201,46 +9203,30 @@ fun CameraScreen(
 
                                     AestheticSubSlider.STRENGTH -> {
                                         if (hasActiveFilter) {
-                                            ProGradientSliderRow(
+                                            LightroomSlider(
                                                 label = "${selectedAestheticPreset.name} · ${stringResource(R.string.slider_filter_strength)}",
-                                                valueBadge = "${(aestheticFilterStrength * 100f).roundToInt()}%",
-                                                isModified = aestheticFilterStrength < 0.98f,
+                                                valueText = "${(aestheticFilterStrength * 100f).roundToInt()}%",
                                                 value = aestheticFilterStrength,
                                                 defaultValue = 1.0f,
-                                                snapTolerance = 0.04f,
                                                 valueRange = 0f..1f,
                                                 enabled = cameraReady,
-                                                gradient = Brush.horizontalGradient(
-                                                    listOf(Color(0xFF475569), Color(selectedAestheticPreset.accentHex))
-                                                ),
+                                                isModified = aestheticFilterStrength < 0.98f,
+                                                snapTolerance = 0.04f,
                                                 onDraggingChange = { isAnySliderDragging = it },
-                                                onStepMinus = { applyAestheticPreset(selectedAestheticPreset, (aestheticFilterStrength - 0.1f).coerceIn(0f, 1f)) },
-                                                onStepPlus = { applyAestheticPreset(selectedAestheticPreset, (aestheticFilterStrength + 0.1f).coerceIn(0f, 1f)) },
                                                 onReset = { applyAestheticPreset(selectedAestheticPreset, 1.0f) },
                                                 onValueChange = { applyAestheticPreset(selectedAestheticPreset, it) }
                                             )
                                         } else if (hasAeRange) {
-                                            ProGradientSliderRow(
+                                            LightroomSlider(
                                                 label = stringResource(R.string.slider_soft_light),
-                                                valueBadge = formatSignedDecimal(evDisplayVal, appLocale),
-                                                isModified = exposureEvIndex != 0,
+                                                valueText = formatSignedDecimal(evDisplayVal, appLocale),
                                                 value = exposureEvIndex.toFloat(),
                                                 defaultValue = 0f,
-                                                snapTolerance = 0.45f,
                                                 valueRange = aeRange.lower.toFloat()..aeRange.upper.toFloat(),
                                                 enabled = cameraReady,
-                                                gradient = Brush.horizontalGradient(
-                                                    listOf(Color(0xFF1E293B), Color(0xFFCBD5E1), Color(0xFFFEF08A))
-                                                ),
+                                                isModified = exposureEvIndex != 0,
+                                                snapTolerance = 0.45f,
                                                 onDraggingChange = { isAnySliderDragging = it },
-                                                onStepMinus = {
-                                                    exposureEvIndex = (exposureEvIndex - 1).coerceIn(aeRange.lower, aeRange.upper)
-                                                    updatePreviewSettings()
-                                                },
-                                                onStepPlus = {
-                                                    exposureEvIndex = (exposureEvIndex + 1).coerceIn(aeRange.lower, aeRange.upper)
-                                                    updatePreviewSettings()
-                                                },
                                                 onReset = {
                                                     exposureEvIndex = 0
                                                     updatePreviewSettings()
@@ -9255,27 +9241,16 @@ fun CameraScreen(
 
                                     AestheticSubSlider.BRIGHTNESS -> {
                                         if (hasAeRange) {
-                                            ProGradientSliderRow(
+                                            LightroomSlider(
                                                 label = stringResource(R.string.slider_soft_light),
-                                                valueBadge = formatSignedDecimal(evDisplayVal, appLocale),
-                                                isModified = exposureEvIndex != 0,
+                                                valueText = formatSignedDecimal(evDisplayVal, appLocale),
                                                 value = exposureEvIndex.toFloat(),
                                                 defaultValue = 0f,
-                                                snapTolerance = 0.45f,
                                                 valueRange = aeRange.lower.toFloat()..aeRange.upper.toFloat(),
                                                 enabled = cameraReady,
-                                                gradient = Brush.horizontalGradient(
-                                                    listOf(Color(0xFF1E293B), Color(0xFFCBD5E1), Color(0xFFFEF08A))
-                                                ),
+                                                isModified = exposureEvIndex != 0,
+                                                snapTolerance = 0.45f,
                                                 onDraggingChange = { isAnySliderDragging = it },
-                                                onStepMinus = {
-                                                    exposureEvIndex = (exposureEvIndex - 1).coerceIn(aeRange.lower, aeRange.upper)
-                                                    updatePreviewSettings()
-                                                },
-                                                onStepPlus = {
-                                                    exposureEvIndex = (exposureEvIndex + 1).coerceIn(aeRange.lower, aeRange.upper)
-                                                    updatePreviewSettings()
-                                                },
                                                 onReset = {
                                                     exposureEvIndex = 0
                                                     updatePreviewSettings()
@@ -9296,7 +9271,7 @@ fun CameraScreen(
                                 .fillMaxWidth()
                                 .alpha(ghostChromeAlpha),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             LazyRow(
                                 modifier = Modifier.weight(1f),
@@ -9309,12 +9284,12 @@ fun CameraScreen(
                                     Row(
                                         modifier = Modifier
                                             .height(34.dp)
-                                            .clip(RoundedCornerShape(50))
-                                            .background(if (isSel) accent.copy(alpha = 0.24f) else Color.White.copy(alpha = 0.06f))
+                                            .clip(RoundedCornerShape(8.dp))
+                                            .background(if (isSel) LightroomTokens.ElevatedSurface else LightroomTokens.SubtleSurface)
                                             .border(
-                                                0.9.dp,
-                                                if (isSel) accent else IrPalette.BorderSubtle,
-                                                RoundedCornerShape(50)
+                                                width = if (isSel) 1.dp else 0.5.dp,
+                                                color = if (isSel) LightroomTokens.AccentBlue else LightroomTokens.Hairline,
+                                                shape = RoundedCornerShape(8.dp)
                                             )
                                             .clickable(enabled = cameraReady) {
                                                 val nextStr = if (isSel) aestheticFilterStrength else 1.0f
@@ -9324,20 +9299,19 @@ fun CameraScreen(
                                             }
                                             .padding(horizontal = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         Box(
                                             modifier = Modifier
-                                                .size(9.dp)
+                                                .size(8.dp)
                                                 .clip(CircleShape)
                                                 .background(accent)
-                                                .border(0.8.dp, Color.White.copy(alpha = 0.7f), CircleShape)
                                         )
                                         Text(
                                             text = preset.name,
-                                            color = if (isSel) accent else IrPalette.TextPrimary,
+                                            color = if (isSel) Color.White else LightroomTokens.TextSecondary,
                                             fontSize = 11.sp,
-                                            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
                                             maxLines = 1
                                         )
                                     }
@@ -9352,14 +9326,13 @@ fun CameraScreen(
                             Box(
                                 modifier = Modifier
                                     .size(32.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(if (isDeckCollapsed) IrPalette.IrMagenta.copy(alpha = 0.20f) else Color.White.copy(alpha = 0.06f))
-                                    .border(0.8.dp, if (isDeckCollapsed) IrPalette.IrMagenta else IrPalette.BorderSubtle, RoundedCornerShape(9.dp))
+                                    .clip(CircleShape)
+                                    .background(if (isDeckCollapsed) LightroomTokens.AccentBlueSoft else LightroomTokens.ElevatedSurface)
                                     .clickable { isDeckCollapsed = !isDeckCollapsed },
                                 contentAlignment = Alignment.Center
                             ) {
                                 ChevronIcon(
-                                    tint = if (isDeckCollapsed) IrPalette.IrMagenta else IrPalette.TextPrimary,
+                                    tint = if (isDeckCollapsed) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
                                     modifier = Modifier.size(13.dp).rotate(aesChevRot)
                                 )
                             }
@@ -9367,7 +9340,7 @@ fun CameraScreen(
                     }
                 }
 
-                // B) PRO & IR LAB MOD Yarı Saydam Yüzen Kontrol Paneli (White Balance · Exposure · Color · Metering)
+                // B) PRO & IR LAB MOD Mat Kontrol Paneli (White Balance · Exposure · Color · Metering)
                 AnimatedVisibility(
                     visible = experienceMode == ExperienceMode.PRO &&
                         !isAutoMode && !isPickerActive && !isColorPipetteActive,
@@ -9378,13 +9351,13 @@ fun CameraScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .clip(RoundedCornerShape(16.dp))
-                            .background(IrPalette.HudGlass.copy(alpha = deckBgAlpha))
+                            .background(LightroomTokens.SheetSurface.copy(alpha = deckBgAlpha.coerceAtLeast(0.88f)))
                             .border(
-                                0.8.dp,
-                                IrPalette.BorderSubtle.copy(alpha = if (isAnySliderDragging) 0.08f else 0.24f),
+                                0.5.dp,
+                                LightroomTokens.Hairline,
                                 RoundedCornerShape(16.dp)
                             )
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                            .padding(horizontal = 10.dp, vertical = 7.dp),
                         verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         // Seçili çipin tek/kompakt kaydırıcı alanı
@@ -10400,25 +10373,20 @@ fun CameraScreen(
                         )
                         Box(
                             modifier = Modifier
-                                .size(38.dp)
+                                .size(34.dp)
                                 .semantics { contentDescription = strPanelCd }
-                                .clip(RoundedCornerShape(10.dp))
+                                .clip(CircleShape)
                                 .background(
-                                    if (isDeckCollapsed) IrPalette.IrAmber.copy(alpha = 0.20f)
-                                    else Color.White.copy(alpha = 0.06f)
-                                )
-                                .border(
-                                    0.8.dp,
-                                    if (isDeckCollapsed) IrPalette.IrAmber else IrPalette.BorderSubtle,
-                                    RoundedCornerShape(10.dp)
+                                    if (isDeckCollapsed) LightroomTokens.AccentBlueSoft
+                                    else LightroomTokens.ElevatedSurface
                                 )
                                 .clickable { isDeckCollapsed = !isDeckCollapsed },
                             contentAlignment = Alignment.Center
                         ) {
                             ChevronIcon(
-                                tint = if (isDeckCollapsed) IrPalette.IrAmber else IrPalette.TextPrimary,
+                                tint = if (isDeckCollapsed) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
                                 modifier = Modifier
-                                    .size(15.dp)
+                                    .size(14.dp)
                                     .rotate(chevronRotation)
                             )
                         }
@@ -10428,15 +10396,63 @@ fun CameraScreen(
         }
         }
 
-        // 3) KOMPAKT ALT DEKLANŞÖR ÇUBUĞU: Foto | Video seçici + dengeli çekim şeridi
+        // 3) HALIDE × LIGHTROOM ALT DEKLANŞÖR DOCK: 1-dokunuş Mod Şeridi + Foto|Video + Dengeli Deklanşör
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(IrPalette.VoidBlack)
+                .background(LightroomTokens.CanvasBlack)
                 .padding(top = 4.dp, bottom = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(5.dp)
         ) {
+            // Tek dokunuşlu yatay Halide Mod Seçici (Renk Değiştir · Filtreler · Pro)
+            if (!isRecordingVideo && !isFinalizingVideo) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp),
+                    horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    listOf(
+                        ExperienceMode.COLOR_SWAP to stringResource(R.string.mode_color_swap_short),
+                        ExperienceMode.AESTHETIC to strModeCameraShort,
+                        ExperienceMode.PRO to strModePro
+                    ).forEach { (mode, label) ->
+                        val isSel = experienceMode == mode
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(2.dp),
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
+                                    if (experienceMode != mode) {
+                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        switchExperienceMode(mode, announce = true)
+                                    }
+                                }
+                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                        ) {
+                            Text(
+                                text = label.uppercase(appLocale),
+                                color = if (isSel) Color.White else LightroomTokens.TextMuted,
+                                fontSize = 10.5.sp,
+                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                                letterSpacing = 0.6.sp,
+                                maxLines = 1
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .width(if (isSel) 18.dp else 0.dp)
+                                    .height(2.dp)
+                                    .clip(RoundedCornerShape(1.dp))
+                                    .background(if (isSel) LightroomTokens.AccentBlue else Color.Transparent)
+                            )
+                        }
+                    }
+                }
+            }
+
             // İnce Foto | Video geçiş çubuğu (+ Video modunda 1080p/4K, H.264/HEVC ve ses açık/kapalı düğmeleri)
             Box(
                 modifier = Modifier
@@ -10454,13 +10470,8 @@ fun CameraScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(if (is4kActive) IrPalette.IrAmber.copy(alpha = 0.22f) else IrPalette.HudCard)
-                                .border(
-                                    0.8.dp,
-                                    if (is4kActive) IrPalette.IrAmber else IrPalette.BorderSubtle,
-                                    RoundedCornerShape(50)
-                                )
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (is4kActive) LightroomTokens.AccentBlueSoft else LightroomTokens.SubtleSurface)
                                 .clickable(enabled = supports4kVideo && !isRecordingVideo && !isFinalizingVideo) {
                                     toggleVideoQuality()
                                 }
@@ -10468,22 +10479,17 @@ fun CameraScreen(
                         ) {
                             Text(
                                 text = if (is4kActive) "4K" else "1080p",
-                                color = if (is4kActive) IrPalette.IrAmber else IrPalette.TextPrimary,
+                                color = if (is4kActive) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
                                 fontSize = 9.5.sp,
                                 fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.SemiBold
                             )
                         }
                         if (supportsHevcVideo) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (isHevcActive) IrPalette.IrCyan.copy(alpha = 0.20f) else IrPalette.HudCard)
-                                    .border(
-                                        0.8.dp,
-                                        if (isHevcActive) IrPalette.IrCyan else IrPalette.BorderSubtle,
-                                        RoundedCornerShape(50)
-                                    )
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (isHevcActive) LightroomTokens.AccentBlueSoft else LightroomTokens.SubtleSurface)
                                     .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
                                         toggleVideoCodec()
                                     }
@@ -10491,10 +10497,10 @@ fun CameraScreen(
                             ) {
                                 Text(
                                     text = if (isHevcActive) "HEVC" else "H.264",
-                                    color = if (isHevcActive) IrPalette.IrCyan else IrPalette.TextSecondary,
+                                    color = if (isHevcActive) LightroomTokens.AccentBlue else LightroomTokens.TextSecondary,
                                     fontSize = 9.5.sp,
                                     fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.ExtraBold
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
@@ -10502,13 +10508,8 @@ fun CameraScreen(
                             val isNonDefaultFps = videoFps != VideoFpsOption.FPS_30
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(if (isNonDefaultFps) IrPalette.IrAmber.copy(alpha = 0.20f) else IrPalette.HudCard)
-                                    .border(
-                                        0.8.dp,
-                                        if (isNonDefaultFps) IrPalette.IrAmber else IrPalette.BorderSubtle,
-                                        RoundedCornerShape(50)
-                                    )
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .background(if (isNonDefaultFps) LightroomTokens.AccentBlueSoft else LightroomTokens.SubtleSurface)
                                     .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
                                         toggleVideoFps()
                                     }
@@ -10516,10 +10517,10 @@ fun CameraScreen(
                             ) {
                                 Text(
                                     text = videoFps.label,
-                                    color = if (isNonDefaultFps) IrPalette.IrAmber else IrPalette.TextSecondary,
+                                    color = if (isNonDefaultFps) LightroomTokens.AccentBlue else LightroomTokens.TextSecondary,
                                     fontSize = 9.5.sp,
                                     fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.ExtraBold
+                                    fontWeight = FontWeight.SemiBold
                                 )
                             }
                         }
@@ -10529,8 +10530,8 @@ fun CameraScreen(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(IrPalette.HudCard)
-                        .border(0.8.dp, IrPalette.BorderSubtle, RoundedCornerShape(50))
+                        .background(LightroomTokens.SubtleSurface)
+                        .border(0.5.dp, LightroomTokens.Hairline, RoundedCornerShape(50))
                         .padding(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(2.dp)
@@ -10549,15 +10550,15 @@ fun CameraScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.capture_mode_photo),
-                            color = if (photoSel) Color.Black else IrPalette.TextSecondary,
+                            color = if (photoSel) Color.Black else LightroomTokens.TextSecondary,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                     Box(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(if (videoSel) Color(0xFFEF4444) else Color.Transparent)
+                            .background(if (videoSel) LightroomTokens.Destructive else Color.Transparent)
                             .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
                                 switchCaptureMode(wantVideo = true)
                             }
@@ -10566,9 +10567,9 @@ fun CameraScreen(
                     ) {
                         Text(
                             text = stringResource(R.string.capture_mode_video),
-                            color = if (videoSel) Color.White else IrPalette.TextSecondary,
+                            color = if (videoSel) Color.White else LightroomTokens.TextSecondary,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
@@ -10577,13 +10578,8 @@ fun CameraScreen(
                     Box(
                         modifier = Modifier
                             .align(Alignment.CenterEnd)
-                            .clip(RoundedCornerShape(50))
-                            .background(if (videoMicEnabled) IrPalette.IrTeal.copy(alpha = 0.16f) else IrPalette.HudCard)
-                            .border(
-                                0.8.dp,
-                                if (videoMicEnabled) IrPalette.IrTeal.copy(alpha = 0.65f) else IrPalette.BorderSubtle,
-                                RoundedCornerShape(50)
-                            )
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (videoMicEnabled) LightroomTokens.AccentBlueSoft else LightroomTokens.SubtleSurface)
                             .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
                                 videoMicEnabled = !videoMicEnabled
                                 showStatus(
@@ -10592,13 +10588,13 @@ fun CameraScreen(
                                     )
                                 )
                             }
-                            .padding(horizontal = 9.dp, vertical = 3.5.dp)
+                            .padding(horizontal = 8.dp, vertical = 3.5.dp)
                     ) {
                         Text(
                             text = stringResource(if (videoMicEnabled) R.string.video_mic_on else R.string.video_mic_off),
-                            color = if (videoMicEnabled) IrPalette.IrTeal else IrPalette.TextSecondary,
+                            color = if (videoMicEnabled) LightroomTokens.AccentBlue else LightroomTokens.TextSecondary,
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                 }
@@ -10622,8 +10618,8 @@ fun CameraScreen(
                             .size(46.dp)
                             .semantics { contentDescription = strGalleryCd }
                             .clip(CircleShape)
-                            .background(IrPalette.HudCard)
-                            .border(1.3.dp, Color.White.copy(alpha = 0.34f), CircleShape)
+                            .background(LightroomTokens.SubtleSurface)
+                            .border(1.dp, LightroomTokens.ButtonBorder, CircleShape)
                             .combinedClickable(
                                 enabled = !isRecordingVideo && !isFinalizingVideo,
                                 onClick = {
@@ -10662,11 +10658,15 @@ fun CameraScreen(
                                         .background(Color(0xAA000000)),
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    Text("▶", color = Color.White, fontSize = 10.sp)
+                                    LrPlayPauseIcon(
+                                        isPlaying = false,
+                                        tint = Color.White,
+                                        modifier = Modifier.size(10.dp)
+                                    )
                                 }
                             }
                         } else {
-                            GalleryIcon(tint = IrPalette.TextSecondary, modifier = Modifier.size(18.dp))
+                            GalleryIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(18.dp))
                         }
                     }
 
@@ -10712,16 +10712,11 @@ fun CameraScreen(
                                 modifier = Modifier
                                     .size(36.dp)
                                     .clip(CircleShape)
-                                    .background(if (useFrontCamera) IrPalette.IrCyan.copy(alpha = 0.16f) else IrPalette.HudCard)
-                                    .border(
-                                        0.9.dp,
-                                        if (useFrontCamera) IrPalette.IrCyan.copy(alpha = 0.7f) else IrPalette.BorderSubtle,
-                                        CircleShape
-                                    ),
+                                    .background(if (useFrontCamera) LightroomTokens.AccentBlueSoft else LightroomTokens.SubtleSurface),
                                 contentAlignment = Alignment.Center
                             ) {
                                 FlipCameraIcon(
-                                    tint = if (useFrontCamera) IrPalette.IrCyan else IrPalette.TextPrimary,
+                                    tint = if (useFrontCamera) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
                                     modifier = Modifier.size(18.dp)
                                 )
                             }
@@ -10729,7 +10724,7 @@ fun CameraScreen(
                     }
                 }
 
-                // Orta: Kompakt profesyonel çift halkalı deklanşör / Kırmızı Video Kayıt düğmesi (68dp)
+                // Orta: Profesyonel çift halkalı deklanşör / Kırmızı Video Kayıt düğmesi (68dp)
                 val innerSize by animateDpAsState(
                     targetValue = when {
                         isRecordingVideo -> 26.dp
@@ -10746,9 +10741,9 @@ fun CameraScreen(
                 )
                 val shutterInnerColor by animateColorAsState(
                     targetValue = when {
-                        !cameraReady || isFinalizingVideo -> Color(0xFF525866)
-                        isVideoMode -> Color(0xFFEF4444)
-                        timerCountdown > 0 -> IrPalette.IrCoral
+                        !cameraReady || isFinalizingVideo -> Color(0xFF45454C)
+                        isVideoMode -> LightroomTokens.Destructive
+                        timerCountdown > 0 -> LightroomTokens.Destructive
                         else -> Color.White
                     },
                     animationSpec = tween(140),
@@ -10756,8 +10751,8 @@ fun CameraScreen(
                 )
                 val shutterBorderColor = when {
                     !cameraReady -> Color.White.copy(alpha = 0.28f)
-                    isRecordingVideo -> Color(0xFFEF4444)
-                    timerCountdown > 0 -> IrPalette.IrCoral.copy(alpha = 0.90f)
+                    isRecordingVideo -> LightroomTokens.Destructive
+                    timerCountdown > 0 -> LightroomTokens.Destructive.copy(alpha = 0.90f)
                     else -> Color.White.copy(alpha = 0.95f)
                 }
                 Box(
@@ -10783,26 +10778,24 @@ fun CameraScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         if (timerCountdown > 0 && !isVideoMode) {
-                            Text(
-                                text = "✕",
-                                color = Color.White,
-                                fontSize = 20.sp,
-                                fontWeight = FontWeight.Bold
+                            LrCloseXIcon(
+                                tint = Color.White,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
                 }
 
-                // Sağ bölge: Kompakt Sıfırla ikonu + Ön ayarlar hapı
+                // Sağ bölge: Sıfırla ikonu + Mod bağlamına göre tekil yardımcı (Estetik modda zaten filtre açık olduğundan tekrar eden ★ Filtreler kaldırıldı!)
                 Row(
                     modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.End
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
                 ) {
                     if (!isAutoMode) {
                         Box(
                             modifier = Modifier
-                                .size(40.dp)
+                                .size(38.dp)
                                 .semantics { contentDescription = strResetAllCd }
                                 .clip(CircleShape)
                                 .clickable(enabled = cameraReady) { showResetAllDialog = true },
@@ -10813,32 +10806,55 @@ fun CameraScreen(
                                     .size(34.dp)
                                     .clip(CircleShape)
                                     .background(
-                                        if (hasAnyManualChange) IrPalette.IrAmber.copy(alpha = 0.16f)
-                                        else IrPalette.HudCard
-                                    )
-                                    .border(
-                                        0.9.dp,
-                                        if (hasAnyManualChange) IrPalette.IrAmber.copy(alpha = 0.7f) else IrPalette.BorderSubtle,
-                                        CircleShape
+                                        if (hasAnyManualChange) LightroomTokens.AccentBlueSoft
+                                        else LightroomTokens.SubtleSurface
                                     ),
                                 contentAlignment = Alignment.Center
                             ) {
                                 ResetIcon(
-                                    tint = if (hasAnyManualChange) IrPalette.IrAmber else IrPalette.TextSecondary,
+                                    tint = if (hasAnyManualChange) LightroomTokens.AccentBlue else LightroomTokens.TextSecondary,
                                     modifier = Modifier.size(15.dp)
                                 )
                             }
                         }
                     }
 
-                    QuickPillAction(
-                        text = stringResource(R.string.action_presets),
-                        highlighted = showPresetsListDialog,
-                        compact = true,
-                        enabled = cameraReady,
-                        leadingIcon = { tint -> PresetStarIcon(tint = tint, modifier = Modifier.size(13.dp)) },
-                        onClick = { showPresetsListDialog = true }
-                    )
+                    if (experienceMode == ExperienceMode.AESTHETIC) {
+                        // Estetik modda filtre şeridi zaten açık; sağda basılı tut Orijinal karşılaştırma düğmesi!
+                        val hasAesEffect = selectedAestheticPreset.name != "Natural" || activeLookGrade.hasFilmFx || activeLut != null
+                        if (hasAesEffect) {
+                            Box(
+                                modifier = Modifier
+                                    .size(38.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isComparingAuto) LightroomTokens.AccentBlue else LightroomTokens.SubtleSurface)
+                                    .pointerInput(Unit) {
+                                        detectTapGestures(
+                                            onPress = {
+                                                isComparingAuto = true
+                                                tryAwaitRelease()
+                                                isComparingAuto = false
+                                            }
+                                        )
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CompareEyeIcon(
+                                    tint = Color.White,
+                                    modifier = Modifier.size(18.dp)
+                                )
+                            }
+                        }
+                    } else {
+                        QuickPillAction(
+                            text = stringResource(R.string.action_presets),
+                            highlighted = showPresetsListDialog,
+                            compact = true,
+                            enabled = cameraReady,
+                            leadingIcon = { tint -> PresetStarIcon(tint = tint, modifier = Modifier.size(13.dp)) },
+                            onClick = { showPresetsListDialog = true }
+                        )
+                    }
                 }
         }
         }
@@ -10872,7 +10888,7 @@ fun CameraScreen(
         )
     }
 
-    // İLK AÇILIŞ GÖRSEL DENEYİM MODU SEÇİCİSİ (Renk Değiştir · Estetik · IR Lab · Pro Kamera + Dil Seçici)
+    // İLK AÇILIŞ GÖRSEL DENEYİM MODU SEÇİCİSİ (Renk Değiştir · Estetik · Pro & IR Lab — Mat Lightroom/Halide)
     AnimatedVisibility(
         visible = showExperienceWelcome,
         enter = fadeIn(tween(240)),
@@ -10882,28 +10898,10 @@ fun CameraScreen(
             if (sharedPrefs.getBoolean("experience_mode_chosen_v1", false)) experienceMode else ExperienceMode.COLOR_SWAP
         }
         var pickedWelcomeMode by remember { mutableStateOf(defaultWelcomeMode) }
-        val ctaAccent by animateColorAsState(
-            targetValue = when (pickedWelcomeMode) {
-                ExperienceMode.COLOR_SWAP -> IrPalette.IrTeal
-                ExperienceMode.AESTHETIC -> IrPalette.IrMagenta
-                ExperienceMode.PRO -> IrPalette.IrAmber
-            },
-            animationSpec = tween(220),
-            label = "welcomeAccent"
-        )
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(IrPalette.VoidBlack)
-                .background(
-                    Brush.verticalGradient(
-                        listOf(
-                            ctaAccent.copy(alpha = 0.16f),
-                            Color.Transparent,
-                            Color.Transparent
-                        )
-                    )
-                )
+                .background(LightroomTokens.CanvasBlack)
                 .pointerInput(Unit) {}
                 .statusBarsPadding()
                 .navigationBarsPadding()
@@ -10913,7 +10911,7 @@ fun CameraScreen(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Üst başlık + Sağ üst Dil değiştirme kapsülü (🌐 EN ▾)
+                // Üst başlık + Sağ üst monokrom Dil seçici
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -10925,34 +10923,34 @@ fun CameraScreen(
                     ) {
                         Text(
                             text = "SpectraS",
-                            color = IrPalette.TextPrimary,
-                            fontSize = 24.sp,
-                            fontWeight = FontWeight.ExtraBold,
-                            letterSpacing = 0.3.sp
+                            color = LightroomTokens.TextPrimary,
+                            fontSize = 23.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.2.sp
                         )
                         Text(
                             text = stringResource(R.string.welcome_title),
-                            color = ctaAccent,
+                            color = LightroomTokens.TextSecondary,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Medium
                         )
                     }
                     Row(
                         modifier = Modifier
                             .clip(RoundedCornerShape(50))
-                            .background(IrPalette.HudCard)
-                            .border(1.dp, IrPalette.BorderBright, RoundedCornerShape(50))
+                            .background(LightroomTokens.SubtleSurface)
+                            .border(0.6.dp, LightroomTokens.ButtonBorder, RoundedCornerShape(50))
                             .clickable { showLanguageDialog = true }
                             .padding(horizontal = 11.dp, vertical = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        GlobeIcon(tint = IrPalette.IrCyan, modifier = Modifier.size(14.dp))
+                        GlobeIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(14.dp))
                         Text(
                             text = activeLanguage.shortCode,
-                            color = IrPalette.TextPrimary,
+                            color = LightroomTokens.TextPrimary,
                             fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.SemiBold,
                             fontFamily = FontFamily.Monospace
                         )
                     }
@@ -10960,7 +10958,7 @@ fun CameraScreen(
 
                 Text(
                     text = stringResource(R.string.welcome_subtitle),
-                    color = IrPalette.TextSecondary,
+                    color = LightroomTokens.TextSecondary,
                     fontSize = 12.sp,
                     lineHeight = 16.sp
                 )
@@ -10968,7 +10966,6 @@ fun CameraScreen(
                 val modeCards = listOf(
                     listOf(
                         ExperienceMode.COLOR_SWAP,
-                        IrPalette.IrTeal,
                         R.drawable.mode_color_swap,
                         R.string.exp_color_swap_title,
                         R.string.exp_color_swap_desc,
@@ -10976,7 +10973,6 @@ fun CameraScreen(
                     ),
                     listOf(
                         ExperienceMode.AESTHETIC,
-                        IrPalette.IrMagenta,
                         R.drawable.mode_aesthetic,
                         R.string.exp_aesthetic_title,
                         R.string.exp_aesthetic_desc,
@@ -10984,7 +10980,6 @@ fun CameraScreen(
                     ),
                     listOf(
                         ExperienceMode.PRO,
-                        IrPalette.IrAmber,
                         R.drawable.mode_pro,
                         R.string.exp_pro_title,
                         R.string.exp_pro_desc,
@@ -11001,11 +10996,10 @@ fun CameraScreen(
                 ) {
                     items(modeCards, key = { (it[0] as ExperienceMode).prefKey }) { card ->
                         val mode = card[0] as ExperienceMode
-                        val accent = card[1] as Color
-                        val imageRes = card[2] as Int
-                        val titleRes = card[3] as Int
-                        val descRes = card[4] as Int
-                        val tagsRes = card[5] as Int
+                        val imageRes = card[1] as Int
+                        val titleRes = card[2] as Int
+                        val descRes = card[3] as Int
+                        val tagsRes = card[4] as Int
                         val selected = pickedWelcomeMode == mode
                         val cardHeight by animateDpAsState(
                             targetValue = if (selected) 174.dp else 144.dp,
@@ -11016,11 +11010,11 @@ fun CameraScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(cardHeight)
-                                .clip(RoundedCornerShape(18.dp))
+                                .clip(RoundedCornerShape(16.dp))
                                 .border(
-                                    width = if (selected) 2.dp else 1.dp,
-                                    color = if (selected) accent else IrPalette.BorderSubtle,
-                                    shape = RoundedCornerShape(18.dp)
+                                    width = if (selected) 1.8.dp else 0.6.dp,
+                                    color = if (selected) LightroomTokens.AccentBlue else LightroomTokens.Hairline,
+                                    shape = RoundedCornerShape(16.dp)
                                 )
                                 .clickable {
                                     pickedWelcomeMode = mode
@@ -11033,29 +11027,26 @@ fun CameraScreen(
                                 contentScale = ContentScale.Crop,
                                 modifier = Modifier.fillMaxSize()
                             )
-                            // Seçili kart parlak ve canlı, diğerleri odak için hafif koyu
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .background(Color.Black.copy(alpha = if (selected) 0.06f else 0.30f))
+                                    .background(Color.Black.copy(alpha = if (selected) 0.08f else 0.34f))
                             )
-                            // Alt okunabilirlik degrade katmanı (WCAG kontrast)
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
                                     .background(
                                         Brush.verticalGradient(
                                             colorStops = arrayOf(
-                                                0.0f to Color.Black.copy(alpha = 0.22f),
+                                                0.0f to Color.Black.copy(alpha = 0.24f),
                                                 0.38f to Color.Transparent,
-                                                0.66f to Color(0xAA06080D),
-                                                1.0f to Color(0xF205070B)
+                                                0.66f to Color(0xAA000000),
+                                                1.0f to Color(0xF0000000)
                                             )
                                         )
                                     )
                             )
 
-                            // Üst satır: Sol etiket kapsülü + Sağ seçili rozeti
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -11066,16 +11057,15 @@ fun CameraScreen(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(Color(0xB8080B10))
-                                        .border(0.8.dp, accent.copy(alpha = 0.65f), RoundedCornerShape(50))
-                                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                                        .clip(RoundedCornerShape(6.dp))
+                                        .background(Color(0xC0000000))
+                                        .padding(horizontal = 8.dp, vertical = 3.5.dp)
                                 ) {
                                     Text(
                                         text = stringResource(tagsRes),
-                                        color = IrPalette.TextPrimary,
+                                        color = LightroomTokens.TextPrimary,
                                         fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
+                                        fontWeight = FontWeight.Medium,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis
                                     )
@@ -11084,14 +11074,14 @@ fun CameraScreen(
                                     Box(
                                         modifier = Modifier
                                             .clip(RoundedCornerShape(50))
-                                            .background(accent)
+                                            .background(LightroomTokens.AccentBlue)
                                             .padding(horizontal = 9.dp, vertical = 4.dp)
                                     ) {
                                         Text(
                                             text = "✓ ${stringResource(R.string.welcome_selected_badge)}",
-                                            color = if (mode == ExperienceMode.PRO || mode == ExperienceMode.COLOR_SWAP) Color.Black else Color.White,
+                                            color = Color.White,
                                             fontSize = 10.sp,
-                                            fontWeight = FontWeight.ExtraBold,
+                                            fontWeight = FontWeight.SemiBold,
                                             maxLines = 1
                                         )
                                     }
@@ -11101,12 +11091,11 @@ fun CameraScreen(
                                             .size(20.dp)
                                             .clip(CircleShape)
                                             .background(Color(0x66000000))
-                                            .border(1.5.dp, Color.White.copy(alpha = 0.65f), CircleShape)
+                                            .border(1.3.dp, Color.White.copy(alpha = 0.55f), CircleShape)
                                     )
                                 }
                             }
 
-                            // Alt satır: Mod başlığı + net 1-2 satır açıklama
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -11116,15 +11105,15 @@ fun CameraScreen(
                             ) {
                                 Text(
                                     text = stringResource(titleRes),
-                                    color = if (selected) accent else Color.White,
+                                    color = Color.White,
                                     fontSize = 17.sp,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = stringResource(descRes),
-                                    color = Color(0xFFE2E8F0),
+                                    color = LightroomTokens.TextSecondary,
                                     fontSize = 11.5.sp,
                                     lineHeight = 15.sp,
                                     maxLines = 2,
@@ -11135,7 +11124,7 @@ fun CameraScreen(
                     }
                 }
 
-                // Alt aksiyon düğmesi
+                // Alt aksiyon düğmesi (Lightroom Blue)
                 val pickedTitle = when (pickedWelcomeMode) {
                     ExperienceMode.COLOR_SWAP -> stringResource(R.string.exp_color_swap_title)
                     ExperienceMode.AESTHETIC -> stringResource(R.string.exp_aesthetic_title)
@@ -11146,17 +11135,17 @@ fun CameraScreen(
                         showExperienceWelcome = false
                         switchExperienceMode(pickedWelcomeMode, announce = true)
                     },
-                    colors = ButtonDefaults.buttonColors(containerColor = ctaAccent),
-                    shape = RoundedCornerShape(15.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = LightroomTokens.AccentBlue),
+                    shape = RoundedCornerShape(12.dp),
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(52.dp)
+                        .height(50.dp)
                 ) {
                     Text(
                         text = "${stringResource(R.string.welcome_start)} · $pickedTitle",
-                        color = if (pickedWelcomeMode == ExperienceMode.PRO || pickedWelcomeMode == ExperienceMode.COLOR_SWAP) Color.Black else Color.White,
+                        color = Color.White,
                         fontSize = 14.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -12281,28 +12270,28 @@ internal fun ModeSegmentItem(
 ) {
     val bgColor by animateColorAsState(
         targetValue = if (selected) activeColor else Color.Transparent,
-        animationSpec = tween(180),
+        animationSpec = tween(160),
         label = "modeSegBg"
     )
     val textColor by animateColorAsState(
-        targetValue = if (selected) Color.Black else IrPalette.TextSecondary,
-        animationSpec = tween(180),
+        targetValue = if (selected) Color.Black else LightroomTokens.TextSecondary,
+        animationSpec = tween(160),
         label = "modeSegTxt"
     )
     Box(
         modifier = Modifier
-            .sizeIn(minWidth = 36.dp, minHeight = 30.dp)
+            .sizeIn(minWidth = 36.dp, minHeight = 28.dp)
             .clip(RoundedCornerShape(50))
             .background(bgColor)
             .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 8.dp),
+            .padding(horizontal = 9.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
             color = textColor,
-            fontSize = 10.sp,
-            fontWeight = FontWeight.Bold,
+            fontSize = 10.5.sp,
+            fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             softWrap = false
         )
@@ -12320,23 +12309,22 @@ internal fun TopBadgeButton(
     Box(
         modifier = Modifier
             .sizeIn(minWidth = 34.dp, minHeight = 36.dp)
-            .clip(RoundedCornerShape(50))
+            .clip(RoundedCornerShape(6.dp))
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Box(
             modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(if (active) accentColor.copy(alpha = 0.22f) else IrPalette.HudCard)
-                .border(0.9.dp, if (active) accentColor else IrPalette.BorderSubtle, RoundedCornerShape(50))
+                .clip(RoundedCornerShape(6.dp))
+                .background(if (active) LightroomTokens.AccentBlueSoft else LightroomTokens.SubtleSurface)
                 .padding(horizontal = 6.dp, vertical = 4.dp)
         ) {
             Text(
                 text = text,
-                color = if (active) accentColor else IrPalette.TextPrimary,
+                color = if (active) accentColor else LightroomTokens.TextPrimary,
                 fontSize = 9.5.sp,
                 fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.Bold,
+                fontWeight = FontWeight.SemiBold,
                 maxLines = 1,
                 softWrap = false
             )
@@ -12352,24 +12340,17 @@ internal fun TopIconButton(
     onClick: () -> Unit,
     icon: @Composable (Color) -> Unit
 ) {
+    // Halide/Lightroom borderless monochrome top icon (no circular ring clutter!)
     Box(
         modifier = Modifier
-            .size(33.dp)
+            .size(34.dp)
             .semantics { contentDescription = contentDesc }
             .clip(CircleShape)
+            .background(if (active) LightroomTokens.AccentBlueSoft else Color.Transparent)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(28.dp)
-                .clip(CircleShape)
-                .background(if (active) accentColor.copy(alpha = 0.20f) else IrPalette.HudCard)
-                .border(0.9.dp, if (active) accentColor else IrPalette.BorderSubtle, CircleShape),
-            contentAlignment = Alignment.Center
-        ) {
-            icon(if (active) accentColor else IrPalette.TextSecondary)
-        }
+        icon(if (active) accentColor else LightroomTokens.TextPrimary)
     }
 }
 
@@ -13086,20 +13067,13 @@ internal fun TabChip(
     icon: (@Composable (Color) -> Unit)? = null,
     onClick: () -> Unit
 ) {
-    val bg by animateColorAsState(
-        targetValue = if (selected) IrPalette.IrAmber.copy(alpha = 0.18f) else Color.Transparent,
-        animationSpec = tween(160),
-        label = "tabBg"
-    )
-    val borderColor = if (selected) IrPalette.IrAmber.copy(alpha = 0.85f) else Color.Transparent
-    val contentColor = if (selected) IrPalette.IrAmber else IrPalette.TextSecondary
+    val contentColor = if (selected) LightroomTokens.TextPrimary else LightroomTokens.TextSecondary
 
     Box(
         modifier = modifier
             .height(40.dp)
             .clip(RoundedCornerShape(8.dp))
-            .background(bg)
-            .border(0.8.dp, borderColor, RoundedCornerShape(8.dp))
+            .background(if (selected) LightroomTokens.ElevatedSurface else Color.Transparent)
             .clickable(onClick = onClick)
             .padding(horizontal = 3.dp),
         contentAlignment = Alignment.Center
@@ -13113,7 +13087,7 @@ internal fun TabChip(
                     modifier = Modifier.size(14.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    it(contentColor)
+                    it(if (selected) LightroomTokens.AccentBlue else contentColor)
                 }
             }
             Text(
@@ -13121,7 +13095,7 @@ internal fun TabChip(
                 color = contentColor,
                 fontSize = 10.sp,
                 lineHeight = 11.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                 textAlign = TextAlign.Center,
                 maxLines = 1,
                 softWrap = false,
@@ -13129,14 +13103,24 @@ internal fun TabChip(
                 style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
             )
         }
+        if (selected) {
+            Box(
+                modifier = Modifier
+                    .align(Alignment.BottomCenter)
+                    .width(20.dp)
+                    .height(2.dp)
+                    .clip(RoundedCornerShape(1.dp))
+                    .background(LightroomTokens.AccentBlue)
+            )
+        }
         if (hasActiveIndicator) {
             Box(
                 modifier = Modifier
                     .align(Alignment.TopEnd)
-                    .padding(top = 3.dp, end = 4.dp)
+                    .padding(top = 4.dp, end = 5.dp)
                     .size(4.5.dp)
                     .clip(CircleShape)
-                    .background(IrPalette.IrAmber)
+                    .background(LightroomTokens.ModifiedDot)
             )
         }
     }
@@ -13429,13 +13413,12 @@ internal fun QuickPillAction(
     leadingIcon: (@Composable (Color) -> Unit)? = null,
     onClick: () -> Unit
 ) {
-    val bg = if (highlighted) IrPalette.IrAmber.copy(alpha = 0.20f) else IrPalette.HudCard
-    val border = if (highlighted) IrPalette.IrAmber else IrPalette.BorderSubtle
-    val textColor = if (highlighted) IrPalette.IrAmber else IrPalette.TextPrimary
+    val bg = if (highlighted) LightroomTokens.AccentBlue else LightroomTokens.SubtleSurface
+    val textColor = if (highlighted) Color.White else LightroomTokens.TextPrimary
 
     Box(
         modifier = Modifier
-            .sizeIn(minWidth = 40.dp, minHeight = 40.dp)
+            .sizeIn(minWidth = 40.dp, minHeight = 38.dp)
             .clip(RoundedCornerShape(50))
             .clickable(enabled = enabled, onClick = onClick),
         contentAlignment = Alignment.Center
@@ -13444,17 +13427,16 @@ internal fun QuickPillAction(
             modifier = Modifier
                 .clip(RoundedCornerShape(50))
                 .background(bg)
-                .border(0.9.dp, border, RoundedCornerShape(50))
-                .padding(horizontal = if (compact) 10.dp else 12.dp, vertical = 7.dp),
+                .padding(horizontal = if (compact) 11.dp else 13.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             leadingIcon?.invoke(textColor)
             Text(
                 text = text,
                 color = textColor,
                 fontSize = 11.sp,
-                fontWeight = FontWeight.SemiBold,
+                fontWeight = FontWeight.Medium,
                 maxLines = 1,
                 softWrap = false
             )

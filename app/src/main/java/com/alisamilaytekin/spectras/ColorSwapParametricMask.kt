@@ -234,14 +234,14 @@ internal fun ParametricMaskPresetChips(
     targetedColor: TargetedColorConfig,
     isFineExpanded: Boolean,
     showFineToggle: Boolean = true,
-    accentColor: Color = IrPalette.IrTeal,
+    @Suppress("UNUSED_PARAMETER") accentColor: Color = LightroomTokens.AccentBlue,
     onSelectPreset: (width: Float, feather: Float) -> Unit,
     onToggleFine: () -> Unit
 ) {
     val isCustom = targetedColor.hasCustomMask
     Row(
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp)
+        horizontalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         listOf(
             Triple(stringResource(R.string.range_narrow), 14f, 12f),
@@ -252,59 +252,52 @@ internal fun ParametricMaskPresetChips(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
-                    .background(if (sel) accentColor else IrPalette.SurfaceSubtle)
+                    .background(if (sel) LightroomTokens.ElevatedSurface else Color.Transparent)
                     .clickable { onSelectPreset(w, f) }
-                    .padding(horizontal = 5.5.dp, vertical = 3.dp)
+                    .padding(horizontal = 6.dp, vertical = 3.5.dp)
             ) {
                 Text(
                     text = lbl,
-                    color = if (sel) Color.Black else IrPalette.TextSecondary,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Bold
+                    color = if (sel) LightroomTokens.TextPrimary else LightroomTokens.TextSecondary,
+                    fontSize = 10.sp,
+                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal
                 )
             }
         }
 
         if (showFineToggle) {
-            // Fine / Parametric Mask toggle chip (visible in Pro mode)
-            val fineActive = isFineExpanded || isCustom
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(6.dp))
                     .background(
                         when {
-                            isFineExpanded -> IrPalette.IrTeal
-                            isCustom -> IrPalette.IrTeal.copy(alpha = 0.22f)
-                            else -> IrPalette.SurfaceSubtle
+                            isFineExpanded -> LightroomTokens.AccentBlue
+                            isCustom -> LightroomTokens.AccentBlueSoft
+                            else -> Color.Transparent
                         }
                     )
-                    .border(
-                        width = if (fineActive) 0.8.dp else 0.dp,
-                        color = if (fineActive) IrPalette.IrTeal else Color.Transparent,
-                        shape = RoundedCornerShape(6.dp)
-                    )
                     .clickable(onClick = onToggleFine)
-                    .padding(horizontal = 5.5.dp, vertical = 3.dp),
+                    .padding(horizontal = 6.dp, vertical = 3.5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 if (isCustom && !isFineExpanded) {
                     Box(
                         modifier = Modifier
-                            .size(5.dp)
+                            .size(4.5.dp)
                             .clip(CircleShape)
-                            .background(IrPalette.IrTeal)
+                            .background(LightroomTokens.AccentBlue)
                     )
                 }
                 Text(
                     text = stringResource(R.string.range_fine),
                     color = when {
-                        isFineExpanded -> Color.Black
-                        isCustom -> IrPalette.IrTeal
-                        else -> IrPalette.TextSecondary
+                        isFineExpanded -> Color.White
+                        isCustom -> LightroomTokens.AccentBlue
+                        else -> LightroomTokens.TextSecondary
                     },
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontSize = 10.sp,
+                    fontWeight = if (isFineExpanded || isCustom) FontWeight.SemiBold else FontWeight.Normal
                 )
             }
         }
@@ -352,15 +345,20 @@ internal fun ParametricMaskEditor(
         ParametricMaskMath.hueToApproxWavelengthNm(targetedColor.targetHue)
     }
 
+    // Flat borderless section inside parent matte sheet (zero nested card borders!)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.Black.copy(alpha = 0.42f))
-            .border(0.8.dp, IrPalette.IrTeal.copy(alpha = 0.35f), RoundedCornerShape(12.dp))
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+            .padding(top = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.5.dp)
+                .background(LightroomTokens.Hairline)
+        )
+
         // Row 1: Center wavelength readout with ±1° nudge + Mask Preview toggle + Reset
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -369,14 +367,14 @@ internal fun ParametricMaskEditor(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier.weight(1f, fill = false)
             ) {
                 Box(
                     modifier = Modifier
-                        .size(20.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(Color.White.copy(alpha = 0.09f))
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(LightroomTokens.ElevatedSurface)
                         .clickable(enabled = enabled) {
                             val nextHue = normalizedHue(targetedColor.targetHue - 1f)
                             onUpdateTargetedColor(
@@ -389,7 +387,7 @@ internal fun ParametricMaskEditor(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("−", color = IrPalette.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("−", color = LightroomTokens.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
 
                 val centerLabel = if (approxNm != null) {
@@ -399,19 +397,19 @@ internal fun ParametricMaskEditor(
                 }
                 Text(
                     text = centerLabel,
-                    color = IrPalette.TextPrimary,
-                    fontSize = 10.sp,
+                    color = LightroomTokens.TextPrimary,
+                    fontSize = 10.5.sp,
                     fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.Bold,
+                    fontWeight = FontWeight.Medium,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
 
                 Box(
                     modifier = Modifier
-                        .size(20.dp)
-                        .clip(RoundedCornerShape(5.dp))
-                        .background(Color.White.copy(alpha = 0.09f))
+                        .size(22.dp)
+                        .clip(CircleShape)
+                        .background(LightroomTokens.ElevatedSurface)
                         .clickable(enabled = enabled) {
                             val nextHue = normalizedHue(targetedColor.targetHue + 1f)
                             onUpdateTargetedColor(
@@ -424,45 +422,40 @@ internal fun ParametricMaskEditor(
                         },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text("+", color = IrPalette.TextPrimary, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    Text("+", color = LightroomTokens.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
             }
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 // Live Mask Preview toggle pill
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(
-                            if (isMaskPreviewActive) IrPalette.IrTeal else Color.White.copy(alpha = 0.10f)
-                        )
-                        .border(
-                            width = 0.8.dp,
-                            color = if (isMaskPreviewActive) Color.White else IrPalette.IrTeal.copy(alpha = 0.65f),
-                            shape = RoundedCornerShape(50)
+                            if (isMaskPreviewActive) LightroomTokens.AccentBlue else LightroomTokens.ElevatedSurface
                         )
                         .clickable(enabled = enabled) {
                             manualMaskPinned = !manualMaskPinned
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         }
-                        .padding(horizontal = 7.dp, vertical = 3.dp),
+                        .padding(horizontal = 9.dp, vertical = 4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(6.dp)
+                            .size(5.dp)
                             .clip(CircleShape)
-                            .background(if (isMaskPreviewActive) Color.Black else IrPalette.IrTeal)
+                            .background(if (isMaskPreviewActive) Color.White else LightroomTokens.TextSecondary)
                     )
                     Text(
                         text = stringResource(R.string.mask_preview_label),
-                        color = if (isMaskPreviewActive) Color.Black else IrPalette.IrTeal,
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        color = if (isMaskPreviewActive) Color.White else LightroomTokens.TextPrimary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1
                     )
                 }
@@ -470,34 +463,28 @@ internal fun ParametricMaskEditor(
                 if (targetedColor.hasCustomMask) {
                     Text(
                         text = stringResource(R.string.action_reset_band),
-                        color = IrPalette.IrCoral,
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Bold,
+                        color = LightroomTokens.Destructive,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(IrPalette.IrCoral.copy(alpha = 0.14f))
                             .clickable(enabled = enabled) {
                                 onUpdateTargetedColor(targetedColor.withDefaultMask())
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             }
-                            .padding(horizontal = 6.dp, vertical = 3.dp)
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
                     )
                 }
             }
         }
 
-        // Row 2: Channel switcher (H | S | L)
+        // Row 2: Borderless underline channel switcher (H | S | L)
         val hasSatGate = targetedColor.hasCustomSatGate
         val hasLumGate = targetedColor.hasCustomLumGate
-        val hueTabLabel = stringResource(R.string.mask_tab_hue)
-        val satTabLabel = if (hasSatGate) "${stringResource(R.string.mask_tab_sat)} •" else stringResource(R.string.mask_tab_sat)
-        val lumTabLabel = if (hasLumGate) "${stringResource(R.string.mask_tab_lum)} •" else stringResource(R.string.mask_tab_lum)
-
-        SegmentedChoiceRow(
+        LightroomUnderlineTabBar(
             options = listOf(
-                ParametricMaskChannel.HUE to hueTabLabel,
-                ParametricMaskChannel.SAT to satTabLabel,
-                ParametricMaskChannel.LUM to lumTabLabel
+                Triple(ParametricMaskChannel.HUE, stringResource(R.string.mask_tab_hue), targetedColor.hasCustomHueTrapezoid),
+                Triple(ParametricMaskChannel.SAT, stringResource(R.string.mask_tab_sat), hasSatGate),
+                Triple(ParametricMaskChannel.LUM, stringResource(R.string.mask_tab_lum), hasLumGate)
             ),
             selected = activeChannel,
             enabled = enabled,
@@ -669,8 +656,8 @@ private fun HueTrapezoidBar(
             .height(62.dp)
             .clip(RoundedCornerShape(10.dp))
             .border(
-                width = if (activeHandle != HueHandle.NONE) 1.3.dp else 0.8.dp,
-                color = if (activeHandle != HueHandle.NONE) IrPalette.IrTeal else Color.White.copy(alpha = 0.24f),
+                width = if (activeHandle != HueHandle.NONE) 1.2.dp else 0.6.dp,
+                color = if (activeHandle != HueHandle.NONE) LightroomTokens.AccentBlue else LightroomTokens.Hairline,
                 shape = RoundedCornerShape(10.dp)
             )
             .pointerInput(Unit) {

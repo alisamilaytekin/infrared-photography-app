@@ -219,8 +219,8 @@ internal fun ContinuousColorTablePad(
                 .height(padHeight)
                 .clip(RoundedCornerShape(12.dp))
                 .border(
-                    width = if (isDragging) 1.5.dp else 1.dp,
-                    color = if (isDragging) thumbColor else Color.White.copy(alpha = 0.24f),
+                    width = if (isDragging) 1.2.dp else 0.6.dp,
+                    color = if (isDragging) Color.White else LightroomTokens.Hairline,
                     shape = RoundedCornerShape(12.dp)
                 )
                 .pointerInput(Unit) {
@@ -318,11 +318,11 @@ internal fun ContinuousColorTablePad(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 LazyRow(
                     modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Tek tık Color Pop / Tek Renk (seçili renk canlı kalır, arka plan dramatik S&B olur!)
@@ -330,37 +330,31 @@ internal fun ContinuousColorTablePad(
                         item(key = "sw_color_pop") {
                             Row(
                                 modifier = Modifier
-                                    .height(23.dp)
+                                    .height(26.dp)
                                     .clip(RoundedCornerShape(50))
                                     .background(
-                                        if (isColorPop) IrPalette.IrTeal else Color.White.copy(alpha = 0.12f)
-                                    )
-                                    .border(
-                                        width = if (isColorPop) 1.2.dp else 1.dp,
-                                        color = if (isColorPop) Color.White else IrPalette.IrTeal.copy(alpha = 0.72f),
-                                        shape = RoundedCornerShape(50)
+                                        if (isColorPop) LightroomTokens.AccentBlue else LightroomTokens.ElevatedSurface
                                     )
                                     .clickable(enabled = enabled) {
                                         onUserInteract()
                                         onToggleColorPop()
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     }
-                                    .padding(horizontal = 8.dp),
+                                    .padding(horizontal = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(8.dp)
+                                        .size(7.dp)
                                         .clip(CircleShape)
-                                        .background(if (isColorPop) Color.Black else thumbColor)
-                                        .border(0.8.dp, if (isColorPop) Color.White else Color.White.copy(alpha = 0.85f), CircleShape)
+                                        .background(if (isColorPop) Color.White else thumbColor)
                                 )
                                 Text(
                                     text = stringResource(R.string.color_pop_label),
-                                    color = if (isColorPop) Color.Black else IrPalette.IrTeal,
-                                    fontSize = 9.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
+                                    color = if (isColorPop) Color.White else LightroomTokens.TextPrimary,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium,
                                     maxLines = 1
                                 )
                             }
@@ -376,8 +370,8 @@ internal fun ContinuousColorTablePad(
                                 .clip(CircleShape)
                                 .background(swatch.displayColor)
                                 .border(
-                                    width = if (isSelected) 2.2.dp else 1.dp,
-                                    color = if (isSelected) Color.White else Color.White.copy(alpha = 0.45f),
+                                    width = if (isSelected) 2.2.dp else 0.8.dp,
+                                    color = if (isSelected) Color.White else Color.White.copy(alpha = 0.35f),
                                     shape = CircleShape
                                 )
                                 .clickable(enabled = enabled) {
@@ -392,15 +386,10 @@ internal fun ContinuousColorTablePad(
                     item(key = "sw_bw") {
                         Box(
                             modifier = Modifier
-                                .height(22.dp)
+                                .height(26.dp)
                                 .clip(RoundedCornerShape(50))
                                 .background(
-                                    if (isDesaturated) Color.White else Color.White.copy(alpha = 0.12f)
-                                )
-                                .border(
-                                    width = 1.dp,
-                                    color = if (isDesaturated) Color.White else Color.White.copy(alpha = 0.35f),
-                                    shape = RoundedCornerShape(50)
+                                    if (isDesaturated) Color.White else LightroomTokens.ElevatedSurface
                                 )
                                 .clickable(enabled = enabled) {
                                     onUserInteract()
@@ -411,28 +400,29 @@ internal fun ContinuousColorTablePad(
                                     }
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
-                                .padding(horizontal = 8.dp),
+                                .padding(horizontal = 9.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = stringResource(R.string.color_table_desaturate),
-                                color = if (isDesaturated) Color.Black else IrPalette.TextPrimary,
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                color = if (isDesaturated) Color.Black else LightroomTokens.TextPrimary,
+                                fontSize = 10.sp,
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
                 }
 
-                // Hızlı sıfırlama (orijinal renge dön)
+                // Hızlı sıfırlama (orijinal renge dön — çerçevesiz sade metin)
                 val isChanged = isColorPop || abs(targetedColor.deltaHue) > 1f || abs(targetedColor.deltaSat) > 0.02f || abs(targetedColor.deltaLum) > 0.02f
                 if (isChanged) {
-                    Box(
+                    Text(
+                        text = stringResource(R.string.action_reset_band),
+                        color = LightroomTokens.Destructive,
+                        fontSize = 10.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        maxLines = 1,
                         modifier = Modifier
-                            .height(22.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(IrPalette.IrCoral.copy(alpha = 0.18f))
-                            .border(0.8.dp, IrPalette.IrCoral.copy(alpha = 0.65f), RoundedCornerShape(50))
                             .clickable(enabled = enabled) {
                                 onUserInteract()
                                 if (onResetAll != null) {
@@ -442,17 +432,8 @@ internal fun ContinuousColorTablePad(
                                 }
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             }
-                            .padding(horizontal = 8.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(R.string.action_reset_band),
-                            color = IrPalette.IrCoral,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1
-                        )
-                    }
+                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                    )
                 }
             }
         }
@@ -460,8 +441,8 @@ internal fun ContinuousColorTablePad(
 }
 
 /**
- * 4. MOD (CANLI RENK DEĞİŞTİR) KAMERA KONTROL PANELİ
- * Kullanıcıyı alt menülere gömmeden doğrudan pipet + kesintisiz renk tablosu sunar.
+ * CANLI RENK DEĞİŞTİR KAMERA KONTROL PANELİ
+ * Mat Lightroom/Halide yüzeyde doğrudan pipet + kesintisiz renk tablosu sunar.
  */
 @Composable
 internal fun ColorSwapCameraDeck(
@@ -507,12 +488,12 @@ internal fun ColorSwapCameraDeck(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(18.dp))
-            .background(IrPalette.HudGlass.copy(alpha = deckBgAlpha))
+            .clip(RoundedCornerShape(16.dp))
+            .background(LightroomTokens.SheetSurface.copy(alpha = deckBgAlpha.coerceAtLeast(0.88f)))
             .border(
-                width = 0.6.dp,
-                color = Color.White.copy(alpha = if (deckBgAlpha < 0.3f) 0.06f else 0.14f),
-                shape = RoundedCornerShape(18.dp)
+                width = 0.5.dp,
+                color = LightroomTokens.Hairline,
+                shape = RoundedCornerShape(16.dp)
             )
             .padding(horizontal = 12.dp, vertical = 9.dp)
     ) {
@@ -532,7 +513,6 @@ internal fun ColorSwapCameraDeck(
             isCollapsed = isDeckCollapsed,
             onToggleCollapse = onToggleCollapse,
             enabled = cameraReady,
-            accentColor = IrPalette.IrTeal,
             ghostChromeAlpha = ghostChromeAlpha,
             onActivatePipette = onActivatePipette,
             onQuickSelectSource = onQuickSelectSource,
@@ -683,16 +663,7 @@ internal fun ColorSwapShowcaseScreen(
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(IrPalette.VoidBlack)
-            .background(
-                Brush.verticalGradient(
-                    listOf(
-                        liveAccentColor.copy(alpha = 0.22f),
-                        Color(0xFF060910),
-                        IrPalette.VoidBlack
-                    )
-                )
-            )
+            .background(LightroomTokens.CanvasBlack)
             .pointerInput(Unit) {}
             .statusBarsPadding()
             .navigationBarsPadding()
@@ -701,10 +672,10 @@ internal fun ColorSwapShowcaseScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // 1) Üst Satır: SpectraS + Yeni Rozet + Dil Seçici
+            // 1) Üst Satır: SpectraS + Sade Rozet + Dil Seçici
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -717,23 +688,22 @@ internal fun ColorSwapShowcaseScreen(
                 ) {
                     Text(
                         text = "SpectraS",
-                        color = IrPalette.TextPrimary,
-                        fontSize = 22.sp,
-                        fontWeight = FontWeight.ExtraBold,
-                        letterSpacing = 0.3.sp
+                        color = LightroomTokens.TextPrimary,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 0.2.sp
                     )
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(liveAccentColor.copy(alpha = 0.20f))
-                            .border(0.9.dp, liveAccentColor.copy(alpha = 0.75f), RoundedCornerShape(50))
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(LightroomTokens.ElevatedSurface)
+                            .padding(horizontal = 7.dp, vertical = 3.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.showcase_badge),
-                            color = Color.White,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.ExtraBold,
+                            color = LightroomTokens.TextSecondary,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -743,57 +713,57 @@ internal fun ColorSwapShowcaseScreen(
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(IrPalette.HudCard)
-                        .border(1.dp, IrPalette.BorderBright, RoundedCornerShape(50))
+                        .background(LightroomTokens.SubtleSurface)
+                        .border(0.6.dp, LightroomTokens.ButtonBorder, RoundedCornerShape(50))
                         .clickable(onClick = onOpenLanguageDialog)
                         .padding(horizontal = 10.dp, vertical = 6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    GlobeIcon(tint = IrPalette.IrCyan, modifier = Modifier.size(13.dp))
+                    GlobeIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(13.dp))
                     Text(
                         text = activeLanguage.shortCode,
-                        color = IrPalette.TextPrimary,
+                        color = LightroomTokens.TextPrimary,
                         fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.SemiBold,
                         fontFamily = FontFamily.Monospace
                     )
                 }
             }
 
-            // 2) Etkileyici Başlık & Alt Metin
-            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+            // 2) Başlık & Alt Metin
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(
                     text = stringResource(R.string.showcase_title),
-                    color = IrPalette.TextPrimary,
-                    fontSize = 22.sp,
-                    fontWeight = FontWeight.ExtraBold,
-                    lineHeight = 26.sp
+                    color = LightroomTokens.TextPrimary,
+                    fontSize = 21.sp,
+                    fontWeight = FontWeight.Bold,
+                    lineHeight = 25.sp
                 )
                 Text(
                     text = stringResource(R.string.showcase_subtitle),
-                    color = IrPalette.TextSecondary,
-                    fontSize = 12.sp,
-                    lineHeight = 16.sp
+                    color = LightroomTokens.TextSecondary,
+                    fontSize = 12.5.sp,
+                    lineHeight = 17.sp
                 )
             }
 
-            // 3) CANLI İNTERAKTİF DEMO KARTI (Kırmızı gül anında değişiyor!)
+            // 3) CANLI İNTERAKTİF DEMO KARTI (Fotoğrafın kendisi tek renk yıldızı!)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(IrPalette.HudCard)
-                    .border(1.2.dp, liveAccentColor.copy(alpha = 0.55f), RoundedCornerShape(18.dp))
+                    .clip(RoundedCornerShape(16.dp))
+                    .background(LightroomTokens.SheetSurface)
+                    .border(0.6.dp, LightroomTokens.Hairline, RoundedCornerShape(16.dp))
                     .padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(9.dp)
+                verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
                         .aspectRatio(16f / 9.4f)
-                        .clip(RoundedCornerShape(13.dp))
-                        .background(Color.Black)
+                        .clip(RoundedCornerShape(11.dp))
+                        .background(LightroomTokens.CanvasBlack)
                 ) {
                     val bmpToShow = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && !isComparingOriginal) {
                         legacyRenderedBitmap ?: legacySmallBitmap ?: baseDemoBitmap
@@ -828,32 +798,32 @@ internal fun ColorSwapShowcaseScreen(
                         )
                     }
 
-                    // Sol üst: Canlı renk dönüşüm rozeti (🔴 → 🟣 Mor)
+                    // Sol üst: Canlı renk dönüşüm rozeti (Kaynak → Hedef)
                     Row(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(8.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(Color(0xCC06080D))
-                            .border(0.9.dp, liveAccentColor.copy(alpha = 0.75f), RoundedCornerShape(50))
+                            .background(Color(0xC8000000))
+                            .border(0.6.dp, LightroomTokens.ButtonBorder, RoundedCornerShape(50))
                             .padding(horizontal = 9.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .size(11.dp)
+                                .size(10.dp)
                                 .clip(CircleShape)
                                 .background(Color(0xFFD90429))
-                                .border(1.dp, Color.White, CircleShape)
+                                .border(0.8.dp, Color.White, CircleShape)
                         )
-                        Text("→", color = Color.White.copy(alpha = 0.85f), fontSize = 10.sp)
+                        Text("→", color = LightroomTokens.TextSecondary, fontSize = 10.sp)
                         Box(
                             modifier = Modifier
-                                .size(11.dp)
+                                .size(10.dp)
                                 .clip(CircleShape)
                                 .background(if (isComparingOriginal) Color(0xFFD90429) else liveAccentColor)
-                                .border(1.dp, Color.White, CircleShape)
+                                .border(0.8.dp, Color.White, CircleShape)
                         )
                         Text(
                             text = when {
@@ -864,7 +834,7 @@ internal fun ColorSwapShowcaseScreen(
                             },
                             color = Color.White,
                             fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1
                         )
                     }
@@ -875,8 +845,12 @@ internal fun ColorSwapShowcaseScreen(
                             .align(Alignment.TopEnd)
                             .padding(8.dp)
                             .clip(RoundedCornerShape(50))
-                            .background(if (isComparingOriginal) IrPalette.IrAmber else Color(0xCC06080D))
-                            .border(0.9.dp, if (isComparingOriginal) IrPalette.IrAmber else Color.White.copy(alpha = 0.35f), RoundedCornerShape(50))
+                            .background(if (isComparingOriginal) LightroomTokens.AccentBlue else Color(0xC8000000))
+                            .border(
+                                0.6.dp,
+                                if (isComparingOriginal) LightroomTokens.AccentBlue else LightroomTokens.ButtonBorder,
+                                RoundedCornerShape(50)
+                            )
                             .pointerInput(Unit) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -896,33 +870,27 @@ internal fun ColorSwapShowcaseScreen(
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
                             CompareEyeIcon(
-                                tint = if (isComparingOriginal) Color.Black else Color.White,
+                                tint = Color.White,
                                 modifier = Modifier.size(12.dp)
                             )
                             Text(
                                 text = stringResource(R.string.action_compare),
-                                color = if (isComparingOriginal) Color.Black else Color.White,
+                                color = Color.White,
                                 fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
                 }
 
-                // Kullanıcıyı renk tablosuna dokunmaya teşvik eden yönlendirme satırı
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = stringResource(R.string.showcase_drag_hint),
-                        color = if (userInteracted) IrPalette.TextSecondary else liveAccentColor,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier.alpha(if (userInteracted) 1f else hintAlpha)
-                    )
-                }
+                // Kullanıcıyı renk tablosuna dokunmaya yönlendiren sade metin
+                Text(
+                    text = stringResource(R.string.showcase_drag_hint),
+                    color = if (userInteracted) LightroomTokens.TextSecondary else LightroomTokens.TextPrimary,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    modifier = Modifier.alpha(if (userInteracted) 1f else hintAlpha)
+                )
 
                 // KESİNTİSİZ RENK TABLOSU DOĞRUDAN AÇILIŞ SAYFASINDA!
                 ContinuousColorTablePad(
@@ -959,38 +927,29 @@ internal fun ColorSwapShowcaseScreen(
                 )
             }
 
-            // 4) İlham Veren Kullanım Alanı Çipleri
+            // 4) Kullanım Alanı Etiketleri (Sade mat monokrom çipler — sıfır neon konfeti)
             val ideaTags = listOf(
-                R.string.showcase_idea_outfit to Color(0xFFEC4899),
-                R.string.showcase_idea_car to Color(0xFF38BDF8),
-                R.string.showcase_idea_flower to Color(0xFFA855F7),
-                R.string.showcase_idea_eyes to Color(0xFF2DD4BF)
+                R.string.showcase_idea_outfit,
+                R.string.showcase_idea_car,
+                R.string.showcase_idea_flower,
+                R.string.showcase_idea_eyes
             )
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(7.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                items(ideaTags, key = { it.first }) { (resId, tint) ->
-                    Row(
+                items(ideaTags, key = { it }) { resId ->
+                    Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(tint.copy(alpha = 0.13f))
-                            .border(0.8.dp, tint.copy(alpha = 0.45f), RoundedCornerShape(50))
-                            .padding(horizontal = 10.dp, vertical = 5.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(LightroomTokens.SubtleSurface)
+                            .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(6.dp)
-                                .clip(CircleShape)
-                                .background(tint)
-                        )
                         Text(
                             text = stringResource(resId),
-                            color = IrPalette.TextPrimary,
+                            color = LightroomTokens.TextSecondary,
                             fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1
                         )
                     }
@@ -999,25 +958,25 @@ internal fun ColorSwapShowcaseScreen(
 
             Spacer(modifier = Modifier.weight(1f, fill = false))
 
-            // 5) Ana ve İkincil Hemen Başla Aksiyonları
+            // 5) Ana ve İkincil Hemen Başla Aksiyonları (Tek odak: Lightroom Blue)
             Button(
                 onClick = onStartLiveCamera,
-                colors = ButtonDefaults.buttonColors(containerColor = IrPalette.IrTeal),
-                shape = RoundedCornerShape(15.dp),
+                colors = ButtonDefaults.buttonColors(containerColor = LightroomTokens.AccentBlue),
+                shape = RoundedCornerShape(12.dp),
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(50.dp)
+                    .height(48.dp)
             ) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    PipetteIcon(tint = Color.Black, modifier = Modifier.size(16.dp))
+                    PipetteIcon(tint = Color.White, modifier = Modifier.size(16.dp))
                     Text(
                         text = stringResource(R.string.showcase_cta_camera),
-                        color = Color.Black,
+                        color = Color.White,
                         fontSize = 14.5.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -1030,8 +989,8 @@ internal fun ColorSwapShowcaseScreen(
             ) {
                 OutlinedButton(
                     onClick = onStartPickPhoto,
-                    shape = RoundedCornerShape(13.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, IrPalette.IrCyan.copy(alpha = 0.65f)),
+                    shape = RoundedCornerShape(11.dp),
+                    border = androidx.compose.foundation.BorderStroke(0.8.dp, LightroomTokens.ButtonBorder),
                     modifier = Modifier
                         .weight(1f)
                         .height(44.dp),
@@ -1041,12 +1000,12 @@ internal fun ColorSwapShowcaseScreen(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
-                        GalleryIcon(tint = IrPalette.IrCyan, modifier = Modifier.size(15.dp))
+                        GalleryIcon(tint = LightroomTokens.TextPrimary, modifier = Modifier.size(15.dp))
                         Text(
                             text = stringResource(R.string.showcase_cta_photo),
-                            color = IrPalette.IrCyan,
+                            color = LightroomTokens.TextPrimary,
                             fontSize = 12.5.sp,
-                            fontWeight = FontWeight.Bold,
+                            fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
@@ -1055,8 +1014,8 @@ internal fun ColorSwapShowcaseScreen(
 
                 OutlinedButton(
                     onClick = onOpenAllModes,
-                    shape = RoundedCornerShape(13.dp),
-                    border = androidx.compose.foundation.BorderStroke(1.dp, IrPalette.BorderBright),
+                    shape = RoundedCornerShape(11.dp),
+                    border = androidx.compose.foundation.BorderStroke(0.8.dp, LightroomTokens.ButtonBorder),
                     modifier = Modifier
                         .weight(1f)
                         .height(44.dp),
@@ -1064,9 +1023,9 @@ internal fun ColorSwapShowcaseScreen(
                 ) {
                     Text(
                         text = stringResource(R.string.showcase_cta_modes),
-                        color = IrPalette.TextPrimary,
+                        color = LightroomTokens.TextPrimary,
                         fontSize = 12.5.sp,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

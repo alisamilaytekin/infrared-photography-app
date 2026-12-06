@@ -374,62 +374,62 @@ internal fun ColorZonesCurveEditor(
     val currentNodes = colorZones.nodesFor(activeChannel)
     val curve256 = remember(currentNodes) { evaluatePeriodicMonotoneCurve256(currentNodes) }
 
-    val hueTab = if (colorZones.isChannelModified(ColorZonesChannel.HUE)) "${stringResource(R.string.zones_tab_hue)} •" else stringResource(R.string.zones_tab_hue)
-    val satTab = if (colorZones.isChannelModified(ColorZonesChannel.SAT)) "${stringResource(R.string.zones_tab_sat)} •" else stringResource(R.string.zones_tab_sat)
-    val lumTab = if (colorZones.isChannelModified(ColorZonesChannel.LUM)) "${stringResource(R.string.zones_tab_lum)} •" else stringResource(R.string.zones_tab_lum)
-
     val spectrumStrip = remember {
         List(13) { idx -> Color(hslToArgbInt(idx * 30f, 0.90f, 0.50f)) }
     }
 
     val curveAccent = when (activeChannel) {
-        ColorZonesChannel.HUE -> IrPalette.IrTeal
-        ColorZonesChannel.SAT -> IrPalette.IrAmber
-        ColorZonesChannel.LUM -> Color(0xFFE2E8F0)
+        ColorZonesChannel.HUE -> LightroomTokens.AccentBlue
+        ColorZonesChannel.SAT -> LightroomTokens.TextPrimary
+        ColorZonesChannel.LUM -> LightroomTokens.TextPrimary
     }
 
+    // Flat borderless spline editor inside parent matte sheet (zero nested card borders!)
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(Color.Black.copy(alpha = 0.42f))
-            .border(0.8.dp, IrPalette.IrTeal.copy(alpha = 0.32f), RoundedCornerShape(12.dp))
-            .padding(horizontal = 8.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+            .padding(top = 2.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
-        // Channel selector + Reset controls
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.5.dp)
+                .background(LightroomTokens.Hairline)
+        )
+
+        // Channel selector + borderless Reset button
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
-            SegmentedChoiceRow(
-                options = listOf(
-                    ColorZonesChannel.HUE to hueTab,
-                    ColorZonesChannel.SAT to satTab,
-                    ColorZonesChannel.LUM to lumTab
-                ),
-                selected = activeChannel,
-                enabled = enabled,
-                modifier = Modifier.weight(1f),
-                onSelect = { activeChannel = it }
-            )
+            Box(modifier = Modifier.weight(1f)) {
+                LightroomUnderlineTabBar(
+                    options = listOf(
+                        Triple(ColorZonesChannel.HUE, stringResource(R.string.zones_tab_hue), colorZones.isChannelModified(ColorZonesChannel.HUE)),
+                        Triple(ColorZonesChannel.SAT, stringResource(R.string.zones_tab_sat), colorZones.isChannelModified(ColorZonesChannel.SAT)),
+                        Triple(ColorZonesChannel.LUM, stringResource(R.string.zones_tab_lum), colorZones.isChannelModified(ColorZonesChannel.LUM))
+                    ),
+                    selected = activeChannel,
+                    enabled = enabled,
+                    onSelect = { activeChannel = it }
+                )
+            }
 
             if (colorZones.isChannelModified(activeChannel)) {
                 Text(
                     text = stringResource(R.string.action_reset_band),
-                    color = IrPalette.IrCoral,
-                    fontSize = 9.5.sp,
-                    fontWeight = FontWeight.Bold,
+                    color = LightroomTokens.Destructive,
+                    fontSize = 10.5.sp,
+                    fontWeight = FontWeight.Medium,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(IrPalette.IrCoral.copy(alpha = 0.16f))
                         .clickable(enabled = enabled) {
                             selectedNodeIdx = -1
                             onUpdateColorZones(colorZones.resetChannel(activeChannel))
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                         }
-                        .padding(horizontal = 6.dp, vertical = 4.dp)
+                        .padding(horizontal = 4.dp, vertical = 2.dp)
                 )
             }
         }
@@ -440,10 +440,10 @@ internal fun ColorZonesCurveEditor(
                 .fillMaxWidth()
                 .height(98.dp)
                 .clip(RoundedCornerShape(10.dp))
-                .background(Color(0xFF0A0D12))
+                .background(LightroomTokens.CanvasBlack)
                 .border(
-                    width = if (isDragging) 1.3.dp else 0.8.dp,
-                    color = if (isDragging) curveAccent else Color.White.copy(alpha = 0.22f),
+                    width = if (isDragging) 1.2.dp else 0.6.dp,
+                    color = if (isDragging) curveAccent else LightroomTokens.Hairline,
                     shape = RoundedCornerShape(10.dp)
                 )
                 .pointerInput(Unit) {

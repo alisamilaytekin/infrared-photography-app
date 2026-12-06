@@ -3304,12 +3304,12 @@ internal fun PhotoEditorScreen(
 
                     if (editConfig.targetedColor.spatialEnabled && !isComparingOriginal && !isPipetteActive && !isSpotWbActive) {
                         val spatialMediaW = if (isVideoMedia) {
-                            studioVideoMeta?.width ?: previewBmp?.width ?: 1
+                            studioVideoMeta?.uprightWidth ?: previewBmp?.width ?: 1
                         } else {
                             previewBmp?.width ?: 1
                         }
                         val spatialMediaH = if (isVideoMedia) {
-                            studioVideoMeta?.height ?: previewBmp?.height ?: 1
+                            studioVideoMeta?.uprightHeight ?: previewBmp?.height ?: 1
                         } else {
                             previewBmp?.height ?: 1
                         }
@@ -4429,7 +4429,7 @@ internal fun PhotoEditorScreen(
                                                                             if (!isFineRangeExpanded) isMaskPreviewActive = false
                                                                         }
                                                                     )
-                                                                    val hasStudioProExtras = tc.hasCustomMask || tc.hasProModifiers || tc.hasPhase3Features || editConfig.colorBands.colorZones.isModified
+                                                                    val hasStudioProExtras = tc.hasCustomMask || tc.hasProModifiers || tc.extraSlots.isNotEmpty() || tc.perceptualMode || tc.spatialEnabled || editConfig.colorBands.colorZones.isModified
                                                                     Box(
                                                                         modifier = Modifier
                                                                             .clip(RoundedCornerShape(6.dp))

@@ -2755,11 +2755,14 @@ internal fun PhotoEditorScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // 1) ÜST BAR: [Oto | Pro | Stüdyo] + [Aç] · [Kaydet] · [Paylaş]
+        // 1) ÜST BAR (Lightroom Tarzı): [Mod | Stüdyo] · [↶ ↷] · [Aç ▾] · [Paylaş] · [Kaydet]
+        var showOpenMediaMenu by remember { mutableStateOf(false) }
+        val topCanUndo = historyVersion >= 0 && undoStack.canUndo
+        val topCanRedo = historyVersion >= 0 && undoStack.canRedo
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 6.dp, vertical = 2.dp),
+                .padding(horizontal = 8.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -2767,7 +2770,7 @@ internal fun PhotoEditorScreen(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
                     .background(IrPalette.HudCard)
-                    .border(1.dp, IrPalette.BorderSubtle, RoundedCornerShape(50))
+                    .border(0.7.dp, IrPalette.BorderSubtle, RoundedCornerShape(50))
                     .padding(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -2814,74 +2817,126 @@ internal fun PhotoEditorScreen(
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                horizontalArrangement = Arrangement.spacedBy(4.dp)
             ) {
-                TopBadgeButton(
-                    text = stringResource(R.string.editor_pick_photo),
-                    active = false,
-                    accentColor = IrPalette.IrCyan,
-                    enabled = !isSavingPhoto && !isExportingVideo && !isBatchExporting,
-                    onClick = { photoPickerLauncher.launch("image/*") }
-                )
-                TopBadgeButton(
-                    text = stringResource(R.string.editor_pick_video),
-                    active = isVideoMedia,
-                    accentColor = IrPalette.IrTeal,
-                    enabled = !isSavingPhoto && !isExportingVideo && !isBatchExporting,
-                    onClick = { videoPickerLauncher.launch("video/*") }
-                )
                 if (hasMedia) {
-                    if (!isVideoMedia) {
-                        val styleBadgeLabel = when (exportStyle) {
-                            ExportLayoutStyle.ORIGINAL -> stringResource(R.string.export_style_btn)
-                            ExportLayoutStyle.FILM_FRAME -> stringResource(R.string.export_style_film_short)
-                            ExportLayoutStyle.BEFORE_AFTER -> stringResource(R.string.export_style_split_short)
-                            ExportLayoutStyle.SIDE_BY_SIDE -> stringResource(R.string.export_style_collage_short)
-                            ExportLayoutStyle.QR_RECIPE_CARD -> stringResource(R.string.export_style_qr_short)
-                        }
-                        TopBadgeButton(
-                            text = styleBadgeLabel,
-                            active = exportStyle != ExportLayoutStyle.ORIGINAL,
-                            accentColor = IrPalette.IrTeal,
-                            enabled = !isSavingPhoto && !isBatchExporting,
-                            onClick = {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                exportDialogIsVideo = false
-                                showExportStyleDialog = true
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = if (topCanUndo) 0.09f else 0.03f))
+                            .clickable(enabled = topCanUndo) {
+                                undoStack.undo()?.let { snap ->
+                                    applyHistorySnapshot(snap)
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    showEditorStatus(context.getString(R.string.status_undone))
+                                }
                             }
-                        )
-                        TopIconButton(
-                            active = false,
-                            accentColor = IrPalette.IrCyan,
-                            contentDesc = stringResource(R.string.editor_share),
-                            onClick = { exportPhoto(andShare = true) }
-                        ) { tint ->
-                            ShareIcon(tint = tint, modifier = Modifier.size(14.dp))
-                        }
-                        TopBadgeButton(
-                            text = if (isSavingPhoto) stringResource(R.string.editor_saving) else stringResource(R.string.editor_save),
-                            active = true,
-                            accentColor = IrPalette.IrAmber,
-                            enabled = !isSavingPhoto && !isBatchExporting,
-                            onClick = { exportPhoto(andShare = false) }
-                        )
-                    } else {
-                        TopIconButton(
-                            active = false,
-                            accentColor = IrPalette.IrCyan,
-                            contentDesc = stringResource(R.string.editor_share),
-                            onClick = { exportGalleryVideo(andShare = true) }
-                        ) { tint ->
-                            ShareIcon(tint = tint, modifier = Modifier.size(14.dp))
-                        }
-                        TopBadgeButton(
-                            text = if (isExportingVideo) stringResource(R.string.editor_saving) else stringResource(R.string.reel_save_mp4),
-                            active = true,
-                            accentColor = IrPalette.IrAmber,
-                            enabled = !isExportingVideo,
-                            onClick = { exportGalleryVideo(andShare = false) }
+                            .alpha(if (topCanUndo) 1f else 0.35f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "↶",
+                            color = IrPalette.TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
                         )
                     }
+                    Box(
+                        modifier = Modifier
+                            .size(30.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = if (topCanRedo) 0.09f else 0.03f))
+                            .clickable(enabled = topCanRedo) {
+                                undoStack.redo()?.let { snap ->
+                                    applyHistorySnapshot(snap)
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    showEditorStatus(context.getString(R.string.status_redone))
+                                }
+                            }
+                            .alpha(if (topCanRedo) 1f else 0.35f),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            text = "↷",
+                            color = IrPalette.TextPrimary,
+                            fontSize = 14.sp,
+                            fontWeight = FontWeight.Bold
+                        )
+                    }
+                }
+
+                // Tekleşmiş Aç ▾ menüsü (Fotoğraf veya Video)
+                Box {
+                    TopBadgeButton(
+                        text = "${stringResource(R.string.editor_pick_photo)} ▾",
+                        active = false,
+                        accentColor = IrPalette.IrCyan,
+                        enabled = !isSavingPhoto && !isExportingVideo && !isBatchExporting,
+                        onClick = { showOpenMediaMenu = true }
+                    )
+                    DropdownMenu(
+                        expanded = showOpenMediaMenu,
+                        onDismissRequest = { showOpenMediaMenu = false },
+                        modifier = Modifier.background(IrPalette.HudCard)
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.editor_choose_gallery),
+                                    color = IrPalette.TextPrimary,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            },
+                            onClick = {
+                                showOpenMediaMenu = false
+                                photoPickerLauncher.launch("image/*")
+                            }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = stringResource(R.string.editor_choose_video),
+                                    color = IrPalette.IrCyan,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            },
+                            onClick = {
+                                showOpenMediaMenu = false
+                                videoPickerLauncher.launch("video/*")
+                            }
+                        )
+                    }
+                }
+
+                if (hasMedia) {
+                    TopIconButton(
+                        active = false,
+                        accentColor = IrPalette.IrCyan,
+                        contentDesc = stringResource(R.string.editor_share),
+                        onClick = {
+                            if (isVideoMedia) exportGalleryVideo(andShare = true)
+                            else exportPhoto(andShare = true)
+                        }
+                    ) { tint ->
+                        ShareIcon(tint = tint, modifier = Modifier.size(14.dp))
+                    }
+                    TopBadgeButton(
+                        text = when {
+                            isSavingPhoto || isExportingVideo -> stringResource(R.string.editor_saving)
+                            isVideoMedia -> stringResource(R.string.reel_save_mp4)
+                            else -> stringResource(R.string.editor_save)
+                        },
+                        active = true,
+                        accentColor = IrPalette.IrAmber,
+                        enabled = !isSavingPhoto && !isExportingVideo && !isBatchExporting,
+                        onClick = {
+                            if (isVideoMedia) exportGalleryVideo(andShare = false)
+                            else exportPhoto(andShare = false)
+                        }
+                    )
                 }
             }
         }
@@ -3542,62 +3597,6 @@ internal fun PhotoEditorScreen(
                                     active = splitWipeActive,
                                     onToggle = { splitWipeActive = !splitWipeActive }
                                 )
-                                val canUndo = historyVersion >= 0 && undoStack.canUndo
-                                val canRedo = historyVersion >= 0 && undoStack.canRedo
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(IrPalette.HudScrim)
-                                        .border(
-                                            0.8.dp,
-                                            if (canUndo) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.08f),
-                                            RoundedCornerShape(50)
-                                        )
-                                        .clickable(enabled = canUndo) {
-                                            undoStack.undo()?.let { snap ->
-                                                applyHistorySnapshot(snap)
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                showEditorStatus(context.getString(R.string.status_undone))
-                                            }
-                                        }
-                                        .alpha(if (canUndo) 1f else 0.35f)
-                                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "↶",
-                                        color = IrPalette.TextPrimary,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(IrPalette.HudScrim)
-                                        .border(
-                                            0.8.dp,
-                                            if (canRedo) Color.White.copy(alpha = 0.28f) else Color.White.copy(alpha = 0.08f),
-                                            RoundedCornerShape(50)
-                                        )
-                                        .clickable(enabled = canRedo) {
-                                            undoStack.redo()?.let { snap ->
-                                                applyHistorySnapshot(snap)
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                showEditorStatus(context.getString(R.string.status_redone))
-                                            }
-                                        }
-                                        .alpha(if (canRedo) 1f else 0.35f)
-                                        .padding(horizontal = 8.dp, vertical = 5.dp),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    Text(
-                                        text = "↷",
-                                        color = IrPalette.TextPrimary,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold
-                                    )
-                                }
                             }
 
                             Row(
@@ -3707,62 +3706,39 @@ internal fun PhotoEditorScreen(
                                     ) {
                                         when (activeTab) {
                                             EditorTab.WB -> {
-                                                SegmentedChoiceRow(
-                                                    options = listOf(
-                                                        WbSubSlider.KELVIN to "${stringResource(R.string.sub_kelvin)} · ${editConfig.kelvin.toInt()}K",
-                                                        WbSubSlider.TINT to "${stringResource(R.string.sub_tint_wb)} · ${formatSigned(editConfig.tint)}"
+                                                LightroomSlimSlider(
+                                                    label = stringResource(R.string.slider_kelvin),
+                                                    valueText = "${editConfig.kelvin.toInt()} K",
+                                                    value = editConfig.kelvin,
+                                                    defaultValue = 5500f,
+                                                    valueRange = 1500f..10000f,
+                                                    gradient = Brush.horizontalGradient(
+                                                        listOf(IrPalette.IrCyan, Color(0xFFFFF4E6), Color(0xFFFF6B2B))
                                                     ),
-                                                    selected = activeWbSubSlider,
-                                                    enabled = true,
-                                                    modifier = Modifier.alpha(ghostChromeAlpha),
-                                                    onSelect = { activeWbSubSlider = it }
+                                                    isModified = abs(editConfig.kelvin - 5500f) > 40f,
+                                                    snapTolerance = 140f,
+                                                    accentColor = IrPalette.IrAmber,
+                                                    onDraggingChange = { isAnySliderDragging = it },
+                                                    onReset = { editConfig = editConfig.copy(kelvin = 5500f) },
+                                                    onValueChange = { editConfig = editConfig.copy(kelvin = it) }
                                                 )
 
-                                                if (activeWbSubSlider == WbSubSlider.KELVIN) {
-                                                    ProGradientSliderRow(
-                                                        label = stringResource(R.string.slider_kelvin),
-                                                        valueBadge = "${editConfig.kelvin.toInt()} K",
-                                                        isModified = abs(editConfig.kelvin - 5500f) > 40f,
-                                                        value = editConfig.kelvin,
-                                                        defaultValue = 5500f,
-                                                        snapTolerance = 140f,
-                                                        valueRange = 1500f..10000f,
-                                                        enabled = true,
-                                                        gradient = Brush.horizontalGradient(
-                                                            listOf(IrPalette.IrCyan, Color(0xFFFFF4E6), Color(0xFFFF6B2B))
-                                                        ),
-                                                        onDraggingChange = { isAnySliderDragging = it },
-                                                        onStepMinus = { editConfig = editConfig.copy(kelvin = (editConfig.kelvin - 100f).coerceIn(1500f, 10000f)) },
-                                                        onStepPlus = { editConfig = editConfig.copy(kelvin = (editConfig.kelvin + 100f).coerceIn(1500f, 10000f)) },
-                                                        onReset = {
-                                                            editConfig = editConfig.copy(kelvin = 5500f)
-                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                        },
-                                                        onValueChange = { editConfig = editConfig.copy(kelvin = it) }
-                                                    )
-                                                } else {
-                                                    ProGradientSliderRow(
-                                                        label = stringResource(R.string.slider_tint),
-                                                        valueBadge = formatSigned(editConfig.tint),
-                                                        isModified = abs(editConfig.tint) > 1.5f,
-                                                        value = editConfig.tint,
-                                                        defaultValue = 0f,
-                                                        snapTolerance = 4f,
-                                                        valueRange = -100f..100f,
-                                                        enabled = true,
-                                                        gradient = Brush.horizontalGradient(
-                                                            listOf(IrPalette.IrEmerald, Color(0xFFE2E8F0), IrPalette.IrMagenta)
-                                                        ),
-                                                        onDraggingChange = { isAnySliderDragging = it },
-                                                        onStepMinus = { editConfig = editConfig.copy(tint = (editConfig.tint - 5f).coerceIn(-100f, 100f)) },
-                                                        onStepPlus = { editConfig = editConfig.copy(tint = (editConfig.tint + 5f).coerceIn(-100f, 100f)) },
-                                                        onReset = {
-                                                            editConfig = editConfig.copy(tint = 0f)
-                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                        },
-                                                        onValueChange = { editConfig = editConfig.copy(tint = it) }
-                                                    )
-                                                }
+                                                LightroomSlimSlider(
+                                                    label = stringResource(R.string.slider_tint),
+                                                    valueText = formatSigned(editConfig.tint),
+                                                    value = editConfig.tint,
+                                                    defaultValue = 0f,
+                                                    valueRange = -100f..100f,
+                                                    gradient = Brush.horizontalGradient(
+                                                        listOf(IrPalette.IrEmerald, Color(0xFFE2E8F0), IrPalette.IrMagenta)
+                                                    ),
+                                                    isModified = abs(editConfig.tint) > 1.5f,
+                                                    snapTolerance = 4f,
+                                                    accentColor = IrPalette.IrAmber,
+                                                    onDraggingChange = { isAnySliderDragging = it },
+                                                    onReset = { editConfig = editConfig.copy(tint = 0f) },
+                                                    onValueChange = { editConfig = editConfig.copy(tint = it) }
+                                                )
 
                                                 Row(
                                                     modifier = Modifier.fillMaxWidth().alpha(ghostChromeAlpha),
@@ -4351,469 +4327,55 @@ internal fun PhotoEditorScreen(
                                                     }
 
                                                     ColorPanelMode.PIPET -> {
-                                                        val tc = editConfig.targetedColor
-                                                        if (tc.isActive) {
-                                                            val studioSlotIdx = activeStudioSlotIndex.coerceIn(0, (MultiSlotColorHelper.slotCount(tc) - 1).coerceAtLeast(0))
-                                                            val studioActiveSlot = MultiSlotColorHelper.getSlot(tc, studioSlotIdx)
-                                                            fun updateStudioActiveSlot(updated: TargetedColorConfig) {
+                                                        LightroomColorSwapWorkbench(
+                                                            targetedColor = editConfig.targetedColor,
+                                                            colorZones = editConfig.colorBands.colorZones,
+                                                            hueBins = liveHistogram.hueBins,
+                                                            activeSlotIndex = activeStudioSlotIndex,
+                                                            smartPipetteMode = studioPipetteMode,
+                                                            isPipetteActive = isPipetteActive,
+                                                            isMaskPreviewActive = isMaskPreviewActive,
+                                                            isProEnabled = isStudioColorSwapProEnabled,
+                                                            onProEnabledChange = { isStudioColorSwapProEnabled = it },
+                                                            showSpatialMask = true,
+                                                            allowProToggle = true,
+                                                            showCollapseButton = false,
+                                                            enabled = true,
+                                                            accentColor = IrPalette.IrTeal,
+                                                            ghostChromeAlpha = ghostChromeAlpha,
+                                                            emptyPromptText = stringResource(R.string.pipette_empty_hint),
+                                                            onActivatePipette = {
+                                                                isPipetteActive = true
+                                                                isSpotWbActive = false
+                                                            },
+                                                            onQuickSelectSource = { src ->
                                                                 editConfig = editConfig.copy(
-                                                                    targetedColor = MultiSlotColorHelper.updateSlot(tc, studioSlotIdx, updated)
-                                                                )
-                                                            }
-                                                            val shiftedHue = (((studioActiveSlot.targetHue + studioActiveSlot.deltaHue) % 360f + 360f) % 360f).coerceIn(0f, 359.99f)
-                                                            val hasShift = abs(studioActiveSlot.deltaHue) > 1f
-                                                            Row(
-                                                                modifier = Modifier.fillMaxWidth().alpha(ghostChromeAlpha),
-                                                                verticalAlignment = Alignment.CenterVertically,
-                                                                horizontalArrangement = Arrangement.SpaceBetween
-                                                            ) {
-                                                                Row(
-                                                                    verticalAlignment = Alignment.CenterVertically,
-                                                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
-                                                                    modifier = Modifier.weight(1f, fill = false)
-                                                                ) {
-                                                                    Box(
-                                                                        modifier = Modifier
-                                                                            .size(13.dp)
-                                                                            .clip(CircleShape)
-                                                                            .background(Color(studioActiveSlot.previewColorInt))
-                                                                            .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
+                                                                    targetedColor = TargetedColorConfig(
+                                                                        targetHue = src.hue,
+                                                                        targetSat = 0.85f,
+                                                                        targetLum = 0.50f,
+                                                                        hueWidth = 22f,
+                                                                        hueFeather = 18f,
+                                                                        isActive = true,
+                                                                        previewColorInt = src.previewColorInt
                                                                     )
-                                                                    if (hasShift) {
-                                                                        val sc = Color.hsv(
-                                                                            hue = shiftedHue,
-                                                                            saturation = (studioActiveSlot.targetSat * (1f + studioActiveSlot.deltaSat)).coerceIn(0.35f, 1f),
-                                                                            value = (studioActiveSlot.targetLum + studioActiveSlot.deltaLum * 0.45f).coerceIn(0.35f, 1f)
-                                                                        )
-                                                                        Text("→", color = IrPalette.TextSecondary, fontSize = 10.sp)
-                                                                        Box(
-                                                                            modifier = Modifier
-                                                                                .size(13.dp)
-                                                                                .clip(CircleShape)
-                                                                                .background(sc)
-                                                                                .border(1.dp, Color.White.copy(alpha = 0.85f), CircleShape)
-                                                                        )
-                                                                    }
-                                                                    Text(
-                                                                        text = when {
-                                                                            studioActiveSlot.colorPop && hasShift ->
-                                                                                "${stringResource(R.string.color_pop_label)} · ${getHueName(context, shiftedHue)}"
-                                                                            studioActiveSlot.colorPop ->
-                                                                                "${stringResource(R.string.color_pop_label)} · ${getHueName(context, studioActiveSlot.targetHue)}"
-                                                                            hasShift ->
-                                                                                getHueName(context, shiftedHue)
-                                                                            else ->
-                                                                                "${getHueName(context, studioActiveSlot.targetHue)} (${studioActiveSlot.targetHue.toInt()}°)"
-                                                                        },
-                                                                        color = IrPalette.IrTeal,
-                                                                        fontSize = 11.sp,
-                                                                        fontWeight = FontWeight.Bold,
-                                                                        maxLines = 1,
-                                                                        overflow = TextOverflow.Ellipsis
-                                                                    )
-                                                                }
-                                                                Row(
-                                                                    verticalAlignment = Alignment.CenterVertically,
-                                                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                                                ) {
-                                                                    ParametricMaskPresetChips(
-                                                                        targetedColor = studioActiveSlot,
-                                                                        isFineExpanded = isFineRangeExpanded,
-                                                                        showFineToggle = isStudioColorSwapProEnabled,
-                                                                        accentColor = IrPalette.IrAmber,
-                                                                        onSelectPreset = { w, f ->
-                                                                            updateStudioActiveSlot(studioActiveSlot.withSymmetricHuePreset(w, f))
-                                                                        },
-                                                                        onToggleFine = {
-                                                                            isFineRangeExpanded = !isFineRangeExpanded
-                                                                            if (!isFineRangeExpanded) isMaskPreviewActive = false
-                                                                        }
-                                                                    )
-                                                                    val hasStudioProExtras = tc.hasCustomMask || tc.hasProModifiers || tc.extraSlots.isNotEmpty() || tc.perceptualMode || tc.spatialEnabled || editConfig.colorBands.colorZones.isModified
-                                                                    Box(
-                                                                        modifier = Modifier
-                                                                            .clip(RoundedCornerShape(6.dp))
-                                                                            .background(
-                                                                                when {
-                                                                                    isStudioColorSwapProEnabled -> IrPalette.IrAmber
-                                                                                    hasStudioProExtras -> IrPalette.IrAmber.copy(alpha = 0.22f)
-                                                                                    else -> IrPalette.SurfaceSubtle
-                                                                                }
-                                                                            )
-                                                                            .border(
-                                                                                width = if (isStudioColorSwapProEnabled || hasStudioProExtras) 0.7.dp else 0.dp,
-                                                                                color = if (isStudioColorSwapProEnabled || hasStudioProExtras) IrPalette.IrAmber else Color.Transparent,
-                                                                                shape = RoundedCornerShape(6.dp)
-                                                                            )
-                                                                            .clickable {
-                                                                                isStudioColorSwapProEnabled = !isStudioColorSwapProEnabled
-                                                                            }
-                                                                            .padding(horizontal = 5.5.dp, vertical = 3.dp)
-                                                                    ) {
-                                                                        Text(
-                                                                            text = stringResource(R.string.color_swap_pro_toggle),
-                                                                            color = if (isStudioColorSwapProEnabled) Color.Black else IrPalette.IrAmber,
-                                                                            fontSize = 9.sp,
-                                                                            fontWeight = FontWeight.ExtraBold
-                                                                        )
-                                                                    }
-                                                                    Box(
-                                                                        modifier = Modifier
-                                                                            .clip(RoundedCornerShape(6.dp))
-                                                                            .background(IrPalette.IrTeal.copy(alpha = 0.16f))
-                                                                            .clickable {
-                                                                                isPipetteActive = true
-                                                                                isSpotWbActive = false
-                                                                            }
-                                                                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                                                                    ) {
-                                                                        PipetteIcon(tint = IrPalette.IrTeal, modifier = Modifier.size(12.dp))
-                                                                    }
-                                                                    Text(
-                                                                        text = stringResource(R.string.action_remove),
-                                                                        color = IrPalette.IrCoral,
-                                                                        fontSize = 10.sp,
-                                                                        fontWeight = FontWeight.Bold,
-                                                                        modifier = Modifier
-                                                                            .clip(RoundedCornerShape(6.dp))
-                                                                            .clickable {
-                                                                                isFineRangeExpanded = false
-                                                                                isMaskPreviewActive = false
-                                                                                editConfig = editConfig.copy(targetedColor = TargetedColorConfig())
-                                                                            }
-                                                                            .padding(horizontal = 5.dp, vertical = 3.dp)
-                                                                    )
-                                                                }
-                                                            }
-
-                                                            AnimatedVisibility(visible = isStudioColorSwapProEnabled) {
-                                                                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                                                                    ProPhase3SlotsAndToolsBar(
-                                                                        rootConfig = tc,
-                                                                        activeSlotIndex = studioSlotIdx,
-                                                                        pipetteMode = studioPipetteMode,
-                                                                        enabled = true,
-                                                                        onSelectSlot = { activeStudioSlotIndex = it },
-                                                                        onAddSlot = {
-                                                                            val (nextRoot, newIdx) = MultiSlotColorHelper.addSlot(tc)
-                                                                            editConfig = editConfig.copy(targetedColor = nextRoot)
-                                                                            activeStudioSlotIndex = newIdx
-                                                                        },
-                                                                        onRemoveSlot = { idx ->
-                                                                            val (nextRoot, nextIdx) = MultiSlotColorHelper.removeSlot(tc, idx)
-                                                                            editConfig = editConfig.copy(targetedColor = nextRoot)
-                                                                            activeStudioSlotIndex = nextIdx
-                                                                        },
-                                                                        onTogglePerceptual = {
-                                                                            updateStudioActiveSlot(studioActiveSlot.copy(perceptualMode = !studioActiveSlot.perceptualMode))
-                                                                        },
-                                                                        onSelectPipetteMode = { mode ->
-                                                                            studioPipetteMode = mode
-                                                                            if (mode != SmartPipetteMode.PICK) {
-                                                                                isPipetteActive = true
-                                                                                isSpotWbActive = false
-                                                                            }
-                                                                        }
-                                                                    )
-                                                                    StudioRadialMaskControls(
-                                                                        targetedColor = tc,
-                                                                        enabled = true,
-                                                                        onDraggingChange = { isAnySliderDragging = it },
-                                                                        onUpdateTargetedColor = { updated ->
-                                                                            editConfig = editConfig.copy(targetedColor = updated)
-                                                                        }
-                                                                    )
-                                                                }
-                                                            }
-
-                                                            AnimatedVisibility(visible = isStudioColorSwapProEnabled && isFineRangeExpanded) {
-                                                                ParametricMaskEditor(
-                                                                    targetedColor = studioActiveSlot,
-                                                                    hueBins = liveHistogram.hueBins,
-                                                                    enabled = true,
-                                                                    isMaskPreviewActive = isMaskPreviewActive,
-                                                                    onMaskPreviewChange = { isMaskPreviewActive = it },
-                                                                    onUpdateTargetedColor = ::updateStudioActiveSlot,
-                                                                    onDraggingChange = { isAnySliderDragging = it }
                                                                 )
-                                                            }
-
-                                                            AnimatedVisibility(visible = isStudioColorSwapProEnabled) {
-                                                                ProColorSwapModifiersRow(
-                                                                    targetedColor = studioActiveSlot,
-                                                                    enabled = true,
-                                                                    onDraggingChange = { isAnySliderDragging = it },
-                                                                    onUpdateTargetedColor = ::updateStudioActiveSlot
+                                                                showEditorStatus(context.getString(R.string.status_color_picked, context.getString(src.labelRes)))
+                                                            },
+                                                            onUpdateTargetedColor = { updated ->
+                                                                editConfig = editConfig.copy(targetedColor = updated)
+                                                            },
+                                                            onUpdateColorZones = { zones ->
+                                                                editConfig = editConfig.copy(
+                                                                    colorBands = editConfig.colorBands.copy(colorZones = zones)
                                                                 )
-                                                            }
-
-                                                            val studioStyleOptions = if (isStudioColorSwapProEnabled) {
-                                                                listOf(
-                                                                    PipetteControlStyle.TABLE to stringResource(R.string.color_table_mode_pad),
-                                                                    PipetteControlStyle.SLIDERS to stringResource(R.string.color_table_mode_sliders),
-                                                                    PipetteControlStyle.ZONES to stringResource(R.string.color_table_mode_zones)
-                                                                )
-                                                            } else {
-                                                                listOf(
-                                                                    PipetteControlStyle.TABLE to stringResource(R.string.color_table_mode_pad),
-                                                                    PipetteControlStyle.SLIDERS to stringResource(R.string.color_table_mode_sliders)
-                                                                )
-                                                            }
-                                                            SegmentedChoiceRow(
-                                                                options = studioStyleOptions,
-                                                                selected = pipetteControlStyle,
-                                                                enabled = true,
-                                                                modifier = Modifier.alpha(ghostChromeAlpha),
-                                                                onSelect = { pipetteControlStyle = it }
-                                                            )
-
-                                                            if (pipetteControlStyle == PipetteControlStyle.ZONES) {
-                                                                ColorZonesCurveEditor(
-                                                                    colorZones = editConfig.colorBands.colorZones,
-                                                                    hueBins = liveHistogram.hueBins,
-                                                                    enabled = true,
-                                                                    onUpdateColorZones = { zones ->
-                                                                        editConfig = editConfig.copy(
-                                                                            colorBands = editConfig.colorBands.copy(colorZones = zones)
-                                                                        )
-                                                                    },
-                                                                    onDraggingChange = { isAnySliderDragging = it }
-                                                                )
-                                                            } else if (pipetteControlStyle == PipetteControlStyle.TABLE) {
-                                                                ContinuousColorTablePad(
-                                                                    targetedColor = studioActiveSlot,
-                                                                    enabled = true,
-                                                                    padHeight = 88.dp,
-                                                                    showQuickSwatches = true,
-                                                                    onDraggingChange = { isAnySliderDragging = it },
-                                                                    onToggleColorPop = {
-                                                                        val nextPop = !studioActiveSlot.colorPop
-                                                                        val nextSat = if (nextPop && studioActiveSlot.deltaSat <= -0.80f) 0f else studioActiveSlot.deltaSat
-                                                                        updateStudioActiveSlot(
-                                                                            studioActiveSlot.copy(
-                                                                                colorPop = nextPop,
-                                                                                deltaSat = nextSat
-                                                                            )
-                                                                        )
-                                                                        showEditorStatus(
-                                                                            context.getString(
-                                                                                if (nextPop) R.string.status_color_pop_on else R.string.status_color_pop_off
-                                                                            )
-                                                                        )
-                                                                    },
-                                                                    onResetAll = {
-                                                                        updateStudioActiveSlot(
-                                                                            studioActiveSlot.copy(
-                                                                                deltaHue = 0f,
-                                                                                deltaSat = 0f,
-                                                                                deltaLum = 0f,
-                                                                                colorPop = false,
-                                                                                invertMask = false,
-                                                                                skinProtect = false,
-                                                                                uniformity = 0f,
-                                                                                perceptualMode = false
-                                                                            )
-                                                                        )
-                                                                    },
-                                                                    onColorTransformChange = { dHue, dSat, dLum ->
-                                                                        val clearPop = dSat <= -0.85f && studioActiveSlot.colorPop
-                                                                        updateStudioActiveSlot(
-                                                                            studioActiveSlot.copy(
-                                                                                deltaHue = dHue,
-                                                                                deltaSat = dSat,
-                                                                                deltaLum = dLum,
-                                                                                colorPop = if (clearPop) false else studioActiveSlot.colorPop
-                                                                            )
-                                                                        )
-                                                                    }
-                                                                )
-                                                            } else {
-                                                            SegmentedChoiceRow(
-                                                                options = listOf(
-                                                                    PointColorSubSlider.TON to "${stringResource(R.string.sub_tint)} · ${formatSigned(studioActiveSlot.deltaHue)}°",
-                                                                    PointColorSubSlider.DOYGUNLUK to "${stringResource(R.string.sub_sat_short)} · ${formatSigned(studioActiveSlot.deltaSat * 100f)}%",
-                                                                    PointColorSubSlider.PARLAKLIK to "${stringResource(R.string.sub_lum_short)} · ${formatSigned(studioActiveSlot.deltaLum * 100f)}%"
-                                                                ),
-                                                                selected = activePointSubSlider,
-                                                                enabled = true,
-                                                                modifier = Modifier.alpha(ghostChromeAlpha),
-                                                                onSelect = { activePointSubSlider = it }
-                                                            )
-
-                                                            when (activePointSubSlider) {
-                                                                PointColorSubSlider.TON -> {
-                                                                    val spectrum = remember(studioActiveSlot.targetHue) {
-                                                                        List(9) { idx ->
-                                                                            val h = (((studioActiveSlot.targetHue - 180f + idx * 45f) % 360f + 360f) % 360f).coerceIn(0f, 359.99f)
-                                                                            Color.hsv(h, 0.88f, 0.96f)
-                                                                        }
-                                                                    }
-                                                                    ProGradientSliderRow(
-                                                                        label = stringResource(R.string.slider_point_hue),
-                                                                        valueBadge = "${formatSigned(studioActiveSlot.deltaHue)}°",
-                                                                        isModified = abs(studioActiveSlot.deltaHue) > 0.5f,
-                                                                        value = studioActiveSlot.deltaHue,
-                                                                        defaultValue = 0f,
-                                                                        snapTolerance = 5f,
-                                                                        valueRange = -180f..180f,
-                                                                        enabled = true,
-                                                                        gradient = Brush.horizontalGradient(spectrum),
-                                                                        onDraggingChange = { isAnySliderDragging = it },
-                                                                        onStepMinus = { updateStudioActiveSlot(studioActiveSlot.copy(deltaHue = (studioActiveSlot.deltaHue - 10f).coerceIn(-180f, 180f))) },
-                                                                        onStepPlus = { updateStudioActiveSlot(studioActiveSlot.copy(deltaHue = (studioActiveSlot.deltaHue + 10f).coerceIn(-180f, 180f))) },
-                                                                        onReset = { updateStudioActiveSlot(studioActiveSlot.copy(deltaHue = 0f)) },
-                                                                        onValueChange = { updateStudioActiveSlot(studioActiveSlot.copy(deltaHue = it)) }
-                                                                    )
-                                                                }
-                                                                PointColorSubSlider.DOYGUNLUK -> ProGradientSliderRow(
-                                                                    label = stringResource(R.string.slider_point_sat),
-                                                                    valueBadge = "${formatSigned(studioActiveSlot.deltaSat * 100f)}%",
-                                                                    isModified = abs(studioActiveSlot.deltaSat) > 0.02f,
-                                                                    value = studioActiveSlot.deltaSat,
-                                                                    defaultValue = 0f,
-                                                                    snapTolerance = 0.05f,
-                                                                    valueRange = -1f..1f,
-                                                                    enabled = true,
-                                                                    gradient = Brush.horizontalGradient(listOf(Color(0xFF64748B), Color(0xFF22C55E), Color(0xFFF59E0B), Color(0xFFEF4444))),
-                                                                    onDraggingChange = { isAnySliderDragging = it },
-                                                                    onStepMinus = { updateStudioActiveSlot(studioActiveSlot.copy(deltaSat = (studioActiveSlot.deltaSat - 0.05f).coerceIn(-1f, 1f))) },
-                                                                    onStepPlus = { updateStudioActiveSlot(studioActiveSlot.copy(deltaSat = (studioActiveSlot.deltaSat + 0.05f).coerceIn(-1f, 1f))) },
-                                                                    onReset = { updateStudioActiveSlot(studioActiveSlot.copy(deltaSat = 0f)) },
-                                                                    onValueChange = { updateStudioActiveSlot(studioActiveSlot.copy(deltaSat = it)) }
-                                                                )
-                                                                PointColorSubSlider.PARLAKLIK -> ProGradientSliderRow(
-                                                                    label = stringResource(R.string.slider_point_lum),
-                                                                    valueBadge = "${formatSigned(studioActiveSlot.deltaLum * 100f)}%",
-                                                                    isModified = abs(studioActiveSlot.deltaLum) > 0.02f,
-                                                                    value = studioActiveSlot.deltaLum,
-                                                                    defaultValue = 0f,
-                                                                    snapTolerance = 0.05f,
-                                                                    valueRange = -1f..1f,
-                                                                    enabled = true,
-                                                                    gradient = Brush.horizontalGradient(listOf(Color(0xFF334155), Color.White)),
-                                                                    onDraggingChange = { isAnySliderDragging = it },
-                                                                    onStepMinus = { updateStudioActiveSlot(studioActiveSlot.copy(deltaLum = (studioActiveSlot.deltaLum - 0.05f).coerceIn(-1f, 1f))) },
-                                                                    onStepPlus = { updateStudioActiveSlot(studioActiveSlot.copy(deltaLum = (studioActiveSlot.deltaLum + 0.05f).coerceIn(-1f, 1f))) },
-                                                                    onReset = { updateStudioActiveSlot(studioActiveSlot.copy(deltaLum = 0f)) },
-                                                                    onValueChange = { updateStudioActiveSlot(studioActiveSlot.copy(deltaLum = it)) }
-                                                                )
-                                                            }
-                                                            }
-                                                        } else {
-                                                            Text(
-                                                                text = stringResource(R.string.pipette_empty_hint),
-                                                                color = IrPalette.TextSecondary,
-                                                                fontSize = 11.sp
-                                                            )
-                                                            Row(
-                                                                modifier = Modifier.fillMaxWidth(),
-                                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                                verticalAlignment = Alignment.CenterVertically
-                                                            ) {
-                                                                ActionPillButton(
-                                                                    label = stringResource(R.string.action_color_pipette),
-                                                                    selected = isPipetteActive,
-                                                                    accentColor = IrPalette.IrTeal,
-                                                                    enabled = true,
-                                                                    modifier = Modifier.weight(1f),
-                                                                    leadingIcon = { tint -> PipetteIcon(tint = tint, modifier = Modifier.size(13.dp)) },
-                                                                    onClick = {
-                                                                        isPipetteActive = true
-                                                                        isSpotWbActive = false
-                                                                    }
-                                                                )
-                                                                val hasEmptyProZones = editConfig.colorBands.colorZones.isModified
-                                                                Box(
-                                                                    modifier = Modifier
-                                                                        .clip(RoundedCornerShape(10.dp))
-                                                                        .background(
-                                                                            when {
-                                                                                isStudioColorSwapProEnabled -> IrPalette.IrAmber
-                                                                                hasEmptyProZones -> IrPalette.IrAmber.copy(alpha = 0.22f)
-                                                                                else -> IrPalette.SurfaceSubtle
-                                                                            }
-                                                                        )
-                                                                        .border(
-                                                                            width = if (isStudioColorSwapProEnabled || hasEmptyProZones) 0.9.dp else 0.7.dp,
-                                                                            color = if (isStudioColorSwapProEnabled || hasEmptyProZones) IrPalette.IrAmber else Color.White.copy(alpha = 0.12f),
-                                                                            shape = RoundedCornerShape(10.dp)
-                                                                        )
-                                                                        .clickable {
-                                                                            isStudioColorSwapProEnabled = !isStudioColorSwapProEnabled
-                                                                        }
-                                                                        .padding(horizontal = 10.dp, vertical = 7.dp),
-                                                                    contentAlignment = Alignment.Center
-                                                                ) {
-                                                                    Text(
-                                                                        text = stringResource(R.string.color_swap_pro_toggle),
-                                                                        color = if (isStudioColorSwapProEnabled) Color.Black else IrPalette.IrAmber,
-                                                                        fontSize = 10.sp,
-                                                                        fontWeight = FontWeight.ExtraBold
-                                                                    )
-                                                                }
-                                                            }
-                                                            AnimatedVisibility(visible = isStudioColorSwapProEnabled) {
-                                                                ColorZonesCurveEditor(
-                                                                    colorZones = editConfig.colorBands.colorZones,
-                                                                    hueBins = liveHistogram.hueBins,
-                                                                    enabled = true,
-                                                                    onUpdateColorZones = { zones ->
-                                                                        editConfig = editConfig.copy(
-                                                                            colorBands = editConfig.colorBands.copy(colorZones = zones)
-                                                                        )
-                                                                    },
-                                                                    onDraggingChange = { isAnySliderDragging = it }
-                                                                )
-                                                            }
-                                                            LazyRow(
-                                                                modifier = Modifier.fillMaxWidth(),
-                                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                                                verticalAlignment = Alignment.CenterVertically
-                                                            ) {
-                                                                items(QUICK_SOURCE_COLORS, key = { "ed_src_${it.hue}" }) { src ->
-                                                                    Row(
-                                                                        modifier = Modifier
-                                                                            .height(26.dp)
-                                                                            .clip(RoundedCornerShape(50))
-                                                                            .background(Color.White.copy(alpha = 0.07f))
-                                                                            .border(0.8.dp, Color(src.previewColorInt).copy(alpha = 0.65f), RoundedCornerShape(50))
-                                                                            .clickable {
-                                                                                editConfig = editConfig.copy(
-                                                                                    targetedColor = TargetedColorConfig(
-                                                                                        targetHue = src.hue,
-                                                                                        targetSat = 0.85f,
-                                                                                        targetLum = 0.50f,
-                                                                                        hueWidth = 22f,
-                                                                                        hueFeather = 18f,
-                                                                                        isActive = true,
-                                                                                        previewColorInt = src.previewColorInt
-                                                                                    )
-                                                                                )
-                                                                                pipetteControlStyle = PipetteControlStyle.TABLE
-                                                                                showEditorStatus(context.getString(R.string.status_color_picked, context.getString(src.labelRes)))
-                                                                            }
-                                                                            .padding(horizontal = 8.dp),
-                                                                        verticalAlignment = Alignment.CenterVertically,
-                                                                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                                                    ) {
-                                                                        Box(
-                                                                            modifier = Modifier
-                                                                                .size(9.dp)
-                                                                                .clip(CircleShape)
-                                                                                .background(Color(src.previewColorInt))
-                                                                                .border(0.6.dp, Color.White.copy(alpha = 0.7f), CircleShape)
-                                                                        )
-                                                                        Text(
-                                                                            text = stringResource(src.labelRes),
-                                                                            color = IrPalette.TextPrimary,
-                                                                            fontSize = 10.sp,
-                                                                            fontWeight = FontWeight.SemiBold,
-                                                                            maxLines = 1
-                                                                        )
-                                                                    }
-                                                                }
-                                                            }
-                                                        }
+                                                            },
+                                                            onSelectSlot = { activeStudioSlotIndex = it },
+                                                            onSelectPipetteMode = { studioPipetteMode = it },
+                                                            onMaskPreviewChange = { isMaskPreviewActive = it },
+                                                            onDraggingChange = { isAnySliderDragging = it },
+                                                            onStatusMessage = { showEditorStatus(it) }
+                                                        )
                                                     }
 
                                                     ColorPanelMode.FILM_LUT -> {
@@ -5061,9 +4623,9 @@ internal fun PhotoEditorScreen(
             }
         }
 
-        // 3) KOMPAKT ALT STÜDYO İŞLEM ÇUBUĞU: Sistem Galerisi · Kırp · Toplu · R↔B · Reels · Sıfırla · Kaydet
+        // 3) KOMPAKT ALT STÜDYO ARAÇ ŞERİDİ (Tekil görevler — üst bardaki Kaydet tekrarlanmaz): Kırp · R↔B · Çerçeve · Reels · Toplu · Sıfırla · Galeri
         if (hasMedia) {
-            Row(
+            LazyRow(
                 modifier = Modifier
                     .fillMaxWidth()
                     .background(IrPalette.VoidBlack)
@@ -5071,122 +4633,117 @@ internal fun PhotoEditorScreen(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                QuickPillAction(
-                    text = stringResource(R.string.editor_open_sys_gallery),
-                    compact = true,
-                    enabled = true,
-                    leadingIcon = { tint -> GalleryIcon(tint = tint, modifier = Modifier.size(13.dp)) },
-                    onClick = {
-                        if (!openGallerySafely(context, lastExportedUri ?: currentUri)) {
-                            showEditorStatus(context.getString(R.string.status_gallery_open_failed))
-                        }
-                    }
-                )
-
-                LazyRow(
-                    modifier = Modifier.weight(1f),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    if (!isVideoMedia) {
-                        item(key = "act_crop") {
-                            QuickPillAction(
-                                text = stringResource(R.string.crop_btn_short),
-                                highlighted = cropConfig.isModified,
-                                compact = true,
-                                enabled = !isSavingPhoto && !isBatchExporting,
-                                onClick = { showCropDialog = true }
-                            )
-                        }
-                        item(key = "act_batch") {
-                            QuickPillAction(
-                                text = stringResource(R.string.batch_btn_short),
-                                highlighted = false,
-                                compact = true,
-                                enabled = !isSavingPhoto && !isBatchExporting && !isExportingReel,
-                                onClick = { batchPickerLauncher.launch("image/*") }
-                            )
-                        }
-                    }
-
-                    item(key = "act_swap") {
+                if (!isVideoMedia) {
+                    item(key = "act_crop") {
                         QuickPillAction(
-                            text = strBadgeSwap,
-                            highlighted = editConfig.channelSwap,
+                            text = stringResource(R.string.crop_btn_short),
+                            highlighted = cropConfig.isModified,
                             compact = true,
-                            enabled = true,
-                            leadingIcon = { tint -> SwapChannelIcon(tint = tint, modifier = Modifier.size(13.dp)) },
-                            onClick = {
-                                val next = !editConfig.channelSwap
-                                editConfig = editConfig.copy(channelSwap = next)
-                                showEditorStatus(
-                                    context.getString(
-                                        if (next) R.string.status_channel_swap_on
-                                        else R.string.status_channel_swap_off
-                                    )
-                                )
-                            }
-                        )
-                    }
-
-                    if (!isVideoMedia) {
-                        item(key = "act_reel") {
-                            QuickPillAction(
-                                text = stringResource(R.string.reel_btn_short),
-                                highlighted = false,
-                                compact = true,
-                                enabled = !isSavingPhoto && !isExportingReel,
-                                onClick = {
-                                    exportDialogIsVideo = true
-                                    showExportStyleDialog = true
-                                }
-                            )
-                        }
-                    }
-
-                    item(key = "act_reset") {
-                        val canReset = editConfig.hasAnyEdit || activeLut != null || cropConfig.isModified
-                        QuickPillAction(
-                            text = stringResource(R.string.dialog_confirm),
-                            highlighted = canReset,
-                            compact = true,
-                            enabled = canReset,
-                            leadingIcon = { tint -> ResetIcon(tint = tint, modifier = Modifier.size(13.dp)) },
-                            onClick = {
-                                editConfig = PhotoEditConfig()
-                                activeLut = null
-                                lutIntensity = 1f
-                                cropConfig = StudioCropConfig()
-                                splitWipeActive = false
-                                activePresetName = null
-                                isSpotWbActive = false
-                                isPipetteActive = false
-                                showEditorStatus(context.getString(R.string.editor_reset_done))
-                            }
+                            enabled = !isSavingPhoto && !isBatchExporting,
+                            onClick = { showCropDialog = true }
                         )
                     }
                 }
 
-                QuickPillAction(
-                    text = if (isSavingPhoto || isExportingVideo) {
-                        stringResource(R.string.editor_saving)
-                    } else if (isVideoMedia) {
-                        stringResource(R.string.reel_save_mp4)
-                    } else {
-                        stringResource(R.string.editor_save)
-                    },
-                    highlighted = true,
-                    compact = true,
-                    enabled = !isSavingPhoto && !isExportingReel && !isExportingVideo && !isBatchExporting,
-                    leadingIcon = { tint -> SaveIcon(tint = tint, modifier = Modifier.size(13.dp)) },
-                    onClick = {
-                        if (isVideoMedia) {
-                            exportGalleryVideo(andShare = false)
-                        } else {
-                            exportPhoto(andShare = false)
+                item(key = "act_swap") {
+                    QuickPillAction(
+                        text = strBadgeSwap,
+                        highlighted = editConfig.channelSwap,
+                        compact = true,
+                        enabled = true,
+                        leadingIcon = { tint -> SwapChannelIcon(tint = tint, modifier = Modifier.size(13.dp)) },
+                        onClick = {
+                            val next = !editConfig.channelSwap
+                            editConfig = editConfig.copy(channelSwap = next)
+                            showEditorStatus(
+                                context.getString(
+                                    if (next) R.string.status_channel_swap_on
+                                    else R.string.status_channel_swap_off
+                                )
+                            )
                         }
+                    )
+                }
+
+                if (!isVideoMedia) {
+                    item(key = "act_frame_style") {
+                        val styleBadgeLabel = when (exportStyle) {
+                            ExportLayoutStyle.ORIGINAL -> stringResource(R.string.export_style_btn)
+                            ExportLayoutStyle.FILM_FRAME -> stringResource(R.string.export_style_film_short)
+                            ExportLayoutStyle.BEFORE_AFTER -> stringResource(R.string.export_style_split_short)
+                            ExportLayoutStyle.SIDE_BY_SIDE -> stringResource(R.string.export_style_collage_short)
+                            ExportLayoutStyle.QR_RECIPE_CARD -> stringResource(R.string.export_style_qr_short)
+                        }
+                        QuickPillAction(
+                            text = styleBadgeLabel,
+                            highlighted = exportStyle != ExportLayoutStyle.ORIGINAL,
+                            compact = true,
+                            enabled = !isSavingPhoto && !isBatchExporting,
+                            onClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                exportDialogIsVideo = false
+                                showExportStyleDialog = true
+                            }
+                        )
                     }
-                )
+                    item(key = "act_reel") {
+                        QuickPillAction(
+                            text = stringResource(R.string.reel_btn_short),
+                            highlighted = false,
+                            compact = true,
+                            enabled = !isSavingPhoto && !isExportingReel,
+                            onClick = {
+                                exportDialogIsVideo = true
+                                showExportStyleDialog = true
+                            }
+                        )
+                    }
+                    item(key = "act_batch") {
+                        QuickPillAction(
+                            text = stringResource(R.string.batch_btn_short),
+                            highlighted = false,
+                            compact = true,
+                            enabled = !isSavingPhoto && !isBatchExporting && !isExportingReel,
+                            onClick = { batchPickerLauncher.launch("image/*") }
+                        )
+                    }
+                }
+
+                item(key = "act_reset") {
+                    val canReset = editConfig.hasAnyEdit || activeLut != null || cropConfig.isModified
+                    QuickPillAction(
+                        text = stringResource(R.string.dialog_confirm),
+                        highlighted = canReset,
+                        compact = true,
+                        enabled = canReset,
+                        leadingIcon = { tint -> ResetIcon(tint = tint, modifier = Modifier.size(13.dp)) },
+                        onClick = {
+                            editConfig = PhotoEditConfig()
+                            activeLut = null
+                            lutIntensity = 1f
+                            cropConfig = StudioCropConfig()
+                            splitWipeActive = false
+                            activePresetName = null
+                            isSpotWbActive = false
+                            isPipetteActive = false
+                            showEditorStatus(context.getString(R.string.editor_reset_done))
+                        }
+                    )
+                }
+
+                item(key = "act_gallery") {
+                    QuickPillAction(
+                        text = stringResource(R.string.editor_open_sys_gallery),
+                        compact = true,
+                        enabled = true,
+                        leadingIcon = { tint -> GalleryIcon(tint = tint, modifier = Modifier.size(13.dp)) },
+                        onClick = {
+                            if (!openGallerySafely(context, lastExportedUri ?: currentUri)) {
+                                showEditorStatus(context.getString(R.string.status_gallery_open_failed))
+                            }
+                        }
+                    )
+                }
             }
         }
     }

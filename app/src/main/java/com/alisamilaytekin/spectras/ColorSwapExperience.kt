@@ -486,22 +486,10 @@ internal fun ColorSwapCameraDeck(
     onMaskPreviewChange: (Boolean) -> Unit = {},
     onDraggingChange: (Boolean) -> Unit
 ) {
-    val context = LocalContext.current
-    val haptic = LocalHapticFeedback.current
-    var controlStyle by remember { mutableStateOf(PipetteControlStyle.TABLE) }
-    var activeSubSlider by remember { mutableStateOf(PointColorSubSlider.TON) }
     var isColorSwapProEnabled by remember { mutableStateOf(false) }
-    var isFineRangeExpanded by remember { mutableStateOf(false) }
-
-    val safeSlotIdx = activeSlotIndex.coerceIn(0, (MultiSlotColorHelper.slotCount(targetedColor) - 1).coerceAtLeast(0))
-    val activeSlot = MultiSlotColorHelper.getSlot(targetedColor, safeSlotIdx)
-    fun updateActiveSlot(updated: TargetedColorConfig) {
-        onUpdateTargetedColor(MultiSlotColorHelper.updateSlot(targetedColor, safeSlotIdx, updated))
-    }
 
     LaunchedEffect(targetedColor.isActive) {
         if (!targetedColor.isActive) {
-            isFineRangeExpanded = false
             onMaskPreviewChange(false)
             onSelectSlot(0)
             onSelectPipetteMode(SmartPipetteMode.PICK)
@@ -510,500 +498,51 @@ internal fun ColorSwapCameraDeck(
 
     LaunchedEffect(isColorSwapProEnabled) {
         if (!isColorSwapProEnabled) {
-            isFineRangeExpanded = false
             onMaskPreviewChange(false)
             onSelectSlot(0)
             onSelectPipetteMode(SmartPipetteMode.PICK)
-            if (controlStyle == PipetteControlStyle.ZONES) {
-                controlStyle = PipetteControlStyle.TABLE
-            }
         }
     }
 
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(18.dp))
             .background(IrPalette.HudGlass.copy(alpha = deckBgAlpha))
             .border(
-                width = 0.9.dp,
-                color = IrPalette.IrTeal.copy(alpha = if (deckBgAlpha < 0.3f) 0.12f else 0.38f),
-                shape = RoundedCornerShape(16.dp)
+                width = 0.6.dp,
+                color = Color.White.copy(alpha = if (deckBgAlpha < 0.3f) 0.06f else 0.14f),
+                shape = RoundedCornerShape(18.dp)
             )
-            .padding(horizontal = 10.dp, vertical = 7.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+            .padding(horizontal = 12.dp, vertical = 9.dp)
     ) {
-        if (!targetedColor.isActive) {
-            // Henüz renk seçilmediyse: Net 1-dokunuş çağrı + PRO anahtarı + hızlı kaynak renk noktaları
-            Row(
-                modifier = Modifier.fillMaxWidth().alpha(ghostChromeAlpha),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                ActionPillButton(
-                    label = if (isColorPipetteActive) stringResource(R.string.action_color_pipette_active) else stringResource(R.string.action_color_pipette),
-                    selected = isColorPipetteActive,
-                    accentColor = IrPalette.IrTeal,
-                    enabled = cameraReady,
-                    modifier = Modifier.weight(1f),
-                    leadingIcon = { tint -> PipetteIcon(tint = tint, modifier = Modifier.size(13.dp)) },
-                    onClick = onActivatePipette
-                )
-
-                val hasActiveProTweaks = colorZones.isModified
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(
-                            when {
-                                isColorSwapProEnabled -> IrPalette.IrAmber
-                                hasActiveProTweaks -> IrPalette.IrAmber.copy(alpha = 0.22f)
-                                else -> Color.White.copy(alpha = 0.09f)
-                            }
-                        )
-                        .border(
-                            width = 0.8.dp,
-                            color = if (isColorSwapProEnabled || hasActiveProTweaks) IrPalette.IrAmber else Color.White.copy(alpha = 0.24f),
-                            shape = RoundedCornerShape(50)
-                        )
-                        .clickable(enabled = cameraReady) {
-                            isColorSwapProEnabled = !isColorSwapProEnabled
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                        .padding(horizontal = 9.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.color_swap_pro_toggle),
-                        color = if (isColorSwapProEnabled) Color.Black else IrPalette.IrAmber,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.ExtraBold
-                    )
-                }
-            }
-
-            AnimatedVisibility(visible = !isDeckCollapsed) {
-                Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    AnimatedVisibility(visible = isColorSwapProEnabled) {
-                        ColorZonesCurveEditor(
-                            colorZones = colorZones,
-                            hueBins = hueBins,
-                            enabled = cameraReady,
-                            onUpdateColorZones = onUpdateColorZones,
-                            onDraggingChange = onDraggingChange
-                        )
-                    }
-                    Text(
-                        text = stringResource(R.string.color_swap_pick_prompt),
-                        color = IrPalette.TextSecondary,
-                        fontSize = 11.sp,
-                        lineHeight = 14.sp
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.color_swap_quick_source),
-                            color = IrPalette.TextTertiary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                        LazyRow(
-                            modifier = Modifier.weight(1f),
-                            horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            items(QUICK_SOURCE_COLORS, key = { "src_${it.hue}" }) { src ->
-                                Row(
-                                    modifier = Modifier
-                                        .height(26.dp)
-                                        .clip(RoundedCornerShape(50))
-                                        .background(Color.White.copy(alpha = 0.07f))
-                                        .border(0.8.dp, Color(src.previewColorInt).copy(alpha = 0.65f), RoundedCornerShape(50))
-                                        .clickable(enabled = cameraReady) {
-                                            onQuickSelectSource(src)
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        }
-                                        .padding(horizontal = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(9.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(src.previewColorInt))
-                                            .border(0.6.dp, Color.White.copy(alpha = 0.7f), CircleShape)
-                                    )
-                                    Text(
-                                        text = stringResource(src.labelRes),
-                                        color = IrPalette.TextPrimary,
-                                        fontSize = 10.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        maxLines = 1
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        } else {
-            // Renk seçildi: Üstte aktif slotun kaynak → hedef rozeti + aralık seçimi + pipet + daraltma
-            val shiftedHue = normalizedHue(activeSlot.targetHue + activeSlot.deltaHue)
-            val hasShift = abs(activeSlot.deltaHue) > 1f || activeSlot.deltaSat <= -0.85f
-
-            Row(
-                modifier = Modifier.fillMaxWidth().alpha(ghostChromeAlpha),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                    modifier = Modifier.weight(1f, fill = false)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(14.dp)
-                            .clip(CircleShape)
-                            .background(Color(if (activeSlot.previewColorInt != 0) activeSlot.previewColorInt else hslToArgbInt(activeSlot.targetHue, 0.85f, 0.50f)))
-                            .border(1.dp, Color.White.copy(alpha = 0.8f), CircleShape)
-                    )
-                    if (hasShift) {
-                        val targetDotColor = if (activeSlot.deltaSat <= -0.85f) {
-                            Color(0xFFCBD5E1)
-                        } else {
-                            Color(hslToArgbInt(shiftedHue, 0.92f, (0.50f + activeSlot.deltaLum * 0.45f).coerceIn(0.24f, 0.80f)))
-                        }
-                        Text("→", color = IrPalette.TextSecondary, fontSize = 10.sp)
-                        Box(
-                            modifier = Modifier
-                                .size(14.dp)
-                                .clip(CircleShape)
-                                .background(targetDotColor)
-                                .border(1.dp, Color.White.copy(alpha = 0.9f), CircleShape)
-                        )
-                    }
-                    Text(
-                        text = when {
-                            activeSlot.colorPop && hasShift && activeSlot.deltaSat > -0.85f ->
-                                "${stringResource(R.string.color_pop_label)} · ${getHueName(context, shiftedHue)}"
-                            activeSlot.colorPop ->
-                                "${stringResource(R.string.color_pop_label)} · ${getHueName(context, activeSlot.targetHue)}"
-                            activeSlot.deltaSat <= -0.85f ->
-                                stringResource(R.string.color_table_desaturate)
-                            hasShift ->
-                                getHueName(context, shiftedHue)
-                            else ->
-                                getHueName(context, activeSlot.targetHue)
-                        },
-                        color = IrPalette.IrTeal,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                }
-
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                ) {
-                    ParametricMaskPresetChips(
-                        targetedColor = activeSlot,
-                        isFineExpanded = isFineRangeExpanded,
-                        showFineToggle = isColorSwapProEnabled,
-                        accentColor = IrPalette.IrTeal,
-                        onSelectPreset = { w, f ->
-                            updateActiveSlot(activeSlot.withSymmetricHuePreset(w, f))
-                        },
-                        onToggleFine = {
-                            isFineRangeExpanded = !isFineRangeExpanded
-                            if (!isFineRangeExpanded) onMaskPreviewChange(false)
-                        }
-                    )
-
-                    val hasProExtras = targetedColor.hasCustomMask || targetedColor.hasProModifiers || colorZones.isModified
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(
-                                when {
-                                    isColorSwapProEnabled -> IrPalette.IrAmber
-                                    hasProExtras -> IrPalette.IrAmber.copy(alpha = 0.22f)
-                                    else -> IrPalette.SurfaceSubtle
-                                }
-                            )
-                            .border(
-                                width = if (isColorSwapProEnabled || hasProExtras) 0.7.dp else 0.dp,
-                                color = if (isColorSwapProEnabled || hasProExtras) IrPalette.IrAmber else Color.Transparent,
-                                shape = RoundedCornerShape(6.dp)
-                            )
-                            .clickable(enabled = cameraReady) {
-                                isColorSwapProEnabled = !isColorSwapProEnabled
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                            .padding(horizontal = 5.5.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.color_swap_pro_toggle),
-                            color = if (isColorSwapProEnabled) Color.Black else IrPalette.IrAmber,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.ExtraBold
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(IrPalette.IrTeal.copy(alpha = 0.18f))
-                            .border(0.7.dp, IrPalette.IrTeal.copy(alpha = 0.55f), RoundedCornerShape(6.dp))
-                            .clickable(enabled = cameraReady, onClick = onActivatePipette)
-                            .padding(horizontal = 6.dp, vertical = 4.dp)
-                    ) {
-                        PipetteIcon(tint = IrPalette.IrTeal, modifier = Modifier.size(12.dp))
-                    }
-
-                    Text(
-                        text = stringResource(R.string.action_remove),
-                        color = IrPalette.IrCoral,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .clickable {
-                                isFineRangeExpanded = false
-                                onMaskPreviewChange(false)
-                                onSelectSlot(0)
-                                onUpdateTargetedColor(TargetedColorConfig())
-                            }
-                            .padding(horizontal = 4.dp, vertical = 3.dp)
-                    )
-
-                    val chevRot by animateFloatAsState(
-                        targetValue = if (isDeckCollapsed) 180f else 0f,
-                        animationSpec = tween(200),
-                        label = "csChevRot"
-                    )
-                    Box(
-                        modifier = Modifier
-                            .size(24.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(Color.White.copy(alpha = 0.08f))
-                            .clickable(onClick = onToggleCollapse),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        ChevronIcon(
-                            tint = IrPalette.TextPrimary,
-                            modifier = Modifier.size(11.dp).rotate(chevRot)
-                        )
-                    }
-                }
-            }
-
-            AnimatedVisibility(visible = !isDeckCollapsed) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    AnimatedVisibility(visible = isColorSwapProEnabled) {
-                        ProPhase3SlotsAndToolsBar(
-                            rootConfig = targetedColor,
-                            activeSlotIndex = safeSlotIdx,
-                            pipetteMode = smartPipetteMode,
-                            enabled = cameraReady,
-                            onSelectSlot = onSelectSlot,
-                            onAddSlot = {
-                                val (nextRoot, newIdx) = MultiSlotColorHelper.addSlot(targetedColor)
-                                onUpdateTargetedColor(nextRoot)
-                                onSelectSlot(newIdx)
-                            },
-                            onRemoveSlot = { idx ->
-                                val (nextRoot, nextIdx) = MultiSlotColorHelper.removeSlot(targetedColor, idx)
-                                onUpdateTargetedColor(nextRoot)
-                                onSelectSlot(nextIdx)
-                            },
-                            onTogglePerceptual = {
-                                updateActiveSlot(activeSlot.copy(perceptualMode = !activeSlot.perceptualMode))
-                            },
-                            onSelectPipetteMode = { mode ->
-                                onSelectPipetteMode(mode)
-                                if (mode != SmartPipetteMode.PICK) onActivatePipette()
-                            }
-                        )
-                    }
-
-                    AnimatedVisibility(visible = isColorSwapProEnabled && isFineRangeExpanded) {
-                        ParametricMaskEditor(
-                            targetedColor = activeSlot,
-                            hueBins = hueBins,
-                            enabled = cameraReady,
-                            isMaskPreviewActive = isMaskPreviewActive,
-                            onMaskPreviewChange = onMaskPreviewChange,
-                            onUpdateTargetedColor = ::updateActiveSlot,
-                            onDraggingChange = onDraggingChange
-                        )
-                    }
-
-                    AnimatedVisibility(visible = isColorSwapProEnabled) {
-                        ProColorSwapModifiersRow(
-                            targetedColor = activeSlot,
-                            enabled = cameraReady,
-                            onDraggingChange = onDraggingChange,
-                            onUpdateTargetedColor = ::updateActiveSlot
-                        )
-                    }
-
-                    val styleOptions = if (isColorSwapProEnabled) {
-                        listOf(
-                            PipetteControlStyle.TABLE to stringResource(R.string.color_table_mode_pad),
-                            PipetteControlStyle.SLIDERS to stringResource(R.string.color_table_mode_sliders),
-                            PipetteControlStyle.ZONES to stringResource(R.string.color_table_mode_zones)
-                        )
-                    } else {
-                        listOf(
-                            PipetteControlStyle.TABLE to stringResource(R.string.color_table_mode_pad),
-                            PipetteControlStyle.SLIDERS to stringResource(R.string.color_table_mode_sliders)
-                        )
-                    }
-                    SegmentedChoiceRow(
-                        options = styleOptions,
-                        selected = controlStyle,
-                        enabled = cameraReady,
-                        modifier = Modifier.alpha(ghostChromeAlpha),
-                        onSelect = { controlStyle = it }
-                    )
-
-                    when (controlStyle) {
-                        PipetteControlStyle.ZONES -> {
-                            ColorZonesCurveEditor(
-                                colorZones = colorZones,
-                                hueBins = hueBins,
-                                enabled = cameraReady,
-                                onUpdateColorZones = onUpdateColorZones,
-                                onDraggingChange = onDraggingChange
-                            )
-                        }
-                        PipetteControlStyle.TABLE -> {
-                            ContinuousColorTablePad(
-                                targetedColor = activeSlot,
-                                enabled = cameraReady,
-                                padHeight = 88.dp,
-                                showQuickSwatches = true,
-                                onDraggingChange = onDraggingChange,
-                                onToggleColorPop = {
-                                    val nextPop = !activeSlot.colorPop
-                                    val nextSat = if (nextPop && activeSlot.deltaSat <= -0.80f) 0f else activeSlot.deltaSat
-                                    updateActiveSlot(
-                                        activeSlot.copy(
-                                            colorPop = nextPop,
-                                            deltaSat = nextSat
-                                        )
-                                    )
-                                },
-                                onResetAll = {
-                                    updateActiveSlot(
-                                        activeSlot.copy(
-                                            deltaHue = 0f,
-                                            deltaSat = 0f,
-                                            deltaLum = 0f,
-                                            colorPop = false,
-                                            invertMask = false,
-                                            skinProtect = false,
-                                            uniformity = 0f,
-                                            perceptualMode = false
-                                        )
-                                    )
-                                },
-                                onColorTransformChange = { dHue, dSat, dLum ->
-                                    val clearPop = dSat <= -0.85f && activeSlot.colorPop
-                                    updateActiveSlot(
-                                        activeSlot.copy(
-                                            deltaHue = dHue,
-                                            deltaSat = dSat,
-                                            deltaLum = dLum,
-                                            colorPop = if (clearPop) false else activeSlot.colorPop
-                                        )
-                                    )
-                                }
-                            )
-                        }
-                        PipetteControlStyle.SLIDERS -> {
-                        SegmentedChoiceRow(
-                            options = listOf(
-                                PointColorSubSlider.TON to "${stringResource(R.string.sub_tint)} · ${formatSigned(activeSlot.deltaHue)}°",
-                                PointColorSubSlider.DOYGUNLUK to "${stringResource(R.string.sub_sat_short)} · ${formatSigned(activeSlot.deltaSat * 100f)}%",
-                                PointColorSubSlider.PARLAKLIK to "${stringResource(R.string.sub_lum_short)} · ${formatSigned(activeSlot.deltaLum * 100f)}%"
-                            ),
-                            selected = activeSubSlider,
-                            enabled = cameraReady,
-                            modifier = Modifier.alpha(ghostChromeAlpha),
-                            onSelect = { activeSubSlider = it }
-                        )
-                        when (activeSubSlider) {
-                            PointColorSubSlider.TON -> {
-                                val spectrum = remember(activeSlot.targetHue) {
-                                    List(9) { idx ->
-                                        val h = normalizedHue(activeSlot.targetHue - 180f + idx * 45f)
-                                        Color.hsv(h, 0.88f, 0.96f)
-                                    }
-                                }
-                                ProGradientSliderRow(
-                                    label = stringResource(R.string.slider_point_hue),
-                                    valueBadge = "${formatSigned(activeSlot.deltaHue)}°",
-                                    isModified = abs(activeSlot.deltaHue) > 0.5f,
-                                    value = activeSlot.deltaHue,
-                                    defaultValue = 0f,
-                                    snapTolerance = 5f,
-                                    valueRange = -180f..180f,
-                                    enabled = cameraReady,
-                                    gradient = Brush.horizontalGradient(spectrum),
-                                    onDraggingChange = onDraggingChange,
-                                    onStepMinus = { updateActiveSlot(activeSlot.copy(deltaHue = (activeSlot.deltaHue - 10f).coerceIn(-180f, 180f))) },
-                                    onStepPlus = { updateActiveSlot(activeSlot.copy(deltaHue = (activeSlot.deltaHue + 10f).coerceIn(-180f, 180f))) },
-                                    onReset = { updateActiveSlot(activeSlot.copy(deltaHue = 0f)) },
-                                    onValueChange = { updateActiveSlot(activeSlot.copy(deltaHue = it)) }
-                                )
-                            }
-                            PointColorSubSlider.DOYGUNLUK -> ProGradientSliderRow(
-                                label = stringResource(R.string.slider_point_sat),
-                                valueBadge = "${formatSigned(activeSlot.deltaSat * 100f)}%",
-                                isModified = abs(activeSlot.deltaSat) > 0.02f,
-                                value = activeSlot.deltaSat,
-                                defaultValue = 0f,
-                                snapTolerance = 0.05f,
-                                valueRange = -1f..1f,
-                                enabled = cameraReady,
-                                gradient = Brush.horizontalGradient(listOf(Color(0xFF64748B), Color(0xFF22C55E), Color(0xFFF59E0B), Color(0xFFEF4444))),
-                                onDraggingChange = onDraggingChange,
-                                onStepMinus = { updateActiveSlot(activeSlot.copy(deltaSat = (activeSlot.deltaSat - 0.05f).coerceIn(-1f, 1f))) },
-                                onStepPlus = { updateActiveSlot(activeSlot.copy(deltaSat = (activeSlot.deltaSat + 0.05f).coerceIn(-1f, 1f))) },
-                                onReset = { updateActiveSlot(activeSlot.copy(deltaSat = 0f)) },
-                                onValueChange = { updateActiveSlot(activeSlot.copy(deltaSat = it)) }
-                            )
-                            PointColorSubSlider.PARLAKLIK -> ProGradientSliderRow(
-                                label = stringResource(R.string.slider_point_lum),
-                                valueBadge = "${formatSigned(activeSlot.deltaLum * 100f)}%",
-                                isModified = abs(activeSlot.deltaLum) > 0.02f,
-                                value = activeSlot.deltaLum,
-                                defaultValue = 0f,
-                                snapTolerance = 0.05f,
-                                valueRange = -1f..1f,
-                                enabled = cameraReady,
-                                gradient = Brush.horizontalGradient(listOf(Color(0xFF334155), Color.White)),
-                                onDraggingChange = onDraggingChange,
-                                onStepMinus = { updateActiveSlot(activeSlot.copy(deltaLum = (activeSlot.deltaLum - 0.05f).coerceIn(-1f, 1f))) },
-                                onStepPlus = { updateActiveSlot(activeSlot.copy(deltaLum = (activeSlot.deltaLum + 0.05f).coerceIn(-1f, 1f))) },
-                                onReset = { updateActiveSlot(activeSlot.copy(deltaLum = 0f)) },
-                                onValueChange = { updateActiveSlot(activeSlot.copy(deltaLum = it)) }
-                            )
-                        }
-                        }
-                    }
-                }
-            }
-        }
+        LightroomColorSwapWorkbench(
+            targetedColor = targetedColor,
+            colorZones = colorZones,
+            hueBins = hueBins,
+            activeSlotIndex = activeSlotIndex,
+            smartPipetteMode = smartPipetteMode,
+            isPipetteActive = isColorPipetteActive,
+            isMaskPreviewActive = isMaskPreviewActive,
+            isProEnabled = isColorSwapProEnabled,
+            onProEnabledChange = { isColorSwapProEnabled = it },
+            showSpatialMask = false,
+            allowProToggle = true,
+            showCollapseButton = true,
+            isCollapsed = isDeckCollapsed,
+            onToggleCollapse = onToggleCollapse,
+            enabled = cameraReady,
+            accentColor = IrPalette.IrTeal,
+            ghostChromeAlpha = ghostChromeAlpha,
+            onActivatePipette = onActivatePipette,
+            onQuickSelectSource = onQuickSelectSource,
+            onUpdateTargetedColor = onUpdateTargetedColor,
+            onUpdateColorZones = onUpdateColorZones,
+            onSelectSlot = onSelectSlot,
+            onSelectPipetteMode = onSelectPipetteMode,
+            onMaskPreviewChange = onMaskPreviewChange,
+            onDraggingChange = onDraggingChange
+        )
     }
 }
 

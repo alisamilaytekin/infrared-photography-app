@@ -21,10 +21,10 @@ Whenever adding or modifying user-facing strings, update ALL 13 `strings.xml` fi
 
 ## Build, CI/CD & Releases
 - Pushing code changes to `main` automatically triggers `.github/workflows/build.yml` (Ubuntu + JDK 17 + Gradle 8.11.1), which:
-  1. Builds `SpectraS-v5.0.apk` and `SpectraS-playstore.aab` (signed via GitHub Secrets upload keystore).
-  2. Runs Android Lint.
-  3. Commits updated `SpectraS-v5.0.apk` back to repo root (`[skip ci]`).
-  4. Updates GitHub Release `v5.0` with both `.apk` and `.aab`.
+  1. Automatically increments the version (`VERSION` file + git tags: `v5.1` → `v5.2` → `v5.3` ...) — **never overwrite** an existing version!
+  2. Runs `testDebugUnitTest`, builds signed `SpectraS-vX.Y.apk` and `SpectraS-vX.Y-playstore.aab` (with `versionName = X.Y` and monotonically increasing `versionCode`), and runs official Android `lintRelease`.
+  3. Commits `VERSION` and the new `SpectraS-vX.Y.apk` back to repo root (`[skip ci]`) while always keeping **current + 3 old versions (4 total)** and pruning older APKs.
+  4. Publishes a new GitHub Release `vX.Y` with both `.apk` and `.aab`, and always keeps **current + 3 old Releases/tags (4 total)** while pruning older ones.
 - For non-code changes (docs, skills, Play Store images only), include `[skip ci]` in the commit message so CI doesn't run unnecessarily.
 
 ## Security & Collaboration Preferences

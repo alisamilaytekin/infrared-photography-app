@@ -10,13 +10,16 @@ android {
 
     val ciRunNumber = System.getenv("GITHUB_RUN_NUMBER")?.toIntOrNull() ?: 1
     val explicitVersionCode = System.getenv("PLAY_VERSION_CODE")?.toIntOrNull()
+    val versionFile = rootProject.file("VERSION")
+    val fileVersion = if (versionFile.exists()) versionFile.readText().trim().ifBlank { "5.1" } else "5.1"
+    val resolvedVersionName = System.getenv("APP_VERSION_NAME")?.takeIf { it.isNotBlank() } ?: fileVersion
 
     defaultConfig {
         applicationId = "com.alisamilaytekin.spectras"
         minSdk = 24
         targetSdk = 36
         versionCode = explicitVersionCode ?: (200 + ciRunNumber)
-        versionName = "5.1.$ciRunNumber"
+        versionName = resolvedVersionName
     }
 
     signingConfigs {

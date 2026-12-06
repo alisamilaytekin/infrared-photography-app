@@ -18,6 +18,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           ref: main
+          fetch-depth: 0
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -29,6 +30,52 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.11.1'
+
+      - name: Compute Next Release Version
+        run: |
+          python3 - <<'PY'
+          import os, re, subprocess
+          from pathlib import Path
+
+          def parse_ver(v: str):
+              m = re.match(r"^v?(\d+)\.(\d+)$", v.strip())
+              return (int(m.group(1)), int(m.group(2))) if m else None
+
+          tags_out = subprocess.check_output(["git", "tag", "--list", "v*"], text=True).splitlines()
+          tag_vers = [p for t in tags_out if (p := parse_ver(t)) is not None]
+
+          apk_vers = []
+          for p in Path(".").glob("SpectraS-v*.apk"):
+              m = re.match(r"^SpectraS-v(\d+)\.(\d+)\.apk$", p.name)
+              if m:
+                  apk_vers.append((int(m.group(1)), int(m.group(2))))
+
+          highest_existing = max(tag_vers + apk_vers, default=(5, 1))
+
+          ver_file = Path("VERSION")
+          file_ver = parse_ver(ver_file.read_text(encoding="utf-8")) if ver_file.exists() else None
+
+          if file_ver is not None and file_ver > highest_existing:
+              next_ver = file_ver
+          else:
+              base = max(highest_existing, file_ver) if file_ver is not None else highest_existing
+              next_ver = (base[0], base[1] + 1)
+
+          ver_str = f"{next_ver[0]}.{next_ver[1]}"
+          tag_str = f"v{ver_str}"
+          apk_name = f"SpectraS-{tag_str}.apk"
+          aab_name = f"SpectraS-{tag_str}-playstore.aab"
+          commit_subj = subprocess.check_output(["git", "log", "-1", "--pretty=%s"], text=True).strip()
+
+          with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
+              f.write(f"APP_VERSION_NAME={ver_str}\n")
+              f.write(f"RELEASE_TAG={tag_str}\n")
+              f.write(f"APK_FILENAME={apk_name}\n")
+              f.write(f"AAB_FILENAME={aab_name}\n")
+              f.write(f"COMMIT_SUBJECT={commit_subj}\n")
+
+          print(f"Computed next version: {tag_str} (highest existing: v{highest_existing[0]}.{highest_existing[1]})")
+          PY
 
       - name: Prepare Play Store Upload Keystore (if configured in Secrets)
         env:
@@ -51,21 +98,21 @@ jobs:
           gradle testDebugUnitTest --no-daemon
           gradle assembleRelease bundleRelease --no-daemon
           mkdir -p app/build/outputs/apk/release_named
-          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release_named/SpectraS-v5.1.apk
-          cp app/build/outputs/bundle/release/app-release.aab app/build/outputs/bundle/release/SpectraS-playstore.aab
+          cp app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release_named/${APK_FILENAME}"
+          cp app/build/outputs/bundle/release/app-release.aab "app/build/outputs/bundle/release/${AAB_FILENAME}"
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SpectraS-APK
-          path: app/build/outputs/apk/release_named/SpectraS-v5.1.apk
+          name: SpectraS-APK-${{ env.RELEASE_TAG }}
+          path: app/build/outputs/apk/release_named/${{ env.APK_FILENAME }}
           retention-days: 30
 
       - name: Upload Play Store AAB Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: SpectraS-PlayStore-AAB
-          path: app/build/outputs/bundle/release/SpectraS-playstore.aab
+          name: SpectraS-PlayStore-AAB-${{ env.RELEASE_TAG }}
+          path: app/build/outputs/bundle/release/${{ env.AAB_FILENAME }}
           retention-days: 30
 
       - name: Run Official Android Lint Audit
@@ -76,41 +123,62 @@ jobs:
         if: always()
         uses: actions/upload-artifact@v4
         with:
-          name: SpectraS-Android-Lint-Report
+          name: SpectraS-Android-Lint-Report-${{ env.RELEASE_TAG }}
           path: app/build/reports/lint-results-release.*
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Commit and Push APK to Repository Root
+      - name: Commit Versioned APK to Repository Root (Keep Current + 3 Old Versions)
         run: |
-          cp app/build/outputs/apk/release_named/SpectraS-v5.1.apk ./SpectraS-v5.1.apk
-          git rm -f --ignore-unmatch app-debug.apk SpectraS-v5.0.apk || true
+          cp "app/build/outputs/apk/release_named/${APK_FILENAME}" "./${APK_FILENAME}"
+          printf "%s\n" "${APP_VERSION_NAME}" > VERSION
+          git rm -f --ignore-unmatch app-debug.apk || true
+
+          python3 - <<'PY'
+          import re, subprocess
+          from pathlib import Path
+
+          apks = []
+          for p in Path(".").glob("SpectraS-v*.apk"):
+              m = re.match(r"^SpectraS-v(\d+)\.(\d+)\.apk$", p.name)
+              if m:
+                  apks.append(((int(m.group(1)), int(m.group(2))), p.name))
+
+          # Keep current newest version + 3 previous old versions (= 4 total)
+          apks.sort(key=lambda x: x[0], reverse=True)
+          to_delete = [name for _, name in apks[4:]]
+          print("Keeping APKs:", [name for _, name in apks[:4]])
+          print("Pruning older APKs:", to_delete)
+          for old_apk in to_delete:
+              subprocess.run(["git", "rm", "-f", "--ignore-unmatch", old_apk], check=False)
+          PY
+
           git config user.name "alisamilaytekin"
           git config user.email "alisamilaytekin@gmail.com"
-          git add SpectraS-v5.1.apk
+          git add VERSION "${APK_FILENAME}"
           if ! git diff --staged --quiet; then
-            git commit -m "Update SpectraS v5.1 compiled APK [skip ci]"
+            git commit -m "Release SpectraS ${RELEASE_TAG} compiled APK [skip ci]"
             git push origin main
           fi
 
-      - name: Create or Update GitHub Release
+      - name: Publish Versioned GitHub Release
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete v5.1 -y --cleanup-tag || true
-          gh release create v5.1 \
-            app/build/outputs/apk/release_named/SpectraS-v5.1.apk \
-            app/build/outputs/bundle/release/SpectraS-playstore.aab \
+          RELEASE_NOTES=$(printf "SpectraS %s (targetSdk 36 / Android 16, Signed APK + Play Store AAB)\n\nLatest change: %s\n\nIncludes: Adobe Lightroom Android non-overlapping Photo & Video Studio, Halide monochrome matte Camera2 pipeline, Process Zero (P0), 2x/4x Optical Focus Loupe, 3 Shooting Modes (Color Swap, Filters, Pro & IR Lab), 26 Presets, 12-Band Color Mix, 360° Pick Color, Real-Time R↔B Channel Swap, RAW (DNG) + JPEG, and 13 Languages." "${RELEASE_TAG}" "${COMMIT_SUBJECT}")
+          gh release create "${RELEASE_TAG}" \
+            "app/build/outputs/apk/release_named/${APK_FILENAME}" \
+            "app/build/outputs/bundle/release/${AAB_FILENAME}" \
             --latest \
-            --title "SpectraS v5.1 (Process Zero + Optical Focus Loupe + Silent Shutter)" \
-            --notes "v5.1 Release (targetSdk 36 / Android 16, AAB + APK): Universal Process Zero (P0) with Filmic Develop & natural ISP bypass across all Android devices, 2x/4x Optical Focus Loupe with live sharpness meter, silent camera shutter, 3 Shooting Modes, 26 Built-in Film & Infrared Presets, 12-Band Color Mixer, 360° Pick Color, Real-Time R↔B Channel Swap, RAW (DNG) + JPEG, 13 Languages, and Built-in Photo Editor Studio." || true
+            --title "SpectraS ${RELEASE_TAG}" \
+            --notes "${RELEASE_NOTES}"
 
-      - name: Keep Only Latest 3 Releases and Workflow Runs
+      - name: Keep Current + 3 Old Releases (4 Total) and Recent Workflow Runs
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh api "repos/${{ github.repository }}/releases?per_page=100" \
-            --jq 'sort_by(.created_at) | reverse | .[3:] | .[] | "\(.id) \(.tag_name)"' | \
+            --jq 'sort_by(.created_at) | reverse | .[4:] | .[] | "\(.id) \(.tag_name)"' | \
           while read -r rel_id tag_name; do
             [ -z "$rel_id" ] && continue
             gh api -X DELETE "repos/${{ github.repository }}/releases/$rel_id" || true
@@ -118,7 +186,7 @@ jobs:
           done
 
           gh api "repos/${{ github.repository }}/actions/runs?per_page=100" \
-            --jq '[.workflow_runs[] | select(.status == "completed")] | sort_by(.created_at) | reverse | .[3:] | .[].id' | \
+            --jq '[.workflow_runs[] | select(.status == "completed")] | sort_by(.created_at) | reverse | .[4:] | .[].id' | \
           while read -r run_id; do
             [ -z "$run_id" ] && continue
             gh api -X DELETE "repos/${{ github.repository }}/actions/runs/$run_id" || true

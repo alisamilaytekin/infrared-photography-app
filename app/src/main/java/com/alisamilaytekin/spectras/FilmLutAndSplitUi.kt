@@ -186,10 +186,10 @@ internal fun LiveSplitWipeOverlay(
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val x = size.width * clamped
                 drawLine(
-                    color = Color(0xEB2DD4BF),
+                    color = Color.White.copy(alpha = 0.88f),
                     start = Offset(x, 0f),
                     end = Offset(x, size.height),
-                    strokeWidth = 2.dp.toPx()
+                    strokeWidth = 1.5.dp.toPx()
                 )
             }
         }
@@ -206,15 +206,15 @@ internal fun LiveSplitWipeOverlay(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Color(0xAA06080D))
-                        .border(0.8.dp, Color.White.copy(alpha = 0.24f), RoundedCornerShape(50))
+                        .background(Color(0xB8000000))
+                        .border(0.6.dp, LightroomTokens.ButtonBorder, RoundedCornerShape(50))
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.export_badge_before),
-                        color = Color.White.copy(alpha = 0.9f),
+                        color = LightroomTokens.TextPrimary,
                         fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 }
             } else {
@@ -225,15 +225,15 @@ internal fun LiveSplitWipeOverlay(
                 Box(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
-                        .background(Color(0xAA06080D))
-                        .border(0.8.dp, IrPalette.IrTeal.copy(alpha = 0.7f), RoundedCornerShape(50))
+                        .background(Color(0xB8000000))
+                        .border(0.6.dp, LightroomTokens.AccentBlue, RoundedCornerShape(50))
                         .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.export_badge_after),
-                        color = IrPalette.IrTeal,
+                        color = LightroomTokens.TextPrimary,
                         fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Medium
                     )
                 }
             }
@@ -265,16 +265,16 @@ internal fun LiveSplitWipeOverlay(
             Box(
                 modifier = Modifier
                     .clip(RoundedCornerShape(50))
-                    .background(Color(0xE60B1018))
-                    .border(1.4.dp, IrPalette.IrTeal, RoundedCornerShape(50))
+                    .background(Color(0xE6161618))
+                    .border(1.2.dp, Color.White, RoundedCornerShape(50))
                     .padding(horizontal = 7.dp, vertical = 5.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = "◂│▸",
-                    color = IrPalette.IrTeal,
+                    color = Color.White,
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.Bold
                 )
             }
         }
@@ -304,40 +304,36 @@ internal fun FilmFxAndLutDeckSection(
 
     Column(
         modifier = Modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .alpha(ghostAlpha),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            SegmentedChoiceRow(
-                options = listOf(
-                    FilmLutSubTool.HALATION to if (lookGrade.halation > 0.01f) "${stringResource(R.string.film_fx_halation)} •" else stringResource(R.string.film_fx_halation),
-                    FilmLutSubTool.GRAIN to if (lookGrade.grain > 0.01f) "${stringResource(R.string.film_fx_grain)} •" else stringResource(R.string.film_fx_grain),
-                    FilmLutSubTool.VIGNETTE to if (lookGrade.vignette > 0.01f) "${stringResource(R.string.film_fx_vignette)} •" else stringResource(R.string.film_fx_vignette),
-                    FilmLutSubTool.CUBE_LUT to if (activeLut != null) "LUT •" else "3D LUT"
-                ),
-                selected = subTool,
-                enabled = enabled,
-                modifier = Modifier.weight(1f),
-                onSelect = { subTool = it }
-            )
+            Box(modifier = Modifier.weight(1f)) {
+                LightroomUnderlineTabBar(
+                    items = listOf(
+                        Triple(FilmLutSubTool.HALATION, stringResource(R.string.film_fx_halation), lookGrade.halation > 0.01f),
+                        Triple(FilmLutSubTool.GRAIN, stringResource(R.string.film_fx_grain), lookGrade.grain > 0.01f),
+                        Triple(FilmLutSubTool.VIGNETTE, stringResource(R.string.film_fx_vignette), lookGrade.vignette > 0.01f),
+                        Triple(FilmLutSubTool.CUBE_LUT, "3D LUT", activeLut != null)
+                    ),
+                    selected = subTool,
+                    enabled = enabled,
+                    onSelect = { subTool = it }
+                )
+            }
 
             // 1-tap '98 Retro Quartz Date Stamp toggle
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(9.dp))
+                    .clip(RoundedCornerShape(8.dp))
                     .background(
-                        if (lookGrade.dateStampEnabled) Color(0x38FF7A18)
-                        else Color.White.copy(alpha = 0.07f)
-                    )
-                    .border(
-                        0.9.dp,
-                        if (lookGrade.dateStampEnabled) Color(0xFFFF8C2B) else IrPalette.BorderSubtle,
-                        RoundedCornerShape(9.dp)
+                        if (lookGrade.dateStampEnabled) LightroomTokens.AccentBlue
+                        else LightroomTokens.ElevatedSurface
                     )
                     .clickable(enabled = enabled) {
                         onUpdateLookGrade(lookGrade.copy(dateStampEnabled = !lookGrade.dateStampEnabled))
@@ -347,10 +343,10 @@ internal fun FilmFxAndLutDeckSection(
             ) {
                 Text(
                     text = stringResource(R.string.film_fx_date_short),
-                    color = if (lookGrade.dateStampEnabled) Color(0xFFFFA94D) else IrPalette.TextSecondary,
-                    fontSize = 10.5.sp,
+                    color = if (lookGrade.dateStampEnabled) Color.White else LightroomTokens.TextSecondary,
+                    fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
-                    fontWeight = FontWeight.ExtraBold,
+                    fontWeight = FontWeight.SemiBold,
                     maxLines = 1
                 )
             }
@@ -358,63 +354,48 @@ internal fun FilmFxAndLutDeckSection(
 
         when (subTool) {
             FilmLutSubTool.HALATION -> {
-                ProGradientSliderRow(
+                LightroomSlider(
                     label = stringResource(R.string.film_fx_halation),
-                    valueBadge = "${(lookGrade.halation * 100f).roundToInt()}%",
-                    isModified = lookGrade.halation > 0.01f,
+                    valueText = "${(lookGrade.halation * 100f).roundToInt()}%",
                     value = lookGrade.halation,
                     defaultValue = 0f,
-                    snapTolerance = 0.03f,
                     valueRange = 0f..1f,
                     enabled = enabled,
-                    gradient = Brush.horizontalGradient(
-                        listOf(Color(0xFF334155), Color(0xFFEA580C), Color(0xFFEF4444))
-                    ),
+                    isModified = lookGrade.halation > 0.01f,
+                    snapTolerance = 0.03f,
                     onDraggingChange = onDraggingChange,
-                    onStepMinus = { onUpdateLookGrade(lookGrade.copy(halation = (lookGrade.halation - 0.05f).coerceIn(0f, 1f))) },
-                    onStepPlus = { onUpdateLookGrade(lookGrade.copy(halation = (lookGrade.halation + 0.05f).coerceIn(0f, 1f))) },
                     onReset = { onUpdateLookGrade(lookGrade.copy(halation = 0f)) },
                     onValueChange = { onUpdateLookGrade(lookGrade.copy(halation = it)) }
                 )
             }
 
             FilmLutSubTool.GRAIN -> {
-                ProGradientSliderRow(
+                LightroomSlider(
                     label = stringResource(R.string.film_fx_grain),
-                    valueBadge = "${(lookGrade.grain * 100f).roundToInt()}%",
-                    isModified = lookGrade.grain > 0.01f,
+                    valueText = "${(lookGrade.grain * 100f).roundToInt()}%",
                     value = lookGrade.grain,
                     defaultValue = 0f,
-                    snapTolerance = 0.03f,
                     valueRange = 0f..1f,
                     enabled = enabled,
-                    gradient = Brush.horizontalGradient(
-                        listOf(Color(0xFF334155), Color(0xFF94A3B8), Color(0xFFE2E8F0))
-                    ),
+                    isModified = lookGrade.grain > 0.01f,
+                    snapTolerance = 0.03f,
                     onDraggingChange = onDraggingChange,
-                    onStepMinus = { onUpdateLookGrade(lookGrade.copy(grain = (lookGrade.grain - 0.05f).coerceIn(0f, 1f))) },
-                    onStepPlus = { onUpdateLookGrade(lookGrade.copy(grain = (lookGrade.grain + 0.05f).coerceIn(0f, 1f))) },
                     onReset = { onUpdateLookGrade(lookGrade.copy(grain = 0f)) },
                     onValueChange = { onUpdateLookGrade(lookGrade.copy(grain = it)) }
                 )
             }
 
             FilmLutSubTool.VIGNETTE -> {
-                ProGradientSliderRow(
+                LightroomSlider(
                     label = stringResource(R.string.film_fx_vignette),
-                    valueBadge = "${(lookGrade.vignette * 100f).roundToInt()}%",
-                    isModified = lookGrade.vignette > 0.01f,
+                    valueText = "${(lookGrade.vignette * 100f).roundToInt()}%",
                     value = lookGrade.vignette,
                     defaultValue = 0f,
-                    snapTolerance = 0.03f,
                     valueRange = 0f..1f,
                     enabled = enabled,
-                    gradient = Brush.horizontalGradient(
-                        listOf(Color(0xFF94A3B8), Color(0xFF334155), Color(0xFF090D16))
-                    ),
+                    isModified = lookGrade.vignette > 0.01f,
+                    snapTolerance = 0.03f,
                     onDraggingChange = onDraggingChange,
-                    onStepMinus = { onUpdateLookGrade(lookGrade.copy(vignette = (lookGrade.vignette - 0.05f).coerceIn(0f, 1f))) },
-                    onStepPlus = { onUpdateLookGrade(lookGrade.copy(vignette = (lookGrade.vignette + 0.05f).coerceIn(0f, 1f))) },
                     onReset = { onUpdateLookGrade(lookGrade.copy(vignette = 0f)) },
                     onValueChange = { onUpdateLookGrade(lookGrade.copy(vignette = it)) }
                 )
@@ -432,18 +413,17 @@ internal fun FilmFxAndLutDeckSection(
                         Box(
                             modifier = Modifier
                                 .height(34.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(IrPalette.IrCyan.copy(alpha = 0.16f))
-                                .border(0.9.dp, IrPalette.IrCyan.copy(alpha = 0.7f), RoundedCornerShape(9.dp))
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(LightroomTokens.AccentBlue)
                                 .clickable(enabled = enabled) { onImportCubeClick() }
                                 .padding(horizontal = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = stringResource(R.string.lut_import_btn),
-                                color = IrPalette.IrCyan,
+                                color = Color.White,
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -452,18 +432,17 @@ internal fun FilmFxAndLutDeckSection(
                         Box(
                             modifier = Modifier
                                 .height(34.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(IrPalette.IrAmber.copy(alpha = 0.14f))
-                                .border(0.9.dp, IrPalette.IrAmber.copy(alpha = 0.65f), RoundedCornerShape(9.dp))
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(LightroomTokens.ElevatedSurface)
                                 .clickable(enabled = enabled) { onExportCubeClick() }
                                 .padding(horizontal = 10.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = stringResource(R.string.lut_export_btn),
-                                color = IrPalette.IrAmber,
+                                color = LightroomTokens.TextPrimary,
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
+                                fontWeight = FontWeight.Medium
                             )
                         }
                     }
@@ -473,18 +452,17 @@ internal fun FilmFxAndLutDeckSection(
                             Box(
                                 modifier = Modifier
                                     .height(34.dp)
-                                    .clip(RoundedCornerShape(9.dp))
-                                    .background(Color.White.copy(alpha = 0.06f))
-                                    .border(0.8.dp, IrPalette.BorderSubtle, RoundedCornerShape(9.dp))
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(LightroomTokens.SubtleSurface)
                                     .clickable(enabled = enabled) { onSelectLut(null) }
                                     .padding(horizontal = 9.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
                                     text = stringResource(R.string.lut_none),
-                                    color = IrPalette.TextSecondary,
+                                    color = LightroomTokens.TextSecondary,
                                     fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
+                                    fontWeight = FontWeight.Medium
                                 )
                             }
                         }
@@ -495,57 +473,52 @@ internal fun FilmFxAndLutDeckSection(
                         Row(
                             modifier = Modifier
                                 .height(34.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(if (selected) IrPalette.IrTeal.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.06f))
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(if (selected) LightroomTokens.AccentBlueSoft else LightroomTokens.SubtleSurface)
                                 .border(
-                                    0.9.dp,
-                                    if (selected) IrPalette.IrTeal else IrPalette.BorderSubtle,
-                                    RoundedCornerShape(9.dp)
+                                    width = if (selected) 1.dp else 0.5.dp,
+                                    color = if (selected) LightroomTokens.AccentBlue else LightroomTokens.Hairline,
+                                    shape = RoundedCornerShape(8.dp)
                                 )
                                 .clickable(enabled = enabled) {
                                     onSelectLut(if (selected) null else lut)
                                 }
                                 .padding(horizontal = 9.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
                                 text = lut.name,
-                                color = if (selected) IrPalette.IrTeal else IrPalette.TextPrimary,
+                                color = if (selected) Color.White else LightroomTokens.TextPrimary,
                                 fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold,
+                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            Text(
-                                text = "✕",
-                                color = IrPalette.TextTertiary,
-                                fontSize = 10.sp,
+                            Box(
                                 modifier = Modifier
+                                    .size(18.dp)
                                     .clip(CircleShape)
-                                    .clickable { onDeleteLut(lut) }
-                                    .padding(horizontal = 3.dp)
-                            )
+                                    .clickable { onDeleteLut(lut) },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                LrCloseXIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(10.dp))
+                            }
                         }
                     }
                 }
 
                 if (activeLut != null) {
-                    ProGradientSliderRow(
+                    LightroomSlider(
                         label = "${activeLut.name} · ${stringResource(R.string.slider_filter_strength)}",
-                        valueBadge = "${(lutIntensity * 100f).roundToInt()}%",
-                        isModified = lutIntensity < 0.98f,
+                        valueText = "${(lutIntensity * 100f).roundToInt()}%",
                         value = lutIntensity,
                         defaultValue = 1f,
-                        snapTolerance = 0.04f,
                         valueRange = 0f..1f,
                         enabled = enabled,
-                        gradient = Brush.horizontalGradient(
-                            listOf(Color(0xFF334155), IrPalette.IrTeal)
-                        ),
+                        isModified = lutIntensity < 0.98f,
+                        snapTolerance = 0.04f,
                         onDraggingChange = onDraggingChange,
-                        onStepMinus = { onLutIntensityChange((lutIntensity - 0.1f).coerceIn(0f, 1f)) },
-                        onStepPlus = { onLutIntensityChange((lutIntensity + 0.1f).coerceIn(0f, 1f)) },
                         onReset = { onLutIntensityChange(1f) },
                         onValueChange = { onLutIntensityChange(it) }
                     )

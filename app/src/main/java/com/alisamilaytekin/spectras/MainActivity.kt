@@ -12569,8 +12569,8 @@ internal fun LiveHistogramOverlay(
                             val cy = baseY - (spec[i].coerceIn(0f, 1f) * graphH)
                             val midX = (prevX + cx) * 0.5f
                             val midY = (prevY + cy) * 0.5f
-                            fillPath.quadraticBezierTo(prevX, prevY, midX, midY)
-                            strokePath.quadraticBezierTo(prevX, prevY, midX, midY)
+                            fillPath.quadraticTo(prevX, prevY, midX, midY)
+                            strokePath.quadraticTo(prevX, prevY, midX, midY)
                             prevX = cx
                             prevY = cy
                         }
@@ -12650,8 +12650,8 @@ internal fun LiveHistogramOverlay(
                                 val cy = h - (bins[i].coerceIn(0f, 1f) * graphH)
                                 val midX = (prevX + cx) * 0.5f
                                 val midY = (prevY + cy) * 0.5f
-                                fillPath.quadraticBezierTo(prevX, prevY, midX, midY)
-                                strokePath.quadraticBezierTo(prevX, prevY, midX, midY)
+                                fillPath.quadraticTo(prevX, prevY, midX, midY)
+                                strokePath.quadraticTo(prevX, prevY, midX, midY)
                                 prevX = cx
                                 prevY = cy
                             }
@@ -13755,8 +13755,8 @@ internal fun ShieldIcon(tint: Color, modifier: Modifier = Modifier) {
             moveTo(size.width * 0.5f, size.height * 0.08f)
             lineTo(size.width * 0.86f, size.height * 0.24f)
             lineTo(size.width * 0.86f, size.height * 0.52f)
-            quadraticBezierTo(size.width * 0.86f, size.height * 0.80f, size.width * 0.5f, size.height * 0.94f)
-            quadraticBezierTo(size.width * 0.14f, size.height * 0.80f, size.width * 0.14f, size.height * 0.52f)
+            quadraticTo(size.width * 0.86f, size.height * 0.80f, size.width * 0.5f, size.height * 0.94f)
+            quadraticTo(size.width * 0.14f, size.height * 0.80f, size.width * 0.14f, size.height * 0.52f)
             lineTo(size.width * 0.14f, size.height * 0.24f)
             close()
         }
@@ -13811,10 +13811,10 @@ internal fun SparkleAutoIcon(tint: Color, modifier: Modifier = Modifier) {
         val cy = size.height * 0.5f
         val path = Path().apply {
             moveTo(cx, size.height * 0.08f)
-            quadraticBezierTo(cx, cy, size.width * 0.92f, cy)
-            quadraticBezierTo(cx, cy, cx, size.height * 0.92f)
-            quadraticBezierTo(cx, cy, size.width * 0.08f, cy)
-            quadraticBezierTo(cx, cy, cx, size.height * 0.08f)
+            quadraticTo(cx, cy, size.width * 0.92f, cy)
+            quadraticTo(cx, cy, cx, size.height * 0.92f)
+            quadraticTo(cx, cy, size.width * 0.08f, cy)
+            quadraticTo(cx, cy, cx, size.height * 0.08f)
             close()
         }
         drawPath(path, color = tint, style = Fill)
@@ -13971,8 +13971,8 @@ internal fun CompareEyeIcon(tint: Color, modifier: Modifier = Modifier) {
         val cy = size.height * 0.5f
         val eye = Path().apply {
             moveTo(size.width * 0.08f, cy)
-            quadraticBezierTo(size.width * 0.5f, size.height * 0.10f, size.width * 0.92f, cy)
-            quadraticBezierTo(size.width * 0.5f, size.height * 0.90f, size.width * 0.08f, cy)
+            quadraticTo(size.width * 0.5f, size.height * 0.10f, size.width * 0.92f, cy)
+            quadraticTo(size.width * 0.5f, size.height * 0.90f, size.width * 0.08f, cy)
             close()
         }
         drawPath(eye, color = tint, style = Stroke(width = stroke, join = StrokeJoin.Round))

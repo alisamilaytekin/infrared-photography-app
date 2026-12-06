@@ -318,7 +318,9 @@ internal object ColorZonesTextureCache {
     @get:RequiresApi(Build.VERSION_CODES.TIRAMISU)
     val DUMMY_ZONES_SHADER: BitmapShader by lazy {
         BitmapShader(DUMMY_ZONES_BITMAP, Shader.TileMode.REPEAT, Shader.TileMode.CLAMP).apply {
-            setFilterMode(BitmapShader.FILTER_MODE_LINEAR)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                setFilterMode(BitmapShader.FILTER_MODE_LINEAR)
+            }
         }
     }
 

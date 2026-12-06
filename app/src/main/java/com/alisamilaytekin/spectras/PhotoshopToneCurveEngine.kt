@@ -402,7 +402,9 @@ internal object CurveTextureCache {
     @get:RequiresApi(Build.VERSION_CODES.TIRAMISU)
     val DUMMY_CURVE_SHADER: BitmapShader by lazy {
         BitmapShader(DUMMY_CURVE_BITMAP, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
-            setFilterMode(BitmapShader.FILTER_MODE_LINEAR)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                setFilterMode(BitmapShader.FILTER_MODE_LINEAR)
+            }
         }
     }
 

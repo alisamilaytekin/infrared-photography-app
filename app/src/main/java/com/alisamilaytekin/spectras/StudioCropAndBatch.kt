@@ -244,11 +244,11 @@ internal fun StudioCropDialog(
         Column(
             modifier = Modifier
                 .fillMaxWidth(0.95f)
-                .clip(RoundedCornerShape(20.dp))
-                .background(IrPalette.SurfaceElevated)
-                .border(1.dp, IrPalette.BorderBright, RoundedCornerShape(20.dp))
-                .padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+                .clip(RoundedCornerShape(18.dp))
+                .background(LightroomTokens.SheetSurface)
+                .border(0.6.dp, LightroomTokens.Hairline, RoundedCornerShape(18.dp))
+                .padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -257,20 +257,19 @@ internal fun StudioCropDialog(
             ) {
                 Text(
                     text = stringResource(R.string.crop_dialog_title),
-                    color = IrPalette.TextPrimary,
+                    color = LightroomTokens.TextPrimary,
                     fontSize = 16.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    fontWeight = FontWeight.SemiBold
                 )
-                Text(
-                    text = "✕",
-                    color = IrPalette.TextSecondary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.Bold,
+                Box(
                     modifier = Modifier
+                        .size(32.dp)
                         .clip(CircleShape)
-                        .clickable { onDismiss() }
-                        .padding(horizontal = 8.dp, vertical = 4.dp)
-                )
+                        .clickable { onDismiss() },
+                    contentAlignment = Alignment.Center
+                ) {
+                    LrCloseXIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(16.dp))
+                }
             }
 
             // Interactive Crop Canvas
@@ -279,9 +278,9 @@ internal fun StudioCropDialog(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(300.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(Color(0xFF05070B))
-                    .border(0.9.dp, IrPalette.BorderSubtle, RoundedCornerShape(14.dp))
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(LightroomTokens.CanvasBlack)
+                    .border(0.6.dp, LightroomTokens.Hairline, RoundedCornerShape(12.dp))
                     .pointerInput(dispBmp.width, dispBmp.height, draft.aspectPreset) {
                         var activeDragMode = 0 // 0=pan, 1=TL, 2=TR, 3=BL, 4=BR
                         detectDragGestures(
@@ -431,27 +430,28 @@ internal fun StudioCropDialog(
                         drawLine(gridColor, Offset(cl, gy), Offset(cr, gy), strokeWidth = 1.dp.toPx())
                     }
 
-                    // Crisp amber border + corner handles
+                    // Crisp white Lightroom crop border + L-bracket corner handles
+                    val frameColor = Color.White
                     drawRect(
-                        color = IrPalette.IrAmber,
+                        color = frameColor.copy(alpha = 0.90f),
                         topLeft = Offset(cl, ct),
                         size = Size(cw, ch),
-                        style = Stroke(width = 2.dp.toPx())
+                        style = Stroke(width = 1.5.dp.toPx())
                     )
                     val handleLen = 14.dp.toPx()
-                    val hw = 3.2.dp.toPx()
+                    val hw = 3.dp.toPx()
                     // TL
-                    drawLine(IrPalette.IrAmber, Offset(cl, ct), Offset(cl + handleLen, ct), hw)
-                    drawLine(IrPalette.IrAmber, Offset(cl, ct), Offset(cl, ct + handleLen), hw)
+                    drawLine(frameColor, Offset(cl, ct), Offset(cl + handleLen, ct), hw)
+                    drawLine(frameColor, Offset(cl, ct), Offset(cl, ct + handleLen), hw)
                     // TR
-                    drawLine(IrPalette.IrAmber, Offset(cr - handleLen, ct), Offset(cr, ct), hw)
-                    drawLine(IrPalette.IrAmber, Offset(cr, ct), Offset(cr, ct + handleLen), hw)
+                    drawLine(frameColor, Offset(cr - handleLen, ct), Offset(cr, ct), hw)
+                    drawLine(frameColor, Offset(cr, ct), Offset(cr, ct + handleLen), hw)
                     // BL
-                    drawLine(IrPalette.IrAmber, Offset(cl, cb), Offset(cl + handleLen, cb), hw)
-                    drawLine(IrPalette.IrAmber, Offset(cl, cb - handleLen), Offset(cl, cb), hw)
+                    drawLine(frameColor, Offset(cl, cb), Offset(cl + handleLen, cb), hw)
+                    drawLine(frameColor, Offset(cl, cb - handleLen), Offset(cl, cb), hw)
                     // BR
-                    drawLine(IrPalette.IrAmber, Offset(cr - handleLen, cb), Offset(cr, cb), hw)
-                    drawLine(IrPalette.IrAmber, Offset(cr, cb - handleLen), Offset(cr, cb), hw)
+                    drawLine(frameColor, Offset(cr - handleLen, cb), Offset(cr, cb), hw)
+                    drawLine(frameColor, Offset(cr, cb - handleLen), Offset(cr, cb), hw)
                 }
             }
 
@@ -473,22 +473,17 @@ internal fun StudioCropDialog(
                     val selected = draft.aspectPreset == preset
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (selected) IrPalette.IrAmber else Color.White.copy(alpha = 0.07f))
-                            .border(
-                                0.9.dp,
-                                if (selected) IrPalette.IrAmber else IrPalette.BorderSubtle,
-                                RoundedCornerShape(50)
-                            )
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(if (selected) LightroomTokens.AccentBlue else LightroomTokens.ElevatedSurface)
                             .clickable { applyAspectPreset(preset) }
                             .padding(horizontal = 11.dp, vertical = 6.dp),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = label,
-                            color = if (selected) Color.Black else IrPalette.TextPrimary,
+                            color = if (selected) Color.White else LightroomTokens.TextPrimary,
                             fontSize = 11.5.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
                         )
                     }
                 }
@@ -499,11 +494,9 @@ internal fun StudioCropDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                ActionPillButton(
+                LightroomActionButton(
                     label = stringResource(R.string.crop_rotate_90),
-                    selected = (draft.rotationQuarterTurns % 4) != 0,
-                    accentColor = IrPalette.IrCyan,
-                    enabled = true,
+                    active = (draft.rotationQuarterTurns % 4) != 0,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         val nextTurns = (draft.rotationQuarterTurns + 1) % 4
@@ -517,11 +510,9 @@ internal fun StudioCropDialog(
                         )
                     }
                 )
-                ActionPillButton(
+                LightroomActionButton(
                     label = stringResource(R.string.crop_flip_horizontal),
-                    selected = draft.flipHorizontal,
-                    accentColor = IrPalette.IrTeal,
-                    enabled = true,
+                    active = draft.flipHorizontal,
                     modifier = Modifier.weight(1f),
                     onClick = {
                         draft = draft.copy(flipHorizontal = !draft.flipHorizontal)
@@ -530,59 +521,19 @@ internal fun StudioCropDialog(
             }
 
             // Straighten / Horizon Slider (-25°..+25°)
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = stringResource(R.string.crop_straighten_label),
-                        color = IrPalette.TextSecondary,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold
-                    )
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Text(
-                            text = String.format(Locale.getDefault(), "%+.1f°", draft.straightenDegrees),
-                            color = if (abs(draft.straightenDegrees) > 0.1f) IrPalette.IrAmber else IrPalette.TextPrimary,
-                            fontSize = 11.5.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.Bold
-                        )
-                        if (abs(draft.straightenDegrees) > 0.1f) {
-                            Text(
-                                text = "↺",
-                                color = IrPalette.IrAmber,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold,
-                                modifier = Modifier.clickable {
-                                    draft = draft.copy(straightenDegrees = 0f)
-                                }
-                            )
-                        }
-                    }
+            LightroomSlider(
+                label = stringResource(R.string.crop_straighten_label),
+                valueText = String.format(Locale.getDefault(), "%+.1f°", draft.straightenDegrees),
+                value = draft.straightenDegrees,
+                defaultValue = 0f,
+                valueRange = -25f..25f,
+                isModified = abs(draft.straightenDegrees) > 0.1f,
+                snapTolerance = 0.5f,
+                onReset = { draft = draft.copy(straightenDegrees = 0f) },
+                onValueChange = { v ->
+                    draft = draft.copy(straightenDegrees = v.coerceIn(-25f, 25f))
                 }
-                Slider(
-                    value = draft.straightenDegrees,
-                    onValueChange = { v ->
-                        val snapped = if (abs(v) < 0.45f) 0f else v
-                        draft = draft.copy(straightenDegrees = snapped.coerceIn(-25f, 25f))
-                    },
-                    valueRange = -25f..25f,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(28.dp),
-                    colors = SliderDefaults.colors(
-                        thumbColor = IrPalette.IrAmber,
-                        activeTrackColor = IrPalette.IrAmber,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.14f)
-                    )
-                )
-            }
+            )
 
             // Reset / Apply Action Buttons
             Row(
@@ -592,8 +543,8 @@ internal fun StudioCropDialog(
                 OutlinedButton(
                     onClick = { draft = StudioCropConfig() },
                     enabled = draft.isModified,
-                    shape = RoundedCornerShape(12.dp),
-                    border = BorderStroke(1.dp, IrPalette.BorderBright),
+                    shape = RoundedCornerShape(10.dp),
+                    border = BorderStroke(0.8.dp, LightroomTokens.ButtonBorder),
                     modifier = Modifier
                         .weight(0.9f)
                         .height(42.dp),
@@ -601,9 +552,9 @@ internal fun StudioCropDialog(
                 ) {
                     Text(
                         text = stringResource(R.string.dialog_confirm),
-                        color = IrPalette.TextPrimary,
+                        color = if (draft.isModified) LightroomTokens.TextPrimary else LightroomTokens.TextMuted,
                         fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
@@ -611,8 +562,8 @@ internal fun StudioCropDialog(
 
                 Button(
                     onClick = { onApply(draft) },
-                    colors = ButtonDefaults.buttonColors(containerColor = IrPalette.IrAmber),
-                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = LightroomTokens.AccentBlue),
+                    shape = RoundedCornerShape(10.dp),
                     modifier = Modifier
                         .weight(1.3f)
                         .height(42.dp),
@@ -620,9 +571,9 @@ internal fun StudioCropDialog(
                 ) {
                     Text(
                         text = stringResource(R.string.crop_apply_btn),
-                        color = Color.Black,
+                        color = Color.White,
                         fontSize = 13.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )

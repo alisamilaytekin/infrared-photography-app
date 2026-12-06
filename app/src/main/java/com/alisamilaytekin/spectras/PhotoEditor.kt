@@ -91,8 +91,6 @@ import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
-private enum class EditorTab { WB, EXPOSURE, COLOR, LOOKS }
-
 internal enum class ExportLayoutStyle {
     ORIGINAL,
     FILM_FRAME,

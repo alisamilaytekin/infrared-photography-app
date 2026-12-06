@@ -1,0 +1,903 @@
+package com.alisamilaytekin.spectras
+
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.awaitEachGesture
+import androidx.compose.foundation.gestures.awaitFirstDown
+import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import kotlin.math.abs
+
+/**
+ * Single source of truth for SpectraS's Adobe Lightroom Android × Halide darkroom design tokens.
+ * Enforces pure matte surfaces, single primary accent, and zero neon box clutter (see DESIGN.md).
+ */
+internal object LightroomTokens {
+    val CanvasBlack = Color(0xFF000000)
+    val SheetSurface = Color(0xFF161618)
+    val SubtleSurface = Color(0xFF1E1E22)
+    val ElevatedSurface = Color(0xFF242429)
+    val TrackInactive = Color(0xFF3A3A40)
+    val Hairline = Color(0x1CFFFFFF)
+    val ButtonBorder = Color(0x28FFFFFF)
+
+    val TextPrimary = Color(0xFFFFFFFF)
+    val TextSecondary = Color(0xFF9A9AA0)
+    val TextMuted = Color(0xFF6B6B72)
+
+    val AccentBlue = Color(0xFF1473E6)
+    val AccentBlueSoft = Color(0x2E1473E6)
+    val ModifiedDot = Color(0xFFE5A93B)
+    val Destructive = Color(0xFFE5484D)
+    val DestructiveSoft = Color(0x22E5484D)
+}
+
+/**
+ * Authentic Adobe Lightroom Android full-width borderless slider:
+ * - Crisp 13.sp label on left, tabular value on right with subtle Lightroom Blue underline
+ * - Thin 2.5.dp gradient/solid track with centered zero-notch
+ * - Tactile 20.dp hollow white ring thumb over dark charcoal center
+ * - Tap label or value readout to reset to [defaultValue] with haptic feedback
+ */
+@Composable
+internal fun LightroomSlider(
+    label: String,
+    valueText: String,
+    value: Float,
+    defaultValue: Float,
+    valueRange: ClosedFloatingPointRange<Float>,
+    gradient: Brush? = null,
+    enabled: Boolean = true,
+    isModified: Boolean = abs(value - defaultValue) > 0.01f,
+    snapTolerance: Float = 0f,
+    onDraggingChange: (Boolean) -> Unit = {},
+    onReset: () -> Unit,
+    onValueChange: (Float) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val latestEnabled by rememberUpdatedState(enabled)
+    val latestOnDrag by rememberUpdatedState(onDraggingChange)
+    val latestOnChange by rememberUpdatedState(onValueChange)
+
+    val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
+    val norm = ((value - valueRange.start) / span).coerceIn(0f, 1f)
+    val defaultNorm = ((defaultValue - valueRange.start) / span).coerceIn(0f, 1f)
+
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .alpha(if (enabled) 1f else 0.42f),
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable(enabled = enabled && isModified) {
+                        onReset()
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                    .padding(vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                Text(
+                    text = label,
+                    color = LightroomTokens.TextPrimary,
+                    fontSize = 13.sp,
+                    fontWeight = if (isModified) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                if (isModified) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(LightroomTokens.AccentBlue)
+                    )
+                }
+            }
+
+            Column(
+                horizontalAlignment = Alignment.End,
+                modifier = Modifier
+                    .clip(RoundedCornerShape(4.dp))
+                    .clickable(enabled = enabled && isModified) {
+                        onReset()
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    }
+                    .padding(horizontal = 2.dp, vertical = 1.dp)
+            ) {
+                Text(
+                    text = valueText,
+                    color = LightroomTokens.TextPrimary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    fontFamily = FontFamily.Monospace
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Box(
+                    modifier = Modifier
+                        .width(22.dp)
+                        .height(1.5.dp)
+                        .background(
+                            if (isModified) LightroomTokens.AccentBlue
+                            else LightroomTokens.AccentBlue.copy(alpha = 0.55f)
+                        )
+                )
+            }
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(30.dp)
+                .pointerInput(valueRange.start, valueRange.endInclusive, defaultValue, snapTolerance) {
+                    awaitEachGesture {
+                        val down = awaitFirstDown(requireUnconsumed = false)
+                        if (!latestEnabled) return@awaitEachGesture
+                        latestOnDrag(true)
+                        val w = size.width.coerceAtLeast(1).toFloat()
+                        fun applyX(x: Float) {
+                            val padPx = 10.dp.toPx()
+                            val usable = (w - padPx * 2f).coerceAtLeast(1f)
+                            val t = ((x - padPx) / usable).coerceIn(0f, 1f)
+                            var v = valueRange.start + t * span
+                            if (snapTolerance > 0f && abs(v - defaultValue) <= snapTolerance) {
+                                v = defaultValue
+                            }
+                            latestOnChange(v.coerceIn(valueRange.start, valueRange.endInclusive))
+                        }
+                        applyX(down.position.x)
+                        down.consume()
+                        drag(down.id) { change ->
+                            applyX(change.position.x)
+                            change.consume()
+                        }
+                        latestOnDrag(false)
+                    }
+                },
+            contentAlignment = Alignment.Center
+        ) {
+            Canvas(modifier = Modifier.fillMaxSize()) {
+                val trackH = 2.5.dp.toPx()
+                val cy = size.height * 0.5f
+                val padX = 10.dp.toPx()
+                val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
+                val thumbX = padX + norm * usableW
+                val defaultX = padX + defaultNorm * usableW
+
+                if (gradient != null) {
+                    drawRoundRect(
+                        brush = gradient,
+                        topLeft = Offset(padX, cy - trackH * 0.5f),
+                        size = Size(usableW, trackH),
+                        cornerRadius = CornerRadius(trackH, trackH),
+                        alpha = 0.88f
+                    )
+                } else {
+                    drawRoundRect(
+                        color = LightroomTokens.TrackInactive,
+                        topLeft = Offset(padX, cy - trackH * 0.5f),
+                        size = Size(usableW, trackH),
+                        cornerRadius = CornerRadius(trackH, trackH)
+                    )
+                    val segStart = minOf(defaultX, thumbX)
+                    val segW = abs(thumbX - defaultX)
+                    if (segW > 1f) {
+                        drawRoundRect(
+                            color = LightroomTokens.TextPrimary,
+                            topLeft = Offset(segStart, cy - trackH * 0.5f),
+                            size = Size(segW, trackH),
+                            cornerRadius = CornerRadius(trackH, trackH)
+                        )
+                    }
+                }
+
+                // Subtle default center tick
+                if (defaultNorm in 0.05f..0.95f && abs(thumbX - defaultX) > 11.dp.toPx()) {
+                    drawLine(
+                        color = Color.White.copy(alpha = 0.45f),
+                        start = Offset(defaultX, cy - 4.dp.toPx()),
+                        end = Offset(defaultX, cy + 4.dp.toPx()),
+                        strokeWidth = 1.dp.toPx()
+                    )
+                }
+
+                // Authentic Lightroom hollow crisp white ring thumb
+                val r = 9.dp.toPx()
+                drawCircle(
+                    color = LightroomTokens.SheetSurface,
+                    radius = r,
+                    center = Offset(thumbX, cy)
+                )
+                drawCircle(
+                    color = LightroomTokens.TextPrimary,
+                    radius = r,
+                    center = Offset(thumbX, cy),
+                    style = Stroke(width = 2.dp.toPx())
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Clean borderless Lightroom underline tab strip (`TON | DOYGUNLUK | IŞIKLILIK` or `RENK | MASKE | İNCE | BÖLGE | EĞRİLER`).
+ * Eliminates heavy nested pill boxes; active tab shows crisp white text + 2.dp Lightroom Blue underline.
+ */
+@Composable
+internal fun <T> LightroomUnderlineTabBar(
+    items: List<Triple<T, String, Boolean>>, // (key, label, isModified)
+    selected: T,
+    enabled: Boolean = true,
+    onSelect: (T) -> Unit,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    Column(modifier = modifier.fillMaxWidth()) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            items.forEach { (key, label, isModified) ->
+                val isSel = key == selected
+                Column(
+                    modifier = Modifier
+                        .weight(1f)
+                        .clickable(enabled = enabled) {
+                            onSelect(key)
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        .padding(top = 6.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                        modifier = Modifier.padding(horizontal = 4.dp)
+                    ) {
+                        Text(
+                            text = label,
+                            color = if (isSel) LightroomTokens.TextPrimary else LightroomTokens.TextSecondary,
+                            fontSize = 11.5.sp,
+                            fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (isModified && !isSel) {
+                            Box(
+                                modifier = Modifier
+                                    .size(4.5.dp)
+                                    .clip(CircleShape)
+                                    .background(LightroomTokens.ModifiedDot)
+                            )
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(6.dp))
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth(0.72f)
+                            .height(2.dp)
+                            .background(if (isSel) LightroomTokens.AccentBlue else Color.Transparent)
+                    )
+                }
+            }
+        }
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .height(0.5.dp)
+                .background(LightroomTokens.Hairline)
+        )
+    }
+}
+
+/**
+ * Focused Lightroom sub-sheet header (`Renk Karıştırma` / `Renk Değiştir` + optional actions + `[BİTTİ]` button).
+ */
+@Composable
+internal fun LightroomSubSheetHeader(
+    title: String,
+    doneLabel: String,
+    onDone: () -> Unit,
+    modifier: Modifier = Modifier,
+    trailingActions: @Composable () -> Unit = {}
+) {
+    val haptic = LocalHapticFeedback.current
+    Row(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(vertical = 2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = title,
+            color = LightroomTokens.TextPrimary,
+            fontSize = 15.sp,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            modifier = Modifier.weight(1f, fill = false)
+        )
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            trailingActions()
+            Box(
+                modifier = Modifier
+                    .height(34.dp)
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(LightroomTokens.ElevatedSurface)
+                    .clickable {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onDone()
+                    }
+                    .padding(horizontal = 14.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(
+                    text = doneLabel.uppercase(),
+                    color = LightroomTokens.TextPrimary,
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 0.6.sp
+                )
+            }
+        }
+    }
+}
+
+/**
+ * Subtle Lightroom darkroom action button (`Siyah Beyaz`, `Derecelendirme`, `Karışım` — zero neon glow).
+ */
+@Composable
+internal fun LightroomActionButton(
+    label: String,
+    selected: Boolean = false,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+    leadingIcon: (@Composable (Color) -> Unit)? = null,
+    onClick: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val fg = LightroomTokens.TextPrimary
+    Row(
+        modifier = modifier
+            .height(36.dp)
+            .clip(RoundedCornerShape(8.dp))
+            .background(if (selected) LightroomTokens.AccentBlue else LightroomTokens.SubtleSurface)
+            .border(
+                width = 0.7.dp,
+                color = if (selected) LightroomTokens.AccentBlue else LightroomTokens.ButtonBorder,
+                shape = RoundedCornerShape(8.dp)
+            )
+            .clickable(enabled = enabled) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
+            .padding(horizontal = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+    ) {
+        if (leadingIcon != null) {
+            leadingIcon(fg)
+        }
+        Text(
+            text = label,
+            color = fg,
+            fontSize = 12.sp,
+            fontWeight = FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false,
+            overflow = TextOverflow.Ellipsis
+        )
+    }
+}
+
+/**
+ * Authentic Lightroom Android Color Ring Swatch (`○` hollow colored ring -> `●` filled with white center dot when selected).
+ */
+@Composable
+internal fun LightroomColorRingSwatch(
+    color: Color,
+    selected: Boolean,
+    hasModification: Boolean = false,
+    size: Dp = 26.dp,
+    onClick: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    Box(
+        modifier = Modifier
+            .size(size + 8.dp)
+            .clip(CircleShape)
+            .clickable {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            },
+        contentAlignment = Alignment.Center
+    ) {
+        Canvas(modifier = Modifier.size(size)) {
+            val r = this.size.minDimension * 0.5f
+            if (selected) {
+                drawCircle(color = color, radius = r)
+                drawCircle(color = Color.White, radius = r * 0.28f)
+            } else {
+                drawCircle(
+                    color = color,
+                    radius = r - 1.5.dp.toPx(),
+                    style = Stroke(width = 2.2.dp.toPx())
+                )
+                if (hasModification) {
+                    drawCircle(color = color.copy(alpha = 0.45f), radius = r * 0.36f)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * Clean Lightroom bottom navigation icon item:
+ * - Viewing mode: crisp white/gray icon + 10.5.sp label below (no card border)
+ * - Compact active mode: blue rounded square highlight (`#1473E6`) matching Lightroom Android's `Düzenle` bar
+ */
+@Composable
+internal fun LightroomBottomNavItem(
+    label: String?,
+    selected: Boolean,
+    hasIndicatorDot: Boolean = false,
+    useBlueTileWhenSelected: Boolean = false,
+    enabled: Boolean = true,
+    modifier: Modifier = Modifier,
+    icon: @Composable (Color) -> Unit,
+    onClick: () -> Unit
+) {
+    val haptic = LocalHapticFeedback.current
+    val fg = when {
+        selected -> LightroomTokens.TextPrimary
+        else -> LightroomTokens.TextSecondary
+    }
+    Column(
+        modifier = modifier
+            .clip(RoundedCornerShape(10.dp))
+            .background(
+                when {
+                    selected && useBlueTileWhenSelected -> LightroomTokens.AccentBlue
+                    selected && label != null -> Color.White.copy(alpha = 0.08f)
+                    else -> Color.Transparent
+                }
+            )
+            .clickable(enabled = enabled) {
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                onClick()
+            }
+            .padding(horizontal = 8.dp, vertical = if (label == null) 8.dp else 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
+    ) {
+        Box(contentAlignment = Alignment.TopEnd) {
+            icon(fg)
+            if (hasIndicatorDot && !selected) {
+                Box(
+                    modifier = Modifier
+                        .size(5.dp)
+                        .clip(CircleShape)
+                        .background(LightroomTokens.AccentBlue)
+                )
+            }
+        }
+        if (label != null) {
+            Text(
+                text = label,
+                color = fg,
+                fontSize = 10.5.sp,
+                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+// ============================================================================
+// UNIFIED LIGHTROOM VECTOR ICON LIBRARY (1.75.dp uniform stroke — ZERO emojis!)
+// ============================================================================
+
+@Composable
+internal fun LrBackIcon(tint: Color, modifier: Modifier = Modifier.size(22.dp)) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val sw = 1.9.dp.toPx()
+        val cy = h * 0.5f
+        drawLine(tint, Offset(w * 0.22f, cy), Offset(w * 0.82f, cy), strokeWidth = sw, cap = StrokeCap.Round)
+        val p = Path().apply {
+            moveTo(w * 0.46f, h * 0.24f)
+            lineTo(w * 0.20f, cy)
+            lineTo(w * 0.46f, h * 0.76f)
+        }
+        drawPath(p, tint, style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+internal fun LrUndoIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp)) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val sw = 1.8.dp.toPx()
+        val head = Path().apply {
+            moveTo(w * 0.36f, h * 0.22f)
+            lineTo(w * 0.16f, h * 0.40f)
+            lineTo(w * 0.36f, h * 0.58f)
+        }
+        drawPath(head, tint, style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        val arc = Path().apply {
+            moveTo(w * 0.18f, h * 0.40f)
+            lineTo(w * 0.62f, h * 0.40f)
+            cubicTo(w * 0.86f, h * 0.40f, w * 0.86f, h * 0.76f, w * 0.58f, h * 0.76f)
+            lineTo(w * 0.44f, h * 0.76f)
+        }
+        drawPath(arc, tint, style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+internal fun LrRedoIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp)) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val sw = 1.8.dp.toPx()
+        val head = Path().apply {
+            moveTo(w * 0.64f, h * 0.22f)
+            lineTo(w * 0.84f, h * 0.40f)
+            lineTo(w * 0.64f, h * 0.58f)
+        }
+        drawPath(head, tint, style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        val arc = Path().apply {
+            moveTo(w * 0.82f, h * 0.40f)
+            lineTo(w * 0.38f, h * 0.40f)
+            cubicTo(w * 0.14f, h * 0.40f, w * 0.14f, h * 0.76f, w * 0.42f, h * 0.76f)
+            lineTo(w * 0.56f, h * 0.76f)
+        }
+        drawPath(arc, tint, style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+internal fun LrDownloadSaveIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp)) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val sw = 1.8.dp.toPx()
+        drawLine(tint, Offset(w * 0.5f, h * 0.16f), Offset(w * 0.5f, h * 0.66f), strokeWidth = sw, cap = StrokeCap.Round)
+        val arrow = Path().apply {
+            moveTo(w * 0.30f, h * 0.48f)
+            lineTo(w * 0.50f, h * 0.68f)
+            lineTo(w * 0.70f, h * 0.48f)
+        }
+        drawPath(arrow, tint, style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        val tray = Path().apply {
+            moveTo(w * 0.18f, h * 0.68f)
+            lineTo(w * 0.18f, h * 0.82f)
+            lineTo(w * 0.82f, h * 0.82f)
+            lineTo(w * 0.82f, h * 0.68f)
+        }
+        drawPath(tray, tint, style = Stroke(width = sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+internal fun LrMoreVertIcon(tint: Color, modifier: Modifier = Modifier.size(20.dp)) {
+    Canvas(modifier = modifier) {
+        val cx = size.width * 0.5f
+        val r = 1.7.dp.toPx()
+        drawCircle(tint, r, Offset(cx, size.height * 0.24f))
+        drawCircle(tint, r, Offset(cx, size.height * 0.50f))
+        drawCircle(tint, r, Offset(cx, size.height * 0.76f))
+    }
+}
+
+@Composable
+internal fun LrPresetsIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp)) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val sw = 1.6.dp.toPx()
+        val r = w * 0.25f
+        drawCircle(tint, r, Offset(w * 0.40f, h * 0.58f), style = Stroke(sw))
+        drawCircle(tint, r, Offset(w * 0.60f, h * 0.42f), style = Stroke(sw))
+    }
+}
+
+@Composable
+internal fun LrCropIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp)) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val sw = 1.7.dp.toPx()
+        val p1 = Path().apply {
+            moveTo(w * 0.30f, h * 0.14f)
+            lineTo(w * 0.30f, h * 0.70f)
+            lineTo(w * 0.86f, h * 0.70f)
+        }
+        val p2 = Path().apply {
+            moveTo(w * 0.14f, h * 0.30f)
+            lineTo(w * 0.70f, h * 0.30f)
+            lineTo(w * 0.70f, h * 0.86f)
+        }
+        drawPath(p1, tint, style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(p2, tint, style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+internal fun LrSlidersEditIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp)) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val sw = 1.65.dp.toPx()
+        val r = 2.4.dp.toPx()
+        val ys = listOf(h * 0.32f, h * 0.68f)
+        val xs = listOf(w * 0.36f, w * 0.64f)
+        ys.forEachIndexed { idx, y ->
+            val kx = xs[idx]
+            drawLine(tint, Offset(w * 0.15f, y), Offset(kx - r, y), sw, cap = StrokeCap.Round)
+            drawLine(tint, Offset(kx + r, y), Offset(w * 0.85f, y), sw, cap = StrokeCap.Round)
+            drawCircle(tint, r, Offset(kx, y), style = Stroke(sw))
+        }
+    }
+}
+
+@Composable
+internal fun LrColorSwapIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp)) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val sw = 1.65.dp.toPx()
+        val top = Path().apply {
+            moveTo(w * 0.22f, h * 0.36f)
+            lineTo(w * 0.78f, h * 0.36f)
+            moveTo(w * 0.62f, h * 0.20f)
+            lineTo(w * 0.78f, h * 0.36f)
+            lineTo(w * 0.62f, h * 0.52f)
+        }
+        val bot = Path().apply {
+            moveTo(w * 0.78f, h * 0.66f)
+            lineTo(w * 0.22f, h * 0.66f)
+            moveTo(w * 0.38f, h * 0.50f)
+            lineTo(w * 0.22f, h * 0.66f)
+            lineTo(w * 0.38f, h * 0.82f)
+        }
+        drawPath(top, tint, style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+        drawPath(bot, tint, style = Stroke(sw, cap = StrokeCap.Round, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+internal fun LrAutoWandIcon(tint: Color, modifier: Modifier = Modifier.size(20.dp)) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val sw = 1.6.dp.toPx()
+        drawLine(tint, Offset(w * 0.20f, h * 0.80f), Offset(w * 0.68f, h * 0.32f), sw, cap = StrokeCap.Round)
+        // Small 4-point sparkle at tip
+        drawLine(tint, Offset(w * 0.72f, h * 0.14f), Offset(w * 0.72f, h * 0.28f), sw * 0.85f, cap = StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.65f, h * 0.21f), Offset(w * 0.79f, h * 0.21f), sw * 0.85f, cap = StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.84f, h * 0.36f), Offset(w * 0.84f, h * 0.46f), sw * 0.8f, cap = StrokeCap.Round)
+        drawLine(tint, Offset(w * 0.79f, h * 0.41f), Offset(w * 0.89f, h * 0.41f), sw * 0.8f, cap = StrokeCap.Round)
+    }
+}
+
+@Composable
+internal fun LrLightSunIcon(tint: Color, modifier: Modifier = Modifier.size(20.dp)) {
+    Canvas(modifier = modifier) {
+        val cx = size.width * 0.5f
+        val cy = size.height * 0.5f
+        val sw = 1.6.dp.toPx()
+        val r = size.minDimension * 0.20f
+        drawCircle(tint, r, Offset(cx, cy), style = Stroke(sw))
+        val rayIn = r + 2.5.dp.toPx()
+        val rayOut = r + 5.dp.toPx()
+        for (i in 0 until 8) {
+            val ang = (i * 45.0) * Math.PI / 180.0
+            val c = kotlin.math.cos(ang).toFloat()
+            val s = kotlin.math.sin(ang).toFloat()
+            drawLine(tint, Offset(cx + c * rayIn, cy + s * rayIn), Offset(cx + c * rayOut, cy + s * rayOut), sw * 0.9f, cap = StrokeCap.Round)
+        }
+    }
+}
+
+@Composable
+internal fun LrColorThermometerIcon(tint: Color, modifier: Modifier = Modifier.size(20.dp)) {
+    Canvas(modifier = modifier) {
+        val cx = size.width * 0.5f
+        val h = size.height
+        val sw = 1.6.dp.toPx()
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(cx - 2.6.dp.toPx(), h * 0.14f),
+            size = Size(5.2.dp.toPx(), h * 0.48f),
+            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+            style = Stroke(sw)
+        )
+        drawCircle(tint, 4.2.dp.toPx(), Offset(cx, h * 0.72f), style = Stroke(sw))
+    }
+}
+
+@Composable
+internal fun LrEffectsSquareIcon(tint: Color, modifier: Modifier = Modifier.size(20.dp)) {
+    Canvas(modifier = modifier) {
+        val sw = 1.6.dp.toPx()
+        val pad = size.width * 0.18f
+        val side = size.width - pad * 2f
+        drawRoundRect(
+            color = tint,
+            topLeft = Offset(pad, pad),
+            size = Size(side, side),
+            cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx()),
+            style = Stroke(sw)
+        )
+        drawCircle(tint, side * 0.22f, Offset(size.width * 0.5f, size.height * 0.5f), style = Stroke(sw * 0.9f))
+    }
+}
+
+@Composable
+internal fun LrDetailTriangleIcon(tint: Color, modifier: Modifier = Modifier.size(20.dp)) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val sw = 1.6.dp.toPx()
+        val tri = Path().apply {
+            moveTo(w * 0.50f, h * 0.18f)
+            lineTo(w * 0.80f, h * 0.80f)
+            lineTo(w * 0.20f, h * 0.80f)
+            close()
+        }
+        drawPath(tri, tint, style = Stroke(sw, join = StrokeJoin.Round))
+    }
+}
+
+@Composable
+internal fun LrColorMixRingIcon(modifier: Modifier = Modifier.size(16.dp)) {
+    Canvas(modifier = modifier) {
+        val r = size.minDimension * 0.5f - 1.5.dp.toPx()
+        drawCircle(
+            brush = Brush.sweepGradient(
+                listOf(
+                    Color(0xFFFF3B30),
+                    Color(0xFFFFCC00),
+                    Color(0xFF34C759),
+                    Color(0xFF32ADE6),
+                    Color(0xFFAF52DE),
+                    Color(0xFFFF3B30)
+                )
+            ),
+            radius = r,
+            style = Stroke(width = 2.4.dp.toPx())
+        )
+    }
+}
+
+@Composable
+internal fun LrGradingCirclesIcon(tint: Color, modifier: Modifier = Modifier.size(16.dp)) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val sw = 1.5.dp.toPx()
+        val r = w * 0.19f
+        drawCircle(tint, r, Offset(w * 0.50f, h * 0.30f), style = Stroke(sw))
+        drawCircle(tint, r, Offset(w * 0.30f, h * 0.68f), style = Stroke(sw))
+        drawCircle(tint, r, Offset(w * 0.70f, h * 0.68f), style = Stroke(sw))
+    }
+}
+
+@Composable
+internal fun LrCloseXIcon(tint: Color, modifier: Modifier = Modifier.size(16.dp)) {
+    Canvas(modifier = modifier) {
+        val pad = size.width * 0.24f
+        val sw = 1.75.dp.toPx()
+        drawLine(tint, Offset(pad, pad), Offset(size.width - pad, size.height - pad), sw, cap = StrokeCap.Round)
+        drawLine(tint, Offset(size.width - pad, pad), Offset(pad, size.height - pad), sw, cap = StrokeCap.Round)
+    }
+}
+
+@Composable
+internal fun LrVolumeIcon(muted: Boolean, tint: Color, modifier: Modifier = Modifier.size(18.dp)) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        val sw = 1.6.dp.toPx()
+        val body = Path().apply {
+            moveTo(w * 0.16f, h * 0.38f)
+            lineTo(w * 0.34f, h * 0.38f)
+            lineTo(w * 0.56f, h * 0.22f)
+            lineTo(w * 0.56f, h * 0.78f)
+            lineTo(w * 0.34f, h * 0.62f)
+            lineTo(w * 0.16f, h * 0.62f)
+            close()
+        }
+        drawPath(body, tint, style = Stroke(sw, join = StrokeJoin.Round))
+        if (muted) {
+            drawLine(tint, Offset(w * 0.68f, h * 0.38f), Offset(w * 0.88f, h * 0.62f), sw, cap = StrokeCap.Round)
+            drawLine(tint, Offset(w * 0.88f, h * 0.38f), Offset(w * 0.68f, h * 0.62f), sw, cap = StrokeCap.Round)
+        } else {
+            val wave = Path().apply {
+                moveTo(w * 0.70f, h * 0.34f)
+                cubicTo(w * 0.82f, h * 0.44f, w * 0.82f, h * 0.56f, w * 0.70f, h * 0.66f)
+            }
+            drawPath(wave, tint, style = Stroke(sw, cap = StrokeCap.Round))
+        }
+    }
+}
+
+@Composable
+internal fun LrPlayPauseIcon(isPlaying: Boolean, tint: Color, modifier: Modifier = Modifier.size(16.dp)) {
+    Canvas(modifier = modifier) {
+        val w = size.width
+        val h = size.height
+        if (isPlaying) {
+            val bw = w * 0.18f
+            drawRoundRect(tint, Offset(w * 0.26f, h * 0.22f), Size(bw, h * 0.56f), CornerRadius(2f, 2f))
+            drawRoundRect(tint, Offset(w * 0.56f, h * 0.22f), Size(bw, h * 0.56f), CornerRadius(2f, 2f))
+        } else {
+            val tri = Path().apply {
+                moveTo(w * 0.28f, h * 0.20f)
+                lineTo(w * 0.80f, h * 0.50f)
+                lineTo(w * 0.28f, h * 0.80f)
+                close()
+            }
+            drawPath(tri, tint)
+        }
+    }
+}

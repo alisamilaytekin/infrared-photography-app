@@ -33,7 +33,6 @@ import android.hardware.camera2.params.StreamConfigurationMap
 import android.hardware.camera2.params.TonemapCurve
 import android.media.ExifInterface
 import android.media.ImageReader
-import android.media.MediaActionSound
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
@@ -4025,7 +4024,6 @@ fun CameraScreen(
     val holder = remember { CameraHolder() }
     val cameraThread = remember { HandlerThread("CameraThread").also { it.start() } }
     val cameraHandler = remember { Handler(cameraThread.looper) }
-    val shutterSound = remember { try { MediaActionSound() } catch (_: Throwable) { null } }
     val coroutineScope = rememberCoroutineScope()
     val appLocale = remember { Locale.getDefault() }
     var shownPreTiramisuHslNotice by remember { mutableStateOf(false) }
@@ -6237,7 +6235,6 @@ fun CameraScreen(
             }
             try {
                 playShutterFeedback()
-                try { shutterSound?.play(MediaActionSound.SHUTTER_CLICK) } catch (_: Throwable) {}
                 activeSess.capture(
                     buildStillCaptureRequest(includeRaw = activeRawReader != null, fallbackMode = false),
                     stillCallback,
@@ -6519,7 +6516,6 @@ fun CameraScreen(
                 preTiramisuGlRenderer.release()
                 cameraThread.quitSafely()
             }
-            try { shutterSound?.release() } catch (_: Throwable) {}
         }
     }
 
@@ -6675,7 +6671,6 @@ fun CameraScreen(
                 )
             }
             if (started) {
-                try { shutterSound?.play(MediaActionSound.START_VIDEO_RECORDING) } catch (_: Throwable) {}
                 isRecordingVideo = true
                 showStatus(context.getString(R.string.status_video_rec_started))
             } else {
@@ -6688,7 +6683,6 @@ fun CameraScreen(
         if (!isRecordingVideo || isFinalizingVideo) return
         isRecordingVideo = false
         isFinalizingVideo = true
-        try { shutterSound?.play(MediaActionSound.STOP_VIDEO_RECORDING) } catch (_: Throwable) {}
         val quickThumb = try {
             textureViewInstance?.getBitmap(160, 160)?.asImageBitmap()
         } catch (_: Throwable) {

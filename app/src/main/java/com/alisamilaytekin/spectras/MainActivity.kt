@@ -2262,7 +2262,7 @@ private fun smoothstep01(edge0: Float, edge1: Float, x: Float): Float {
     return t * t * (3f - 2f * t)
 }
 
-private fun rgbToHsl01(r: Float, g: Float, b: Float, out: FloatArray) {
+internal fun rgbToHsl01(r: Float, g: Float, b: Float, out: FloatArray) {
     val cMin = minOf(r, g, b)
     val cMax = maxOf(r, g, b)
     val delta = cMax - cMin

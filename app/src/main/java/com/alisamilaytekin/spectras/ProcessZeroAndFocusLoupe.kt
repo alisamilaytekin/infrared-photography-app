@@ -84,20 +84,22 @@ object ProcessZeroEngine {
     }
 
     /**
-     * Picks the least intrusive hardware noise-reduction mode supported by the sensor.
-     * Prefers OFF, then MINIMAL (preserves natural micro-texture & fine sensor grain), else FAST.
+     * Picks the least intrusive hardware noise-reduction mode that still suppresses ugly
+     * chroma (color) noise while preserving natural micro-texture & fine luminance grain:
+     * Prefers MINIMAL, then FAST (avoids NR_OFF which leaves heavy magenta/green color speckles
+     * in indoor/low-light shots, and avoids HIGH_QUALITY which creates watercolor smoothing).
      */
     fun resolveNoiseReductionMode(availableNrModes: IntArray): Int {
-        if (availableNrModes.contains(NR_OFF)) return NR_OFF
         if (availableNrModes.contains(NR_MINIMAL)) return NR_MINIMAL
+        if (availableNrModes.contains(NR_FAST)) return NR_FAST
+        if (availableNrModes.contains(NR_OFF)) return NR_OFF
         return NR_FAST
     }
 
     /**
      * Builds a pure, monotonic natural filmic tone-mapping curve for Process Zero:
      * - Linear-to-sRGB base transfer (faithful shadow detail, zero artificial crushed blacks)
-     * - Soft highlight shoulder rolloff above 0.62 perceptual luminance (natural HDR highlight
-     *   protection without smartphone local-tone-mapping halos)
+     * - Soft highlight shoulder rolloff above 0.62 perceptual luminance
      * - Normalized strictly to (0, 0) -> (1, 1) with monotonically increasing x and y.
      */
     fun buildProcessZeroCurvePoints(pointCount: Int): FloatArray {
@@ -165,8 +167,14 @@ object ProcessZeroEngine {
 
     /**
      * Applies Process Zero ISP bypass keys safely to a Camera2 [CaptureRequest.Builder].
-     * Every vendor-sensitive key is capability-checked and try/catch-guarded so preview
-     * never breaks on quirky OEM HALs.
+     *
+     * Key design notes from real-device Android ISP testing:
+     * - Disables artificial edge oversharpening (EDGE_MODE_OFF).
+     * - Uses MINIMAL/FAST noise reduction so chroma speckles are cleaned without watercolor smoothing.
+     * - Disables vendor AI scene/extended-scene/effect post-processing.
+     * - Keeps TONEMAP_MODE_FAST (instead of overriding with a raw CONTRAST_CURVE) so the ISP
+     *   retains calibrated black pedestal and full 0..255 white dynamic range without washed-out
+     *   low-contrast haze, while skipping heavy local-HDR haloing.
      */
     fun applyCamera2Overrides(
         builder: CaptureRequest.Builder,
@@ -212,15 +220,10 @@ object ProcessZeroEngine {
             }
         }
         if (allowCustomTonemapCurve &&
-            supportedTonemapModes.contains(CaptureRequest.TONEMAP_MODE_CONTRAST_CURVE) &&
-            maxTonemapCurvePoints >= 8
+            supportedTonemapModes.contains(CaptureRequest.TONEMAP_MODE_FAST)
         ) {
             try {
-                builder.set(CaptureRequest.TONEMAP_MODE, CaptureRequest.TONEMAP_MODE_CONTRAST_CURVE)
-                builder.set(
-                    CaptureRequest.TONEMAP_CURVE,
-                    buildProcessZeroTonemapCurve(maxTonemapCurvePoints)
-                )
+                builder.set(CaptureRequest.TONEMAP_MODE, CaptureRequest.TONEMAP_MODE_FAST)
             } catch (_: Exception) {
             }
         }

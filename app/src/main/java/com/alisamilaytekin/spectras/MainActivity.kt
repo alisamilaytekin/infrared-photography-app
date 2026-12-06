@@ -683,7 +683,7 @@ internal fun encodePresetShareCode(preset: CameraPreset): String {
         if (abs(preset.contrast - DEFAULT_CONTRAST) >= 0.005f) put("c", ((preset.contrast * 100f).roundToInt()) / 100.0)
         if (abs(preset.saturation - DEFAULT_SATURATION) >= 0.005f) put("s", ((preset.saturation * 100f).roundToInt()) / 100.0)
         if (preset.channelSwap) put("sw", true)
-        if (preset.colorBands.hasAnyModification) {
+        if (preset.colorBands.hasBandModification) {
             val arr = JSONArray()
             preset.colorBands.bands.forEach { b ->
                 arr.put(JSONObject().apply {
@@ -693,6 +693,9 @@ internal fun encodePresetShareCode(preset: CameraPreset): String {
                 })
             }
             put("b", arr)
+        }
+        if (preset.colorBands.colorZones.isModified) {
+            put("cz", colorZonesToJson(preset.colorBands.colorZones))
         }
         if (preset.lookGrade.isActive || preset.lookGrade.dateStampEnabled) {
             put("lg", lookGradeToJson(preset.lookGrade))
@@ -727,19 +730,21 @@ internal fun decodePresetShareCode(raw: String): CameraPreset? {
         val sat = (if (obj.has("s")) obj.optDouble("s", DEFAULT_SATURATION.toDouble()) else obj.optDouble("saturation", DEFAULT_SATURATION.toDouble())).toFloat().coerceIn(0f, 2.2f)
         val swap = if (obj.has("sw")) obj.optBoolean("sw", false) else obj.optBoolean("channelSwap", false)
         val bandsArr = obj.optJSONArray("b") ?: obj.optJSONArray("colorBands")
+        val cz = jsonToColorZones(obj.optJSONObject("cz"))
         val bands = if (bandsArr != null && bandsArr.length() == 12) {
             ColorBandsConfig(
-                List(12) { idx ->
+                bands = List(12) { idx ->
                     val bObj = bandsArr.optJSONObject(idx)
                     BandHslAdjustment(
                         deltaHue = (bObj?.optDouble("h", 0.0) ?: 0.0).toFloat().coerceIn(-180f, 180f),
                         deltaSat = (bObj?.optDouble("s", 0.0) ?: 0.0).toFloat().coerceIn(-1f, 1f),
                         deltaLum = (bObj?.optDouble("l", 0.0) ?: 0.0).toFloat().coerceIn(-1f, 1f)
                     )
-                }
+                },
+                colorZones = cz
             )
         } else {
-            ColorBandsConfig()
+            ColorBandsConfig(colorZones = cz)
         }
         val lg = jsonToLookGrade(obj.optJSONObject("lg"))
         val tc = jsonToTargetedColor(obj.optJSONObject("tc"))
@@ -2324,9 +2329,11 @@ internal fun applyTargetedHslToBitmap(
     activeLut: CubeLutData? = null,
     lutIntensity: Float = 1f,
     bakeDateStamp: Boolean = false,
-    maskPreview: Boolean = false
+    maskPreview: Boolean = false,
+    maskPreviewSlotIndex: Int = 0
 ): Bitmap {
-    val hasPoint = config.hasEffect || (config.isActive && maskPreview)
+    val activeMaskSlot = if (maskPreview) MultiSlotColorHelper.getSlot(config, maskPreviewSlotIndex) else config
+    val hasPoint = config.hasEffect || (activeMaskSlot.isActive && maskPreview)
     val isColorPop = config.colorPop
     val hasBandMod = colorBands.hasBandModification
     val hasZones = colorBands.colorZones.isModified
@@ -2687,7 +2694,7 @@ internal fun applyTargetedHslToBitmap(
                     val origR = rf
                     val origG = gf
                     val origB = bf
-                    val weight = ParametricMaskMath.computeEffectiveMaskWeight(hVal, sVal, lVal, config) * spatialW
+                    val weight = ParametricMaskMath.computeEffectiveMaskWeight(hVal, sVal, lVal, activeMaskSlot) * spatialW
 
                     if (maskPreview) {
                         val mLuma = (0.2126f * origR + 0.7152f * origG + 0.0722f * origB).coerceIn(0f, 1f)
@@ -3530,12 +3537,14 @@ private fun updateTextureViewShader(
     activeLut: CubeLutData? = null,
     lutIntensity: Float = 1f,
     splitWipePos: Float = -1f,
-    maskPreview: Boolean = false
+    maskPreview: Boolean = false,
+    maskPreviewSlotIndex: Int = 0
 ) {
     if (view == null) return
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !forceGlPipeline) {
         try {
-            val activeMaskPreview = !bypass && config.isActive && maskPreview
+            val activeMaskSlot = if (maskPreview) MultiSlotColorHelper.getSlot(config, maskPreviewSlotIndex) else config
+            val activeMaskPreview = !bypass && activeMaskSlot.isActive && maskPreview
             val hasPoint = !bypass && (config.hasEffect || activeMaskPreview)
             val hasBandMod = !bypass && colorBands.hasBandModification
             val hasZones = !bypass && colorBands.colorZones.isModified
@@ -3597,17 +3606,18 @@ private fun updateTextureViewShader(
             shader.setFloatUniform("uLutIntensity", if (hasLut) lutIntensity.coerceIn(0f, 1f) else 0.0f)
             shader.setFloatUniform("uSplitWipePos", if (!bypass) splitWipePos else -1.0f)
 
+            val slot0UniformSrc = if (activeMaskPreview) activeMaskSlot else config
             shader.setFloatUniform("uChannelSwap", if (activeSwap) 1.0f else 0.0f)
-            shader.setFloatUniform("uTargetHue", config.targetHue)
+            shader.setFloatUniform("uTargetHue", slot0UniformSrc.targetHue)
             shader.setFloatUniform(
                 "uHueBounds",
-                config.effectiveHueWidthLow,
-                config.effectiveHueWidthHigh,
-                config.effectiveHueFeatherLow,
-                config.effectiveHueFeatherHigh
+                slot0UniformSrc.effectiveHueWidthLow,
+                slot0UniformSrc.effectiveHueWidthHigh,
+                slot0UniformSrc.effectiveHueFeatherLow,
+                slot0UniformSrc.effectiveHueFeatherHigh
             )
-            shader.setFloatUniform("uSatLumMask", config.satMin, config.satMax, config.lumMin, config.lumMax)
-            shader.setFloatUniform("uSatLumFeather", config.satFeather, config.lumFeather)
+            shader.setFloatUniform("uSatLumMask", slot0UniformSrc.satMin, slot0UniformSrc.satMax, slot0UniformSrc.lumMin, slot0UniformSrc.lumMax)
+            shader.setFloatUniform("uSatLumFeather", slot0UniformSrc.satFeather, slot0UniformSrc.lumFeather)
             shader.setFloatUniform("uDeltaHue", config.deltaHue)
             shader.setFloatUniform("uDeltaSat", config.deltaSat)
             shader.setFloatUniform("uDeltaLum", config.deltaLum)
@@ -3615,9 +3625,9 @@ private fun updateTextureViewShader(
             shader.setFloatUniform("uMaskPreview", if (activeMaskPreview) 1.0f else 0.0f)
             shader.setFloatUniform(
                 "uPointModifiers",
-                if (config.invertMask) 1.0f else 0.0f,
-                if (config.skinProtect) 1.0f else 0.0f,
-                config.uniformity.coerceIn(0f, 1f)
+                if (slot0UniformSrc.invertMask) 1.0f else 0.0f,
+                if (slot0UniformSrc.skinProtect) 1.0f else 0.0f,
+                slot0UniformSrc.uniformity.coerceIn(0f, 1f)
             )
             shader.setFloatUniform("uPerceptualMode", if (config.perceptualMode) 1.0f else 0.0f)
             shader.setFloatUniform(
@@ -3684,7 +3694,8 @@ private fun updateTextureViewShader(
             activeLut = activeLut,
             lutIntensity = lutIntensity,
             splitWipePos = splitWipePos,
-            maskPreview = maskPreview
+            maskPreview = maskPreview,
+            maskPreviewSlotIndex = maskPreviewSlotIndex
         )
     }
 }
@@ -4906,7 +4917,8 @@ fun CameraScreen(
         videoFps,
         stabilizationEnabled,
         processZeroEnabled,
-        isMaskPreviewActive
+        isMaskPreviewActive,
+        activeColorSlotIndex
     ) {
         val effectiveLookGrade = ProcessZeroEngine.resolveEffectiveLookGrade(activeLookGrade, processZeroEnabled)
         holder.currentTargetedColor = targetedColorConfig
@@ -4940,7 +4952,8 @@ fun CameraScreen(
             activeLut = activeLut,
             lutIntensity = lutIntensity,
             splitWipePos = if (splitWipeActive) splitWipePos else -1f,
-            maskPreview = isMaskPreviewActive
+            maskPreview = isMaskPreviewActive,
+            maskPreviewSlotIndex = activeColorSlotIndex
         )
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && preTiramisuGlRenderer.isFailed && !shownPreTiramisuHslNotice && (!isAutoMode || applyShaderInAuto)) {
             val hasGrading = effectiveLookGrade.isActive || channelSwapEnabled || colorBandsConfig.hasAnyModification ||
@@ -7936,7 +7949,8 @@ fun CameraScreen(
                                                     activeLut = activeLut,
                                                     lutIntensity = lutIntensity,
                                                     splitWipePos = if (splitWipeActive) splitWipePos else -1f,
-                                                    maskPreview = isMaskPreviewActive
+                                                    maskPreview = isMaskPreviewActive,
+                                                    maskPreviewSlotIndex = slotIdx
                                                 )
                                                 showStatus(context.getString(R.string.status_color_picked, getHueName(context, hslSample[0])))
                                             } finally {
@@ -10124,6 +10138,11 @@ fun CameraScreen(
 
                                         ColorPanelMode.PIPET -> {
                                             if (targetedColorConfig.isActive) {
+                                                val proSlotIdx = activeColorSlotIndex.coerceIn(0, (MultiSlotColorHelper.slotCount(targetedColorConfig) - 1).coerceAtLeast(0))
+                                                val proActiveSlot = MultiSlotColorHelper.getSlot(targetedColorConfig, proSlotIdx)
+                                                fun updateProActiveSlot(updated: TargetedColorConfig) {
+                                                    targetedColorConfig = MultiSlotColorHelper.updateSlot(targetedColorConfig, proSlotIdx, updated)
+                                                }
                                                 // Noktasal renk başlığı + genişlik + yeniden seç + kaldır
                                                 Row(
                                                     modifier = Modifier
@@ -10132,8 +10151,8 @@ fun CameraScreen(
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.SpaceBetween
                                                 ) {
-                                                    val shiftedHue = (((targetedColorConfig.targetHue + targetedColorConfig.deltaHue) % 360f + 360f) % 360f).coerceIn(0f, 359.99f)
-                                                    val hasHueShift = abs(targetedColorConfig.deltaHue) > 1f
+                                                    val shiftedHue = (((proActiveSlot.targetHue + proActiveSlot.deltaHue) % 360f + 360f) % 360f).coerceIn(0f, 359.99f)
+                                                    val hasHueShift = abs(proActiveSlot.deltaHue) > 1f
                                                     Row(
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.spacedBy(4.dp),
@@ -10143,14 +10162,14 @@ fun CameraScreen(
                                                             modifier = Modifier
                                                                 .size(13.dp)
                                                                 .clip(CircleShape)
-                                                                .background(Color(targetedColorConfig.previewColorInt))
+                                                                .background(Color(proActiveSlot.previewColorInt))
                                                                 .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
                                                         )
                                                         if (hasHueShift) {
                                                             val shiftedColor = Color.hsv(
                                                                 hue = shiftedHue,
-                                                                saturation = (targetedColorConfig.targetSat * (1f + targetedColorConfig.deltaSat)).coerceIn(0.35f, 1f),
-                                                                value = (targetedColorConfig.targetLum + targetedColorConfig.deltaLum * 0.45f).coerceIn(0.35f, 1f)
+                                                                saturation = (proActiveSlot.targetSat * (1f + proActiveSlot.deltaSat)).coerceIn(0.35f, 1f),
+                                                                value = (proActiveSlot.targetLum + proActiveSlot.deltaLum * 0.45f).coerceIn(0.35f, 1f)
                                                             )
                                                             Text(
                                                                 text = "→",
@@ -10167,14 +10186,14 @@ fun CameraScreen(
                                                         }
                                                         Text(
                                                             text = when {
-                                                                targetedColorConfig.colorPop && hasHueShift ->
+                                                                proActiveSlot.colorPop && hasHueShift ->
                                                                     "${stringResource(R.string.color_pop_label)} · ${getHueName(context, shiftedHue)}"
-                                                                targetedColorConfig.colorPop ->
-                                                                    "${stringResource(R.string.color_pop_label)} · ${getHueName(context, targetedColorConfig.targetHue)}"
+                                                                proActiveSlot.colorPop ->
+                                                                    "${stringResource(R.string.color_pop_label)} · ${getHueName(context, proActiveSlot.targetHue)}"
                                                                 hasHueShift ->
                                                                     getHueName(context, shiftedHue)
                                                                 else ->
-                                                                    "${getHueName(context, targetedColorConfig.targetHue)} (${targetedColorConfig.targetHue.toInt()}°)"
+                                                                    "${getHueName(context, proActiveSlot.targetHue)} (${proActiveSlot.targetHue.toInt()}°)"
                                                             },
                                                             color = IrPalette.IrTeal,
                                                             fontSize = 11.sp,
@@ -10188,11 +10207,11 @@ fun CameraScreen(
                                                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                                                     ) {
                                                         ParametricMaskPresetChips(
-                                                            targetedColor = targetedColorConfig,
+                                                            targetedColor = proActiveSlot,
                                                             isFineExpanded = isProFineRangeExpanded,
                                                             accentColor = IrPalette.IrAmber,
                                                             onSelectPreset = { w, f ->
-                                                                targetedColorConfig = targetedColorConfig.withSymmetricHuePreset(w, f)
+                                                                updateProActiveSlot(proActiveSlot.withSymmetricHuePreset(w, f))
                                                             },
                                                             onToggleFine = {
                                                                 isProFineRangeExpanded = !isProFineRangeExpanded
@@ -10234,7 +10253,7 @@ fun CameraScreen(
 
                                                 ProPhase3SlotsAndToolsBar(
                                                     rootConfig = targetedColorConfig,
-                                                    activeSlotIndex = activeColorSlotIndex.coerceIn(0, (MultiSlotColorHelper.slotCount(targetedColorConfig) - 1).coerceAtLeast(0)),
+                                                    activeSlotIndex = proSlotIdx,
                                                     pipetteMode = smartPipetteMode,
                                                     enabled = cameraReady,
                                                     onSelectSlot = { activeColorSlotIndex = it },
@@ -10249,13 +10268,7 @@ fun CameraScreen(
                                                         activeColorSlotIndex = nextIdx
                                                     },
                                                     onTogglePerceptual = {
-                                                        val sIdx = activeColorSlotIndex.coerceIn(0, (MultiSlotColorHelper.slotCount(targetedColorConfig) - 1).coerceAtLeast(0))
-                                                        val cur = MultiSlotColorHelper.getSlot(targetedColorConfig, sIdx)
-                                                        targetedColorConfig = MultiSlotColorHelper.updateSlot(
-                                                            targetedColorConfig,
-                                                            sIdx,
-                                                            cur.copy(perceptualMode = !cur.perceptualMode)
-                                                        )
+                                                        updateProActiveSlot(proActiveSlot.copy(perceptualMode = !proActiveSlot.perceptualMode))
                                                     },
                                                     onSelectPipetteMode = { mode ->
                                                         smartPipetteMode = mode
@@ -10270,21 +10283,21 @@ fun CameraScreen(
 
                                                 AnimatedVisibility(visible = isProFineRangeExpanded) {
                                                     ParametricMaskEditor(
-                                                        targetedColor = targetedColorConfig,
+                                                        targetedColor = proActiveSlot,
                                                         hueBins = liveHistogram.hueBins,
                                                         enabled = cameraReady,
                                                         isMaskPreviewActive = isMaskPreviewActive,
                                                         onMaskPreviewChange = { isMaskPreviewActive = it },
-                                                        onUpdateTargetedColor = { targetedColorConfig = it },
+                                                        onUpdateTargetedColor = { updateProActiveSlot(it) },
                                                         onDraggingChange = { isAnySliderDragging = it }
                                                     )
                                                 }
 
                                                 ProColorSwapModifiersRow(
-                                                    targetedColor = targetedColorConfig,
+                                                    targetedColor = proActiveSlot,
                                                     enabled = cameraReady,
                                                     onDraggingChange = { isAnySliderDragging = it },
-                                                    onUpdateTargetedColor = { targetedColorConfig = it }
+                                                    onUpdateTargetedColor = { updateProActiveSlot(it) }
                                                 )
 
                                                 SegmentedChoiceRow(
@@ -10311,17 +10324,19 @@ fun CameraScreen(
                                                     )
                                                 } else if (pipetteControlStyle == PipetteControlStyle.TABLE) {
                                                     ContinuousColorTablePad(
-                                                        targetedColor = targetedColorConfig,
+                                                        targetedColor = proActiveSlot,
                                                         enabled = cameraReady,
                                                         padHeight = 86.dp,
                                                         showQuickSwatches = true,
                                                         onDraggingChange = { isAnySliderDragging = it },
                                                         onToggleColorPop = {
-                                                            val nextPop = !targetedColorConfig.colorPop
-                                                            val nextSat = if (nextPop && targetedColorConfig.deltaSat <= -0.80f) 0f else targetedColorConfig.deltaSat
-                                                            targetedColorConfig = targetedColorConfig.copy(
-                                                                colorPop = nextPop,
-                                                                deltaSat = nextSat
+                                                            val nextPop = !proActiveSlot.colorPop
+                                                            val nextSat = if (nextPop && proActiveSlot.deltaSat <= -0.80f) 0f else proActiveSlot.deltaSat
+                                                            updateProActiveSlot(
+                                                                proActiveSlot.copy(
+                                                                    colorPop = nextPop,
+                                                                    deltaSat = nextSat
+                                                                )
                                                             )
                                                             showStatus(
                                                                 context.getString(
@@ -10330,29 +10345,33 @@ fun CameraScreen(
                                                             )
                                                         },
                                                         onResetAll = {
-                                                            targetedColorConfig = targetedColorConfig.copy(
-                                                                deltaHue = 0f,
-                                                                deltaSat = 0f,
-                                                                deltaLum = 0f,
-                                                                colorPop = false
+                                                            updateProActiveSlot(
+                                                                proActiveSlot.copy(
+                                                                    deltaHue = 0f,
+                                                                    deltaSat = 0f,
+                                                                    deltaLum = 0f,
+                                                                    colorPop = false
+                                                                )
                                                             )
                                                         },
                                                         onColorTransformChange = { dHue, dSat, dLum ->
-                                                            val clearPop = dSat <= -0.85f && targetedColorConfig.colorPop
-                                                            targetedColorConfig = targetedColorConfig.copy(
-                                                                deltaHue = dHue,
-                                                                deltaSat = dSat,
-                                                                deltaLum = dLum,
-                                                                colorPop = if (clearPop) false else targetedColorConfig.colorPop
+                                                            val clearPop = dSat <= -0.85f && proActiveSlot.colorPop
+                                                            updateProActiveSlot(
+                                                                proActiveSlot.copy(
+                                                                    deltaHue = dHue,
+                                                                    deltaSat = dSat,
+                                                                    deltaLum = dLum,
+                                                                    colorPop = if (clearPop) false else proActiveSlot.colorPop
+                                                                )
                                                             )
                                                         }
                                                     )
                                                 } else {
                                                 SegmentedChoiceRow(
                                                     options = listOf(
-                                                        PointColorSubSlider.TON to "${stringResource(R.string.sub_tint)} · ${formatSigned(targetedColorConfig.deltaHue)}°",
-                                                        PointColorSubSlider.DOYGUNLUK to "${stringResource(R.string.sub_sat_short)} · ${formatSigned(targetedColorConfig.deltaSat * 100f)}%",
-                                                        PointColorSubSlider.PARLAKLIK to "${stringResource(R.string.sub_lum_short)} · ${formatSigned(targetedColorConfig.deltaLum * 100f)}%"
+                                                        PointColorSubSlider.TON to "${stringResource(R.string.sub_tint)} · ${formatSigned(proActiveSlot.deltaHue)}°",
+                                                        PointColorSubSlider.DOYGUNLUK to "${stringResource(R.string.sub_sat_short)} · ${formatSigned(proActiveSlot.deltaSat * 100f)}%",
+                                                        PointColorSubSlider.PARLAKLIK to "${stringResource(R.string.sub_lum_short)} · ${formatSigned(proActiveSlot.deltaLum * 100f)}%"
                                                     ),
                                                     selected = activePointColorSubSlider,
                                                     enabled = cameraReady,
@@ -10362,8 +10381,8 @@ fun CameraScreen(
 
                                                 when (activePointColorSubSlider) {
                                                     PointColorSubSlider.TON -> {
-                                                        val hueSpectrumColors = remember(targetedColorConfig.targetHue) {
-                                                            val base = targetedColorConfig.targetHue
+                                                        val hueSpectrumColors = remember(proActiveSlot.targetHue) {
+                                                            val base = proActiveSlot.targetHue
                                                             List(9) { idx ->
                                                                 val offset = -180f + idx * 45f
                                                                 val h = (((base + offset) % 360f + 360f) % 360f).coerceIn(0f, 359.99f)
@@ -10372,9 +10391,9 @@ fun CameraScreen(
                                                         }
                                                         ProGradientSliderRow(
                                                             label = stringResource(R.string.slider_point_hue),
-                                                            valueBadge = "${formatSigned(targetedColorConfig.deltaHue)}°",
-                                                            isModified = abs(targetedColorConfig.deltaHue) > 0.5f,
-                                                            value = targetedColorConfig.deltaHue,
+                                                            valueBadge = "${formatSigned(proActiveSlot.deltaHue)}°",
+                                                            isModified = abs(proActiveSlot.deltaHue) > 0.5f,
+                                                            value = proActiveSlot.deltaHue,
                                                             defaultValue = 0f,
                                                             snapTolerance = 5f,
                                                             valueRange = -180f..180f,
@@ -10382,30 +10401,34 @@ fun CameraScreen(
                                                             gradient = Brush.horizontalGradient(hueSpectrumColors),
                                                             onDraggingChange = { isAnySliderDragging = it },
                                                             onStepMinus = {
-                                                                targetedColorConfig = targetedColorConfig.copy(
-                                                                    deltaHue = (targetedColorConfig.deltaHue - 10f).coerceIn(-180f, 180f)
+                                                                updateProActiveSlot(
+                                                                    proActiveSlot.copy(
+                                                                        deltaHue = (proActiveSlot.deltaHue - 10f).coerceIn(-180f, 180f)
+                                                                    )
                                                                 )
                                                             },
                                                             onStepPlus = {
-                                                                targetedColorConfig = targetedColorConfig.copy(
-                                                                    deltaHue = (targetedColorConfig.deltaHue + 10f).coerceIn(-180f, 180f)
+                                                                updateProActiveSlot(
+                                                                    proActiveSlot.copy(
+                                                                        deltaHue = (proActiveSlot.deltaHue + 10f).coerceIn(-180f, 180f)
+                                                                    )
                                                                 )
                                                             },
                                                             onReset = {
-                                                                targetedColorConfig = targetedColorConfig.copy(deltaHue = 0f)
+                                                                updateProActiveSlot(proActiveSlot.copy(deltaHue = 0f))
                                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                             },
                                                             onValueChange = {
-                                                                targetedColorConfig = targetedColorConfig.copy(deltaHue = it)
+                                                                updateProActiveSlot(proActiveSlot.copy(deltaHue = it))
                                                             }
                                                         )
                                                     }
 
                                                     PointColorSubSlider.DOYGUNLUK -> ProGradientSliderRow(
                                                         label = stringResource(R.string.slider_point_sat),
-                                                        valueBadge = "${formatSigned(targetedColorConfig.deltaSat * 100f)}%",
-                                                        isModified = abs(targetedColorConfig.deltaSat) > 0.02f,
-                                                        value = targetedColorConfig.deltaSat,
+                                                        valueBadge = "${formatSigned(proActiveSlot.deltaSat * 100f)}%",
+                                                        isModified = abs(proActiveSlot.deltaSat) > 0.02f,
+                                                        value = proActiveSlot.deltaSat,
                                                         defaultValue = 0f,
                                                         snapTolerance = 0.05f,
                                                         valueRange = -1.0f..1.0f,
@@ -10415,29 +10438,33 @@ fun CameraScreen(
                                                         ),
                                                         onDraggingChange = { isAnySliderDragging = it },
                                                         onStepMinus = {
-                                                            targetedColorConfig = targetedColorConfig.copy(
-                                                                deltaSat = (targetedColorConfig.deltaSat - 0.05f).coerceIn(-1.0f, 1.0f)
+                                                            updateProActiveSlot(
+                                                                proActiveSlot.copy(
+                                                                    deltaSat = (proActiveSlot.deltaSat - 0.05f).coerceIn(-1.0f, 1.0f)
+                                                                )
                                                             )
                                                         },
                                                         onStepPlus = {
-                                                            targetedColorConfig = targetedColorConfig.copy(
-                                                                deltaSat = (targetedColorConfig.deltaSat + 0.05f).coerceIn(-1.0f, 1.0f)
+                                                            updateProActiveSlot(
+                                                                proActiveSlot.copy(
+                                                                    deltaSat = (proActiveSlot.deltaSat + 0.05f).coerceIn(-1.0f, 1.0f)
+                                                                )
                                                             )
                                                         },
                                                         onReset = {
-                                                            targetedColorConfig = targetedColorConfig.copy(deltaSat = 0f)
+                                                            updateProActiveSlot(proActiveSlot.copy(deltaSat = 0f))
                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                         },
                                                         onValueChange = {
-                                                            targetedColorConfig = targetedColorConfig.copy(deltaSat = it)
+                                                            updateProActiveSlot(proActiveSlot.copy(deltaSat = it))
                                                         }
                                                     )
 
                                                     PointColorSubSlider.PARLAKLIK -> ProGradientSliderRow(
                                                         label = stringResource(R.string.slider_point_lum),
-                                                        valueBadge = "${formatSigned(targetedColorConfig.deltaLum * 100f)}%",
-                                                        isModified = abs(targetedColorConfig.deltaLum) > 0.02f,
-                                                        value = targetedColorConfig.deltaLum,
+                                                        valueBadge = "${formatSigned(proActiveSlot.deltaLum * 100f)}%",
+                                                        isModified = abs(proActiveSlot.deltaLum) > 0.02f,
+                                                        value = proActiveSlot.deltaLum,
                                                         defaultValue = 0f,
                                                         snapTolerance = 0.05f,
                                                         valueRange = -1.0f..1.0f,
@@ -10447,21 +10474,25 @@ fun CameraScreen(
                                                         ),
                                                         onDraggingChange = { isAnySliderDragging = it },
                                                         onStepMinus = {
-                                                            targetedColorConfig = targetedColorConfig.copy(
-                                                                deltaLum = (targetedColorConfig.deltaLum - 0.05f).coerceIn(-1.0f, 1.0f)
+                                                            updateProActiveSlot(
+                                                                proActiveSlot.copy(
+                                                                    deltaLum = (proActiveSlot.deltaLum - 0.05f).coerceIn(-1.0f, 1.0f)
+                                                                )
                                                             )
                                                         },
                                                         onStepPlus = {
-                                                            targetedColorConfig = targetedColorConfig.copy(
-                                                                deltaLum = (targetedColorConfig.deltaLum + 0.05f).coerceIn(-1.0f, 1.0f)
+                                                            updateProActiveSlot(
+                                                                proActiveSlot.copy(
+                                                                    deltaLum = (proActiveSlot.deltaLum + 0.05f).coerceIn(-1.0f, 1.0f)
+                                                                )
                                                             )
                                                         },
                                                         onReset = {
-                                                            targetedColorConfig = targetedColorConfig.copy(deltaLum = 0f)
+                                                            updateProActiveSlot(proActiveSlot.copy(deltaLum = 0f))
                                                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                         },
                                                         onValueChange = {
-                                                            targetedColorConfig = targetedColorConfig.copy(deltaLum = it)
+                                                            updateProActiveSlot(proActiveSlot.copy(deltaLum = it))
                                                         }
                                                     )
                                                 }

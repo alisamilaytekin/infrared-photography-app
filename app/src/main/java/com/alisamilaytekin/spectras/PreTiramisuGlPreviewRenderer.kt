@@ -122,9 +122,11 @@ internal data class GlesUniformSnapshot(
             activeLut: CubeLutData? = null,
             lutIntensity: Float = 1f,
             splitWipePos: Float = -1f,
-            maskPreview: Boolean = false
+            maskPreview: Boolean = false,
+            maskPreviewSlotIndex: Int = 0
         ): GlesUniformSnapshot {
-            val activeMaskPreview = !bypass && config.isActive && maskPreview
+            val activeMaskSlot = if (maskPreview) MultiSlotColorHelper.getSlot(config, maskPreviewSlotIndex) else config
+            val activeMaskPreview = !bypass && activeMaskSlot.isActive && maskPreview
             val hasPoint = config.hasEffect || activeMaskPreview
             val hasBandMod = colorBands.hasBandModification
             val hasZones = colorBands.colorZones.isModified
@@ -146,6 +148,7 @@ internal data class GlesUniformSnapshot(
             val curveBmp = if (hasCurve) CurveTextureCache.getOrBuildCurveBitmap(lookGrade.toneCurve) else null
             val zonesKey = if (hasZones) colorBands.colorZones.cacheKey else 0
             val zonesBmp = if (hasZones) ColorZonesTextureCache.getOrBuildZonesBitmap(colorBands.colorZones) else null
+            val slot0Src = if (activeMaskPreview) activeMaskSlot else config
 
             return GlesUniformSnapshot(
                 bypass = bypass,
@@ -187,25 +190,25 @@ internal data class GlesUniformSnapshot(
                 dateStampEnabled = lookGrade.dateStampEnabled,
                 channelSwap = channelSwap,
                 hasPoint = hasPoint,
-                targetHue = config.targetHue,
-                hueWidthLow = config.effectiveHueWidthLow,
-                hueWidthHigh = config.effectiveHueWidthHigh,
-                hueFeatherLow = config.effectiveHueFeatherLow,
-                hueFeatherHigh = config.effectiveHueFeatherHigh,
-                satMin = config.satMin,
-                satMax = config.satMax,
-                satFeather = config.satFeather,
-                lumMin = config.lumMin,
-                lumMax = config.lumMax,
-                lumFeather = config.lumFeather,
+                targetHue = slot0Src.targetHue,
+                hueWidthLow = slot0Src.effectiveHueWidthLow,
+                hueWidthHigh = slot0Src.effectiveHueWidthHigh,
+                hueFeatherLow = slot0Src.effectiveHueFeatherLow,
+                hueFeatherHigh = slot0Src.effectiveHueFeatherHigh,
+                satMin = slot0Src.satMin,
+                satMax = slot0Src.satMax,
+                satFeather = slot0Src.satFeather,
+                lumMin = slot0Src.lumMin,
+                lumMax = slot0Src.lumMax,
+                lumFeather = slot0Src.lumFeather,
                 deltaHue = config.deltaHue,
                 deltaSat = config.deltaSat,
                 deltaLum = config.deltaLum,
                 colorPop = config.colorPop,
                 maskPreview = activeMaskPreview,
-                invertMask = config.invertMask,
-                skinProtect = config.skinProtect,
-                uniformity = config.uniformity.coerceIn(0f, 1f),
+                invertMask = slot0Src.invertMask,
+                skinProtect = slot0Src.skinProtect,
+                uniformity = slot0Src.uniformity.coerceIn(0f, 1f),
                 perceptualMode = config.perceptualMode,
                 spatialCenterX = config.spatialCenterX,
                 spatialCenterY = config.spatialCenterY,
@@ -234,7 +237,8 @@ internal data class GlesUniformSnapshot(
             activeLut: CubeLutData? = null,
             lutIntensity: Float = 1f,
             splitWipePos: Float = -1f,
-            maskPreview: Boolean = false
+            maskPreview: Boolean = false,
+            maskPreviewSlotIndex: Int = 0
         ): GlesUniformSnapshot {
             val base = fromCameraParams(
                 config = config.targetedColor,
@@ -246,7 +250,8 @@ internal data class GlesUniformSnapshot(
                 activeLut = activeLut,
                 lutIntensity = lutIntensity,
                 splitWipePos = splitWipePos,
-                maskPreview = maskPreview
+                maskPreview = maskPreview,
+                maskPreviewSlotIndex = maskPreviewSlotIndex
             )
             val temp = ((config.kelvin - 5500f) / 4500f).coerceIn(-0.95f, 1.0f)
             val tintN = (config.tint / 100f).coerceIn(-1.0f, 1.0f)
@@ -1378,7 +1383,8 @@ internal class GlesGradingShaderProgram {
                     float spatialW = 1.0;
                     if (abs(uSpatialMode) > 0.5) {
                         float aspS = uTexelSize.y / max(uTexelSize.x, 0.00001);
-                        vec2 dS = (vTexCoord - uSpatialMask.xy) * vec2(aspS, 1.0);
+                        vec2 screenUv = vec2(vFrameUv.x, 1.0 - vFrameUv.y);
+                        vec2 dS = (screenUv - uSpatialMask.xy) * vec2(aspS, 1.0);
                         float distS = length(dS);
                         spatialW = 1.0 - smoothstep(uSpatialMask.z, uSpatialMask.z + max(uSpatialMask.w, 0.01), distS);
                         if (uSpatialMode < 0.0) spatialW = 1.0 - spatialW;
@@ -1568,7 +1574,8 @@ internal class PreTiramisuGlPreviewRenderer {
         activeLut: CubeLutData? = null,
         lutIntensity: Float = 1f,
         splitWipePos: Float = -1f,
-        maskPreview: Boolean = false
+        maskPreview: Boolean = false,
+        maskPreviewSlotIndex: Int = 0
     ) {
         if (isReleased || isFailed) return
         snapshot = GlesUniformSnapshot.fromCameraParams(
@@ -1581,7 +1588,8 @@ internal class PreTiramisuGlPreviewRenderer {
             activeLut = activeLut,
             lutIntensity = lutIntensity,
             splitWipePos = splitWipePos,
-            maskPreview = maskPreview
+            maskPreview = maskPreview,
+            maskPreviewSlotIndex = maskPreviewSlotIndex
         )
         glHandler.removeCallbacks(redrawRunnable)
         glHandler.post(redrawRunnable)
@@ -1593,7 +1601,8 @@ internal class PreTiramisuGlPreviewRenderer {
         activeLut: CubeLutData? = null,
         lutIntensity: Float = 1f,
         splitWipePos: Float = -1f,
-        maskPreview: Boolean = false
+        maskPreview: Boolean = false,
+        maskPreviewSlotIndex: Int = 0
     ) {
         if (isReleased || isFailed) return
         snapshot = GlesUniformSnapshot.fromPhotoEditConfig(
@@ -1602,7 +1611,8 @@ internal class PreTiramisuGlPreviewRenderer {
             activeLut = activeLut,
             lutIntensity = lutIntensity,
             splitWipePos = splitWipePos,
-            maskPreview = maskPreview
+            maskPreview = maskPreview,
+            maskPreviewSlotIndex = maskPreviewSlotIndex
         )
         glHandler.removeCallbacks(redrawRunnable)
         glHandler.post(redrawRunnable)

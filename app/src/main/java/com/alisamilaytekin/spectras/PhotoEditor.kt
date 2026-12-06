@@ -155,6 +155,7 @@ private const val EDITOR_FULL_SKSL = """
     uniform shader uCurveLut;
     uniform shader uZonesLut;
     uniform vec2 uResolution;
+    uniform vec4 uImageBounds;
     uniform vec3 uWbGains;
     uniform float uExposureScale;
     uniform float uContrast;
@@ -652,9 +653,9 @@ private const val EDITOR_FULL_SKSL = """
             }
             float spatialW = 1.0;
             if (abs(uSpatialMode) > 0.5) {
-                vec2 safeResS = max(uResolution, vec2(1.0, 1.0));
-                vec2 uvS = fragCoord / safeResS;
-                vec2 dS = (uvS - uSpatialMask.xy) * vec2(safeResS.x / safeResS.y, 1.0);
+                vec2 safeDrawS = max(uImageBounds.zw, vec2(1.0, 1.0));
+                vec2 uvS = (fragCoord - uImageBounds.xy) / safeDrawS;
+                vec2 dS = (uvS - uSpatialMask.xy) * vec2(safeDrawS.x / safeDrawS.y, 1.0);
                 float distS = length(dS);
                 spatialW = 1.0 - smoothstep(uSpatialMask.z, uSpatialMask.z + max(uSpatialMask.w, 0.01), distS);
                 if (uSpatialMode < 0.0) spatialW = 1.0 - spatialW;
@@ -776,14 +777,16 @@ internal fun updateEditorImageViewShader(
     activeLut: CubeLutData? = null,
     lutIntensity: Float = 1f,
     splitWipePos: Float = -1f,
-    maskPreview: Boolean = false
+    maskPreview: Boolean = false,
+    maskPreviewSlotIndex: Int = 0
 ) {
     if (view == null) return
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         try {
             val hasLut = activeLut != null && lutIntensity > 0.004f
             val hasWipe = splitWipePos in 0.01f..0.99f
-            val activeMaskPreview = !bypass && config.targetedColor.isActive && maskPreview
+            val activeMaskSlot = if (maskPreview) MultiSlotColorHelper.getSlot(config.targetedColor, maskPreviewSlotIndex) else config.targetedColor
+            val activeMaskPreview = !bypass && activeMaskSlot.isActive && maskPreview
             if (bypass || (!config.hasAnyEdit && !hasLut && !hasWipe && !activeMaskPreview)) {
                 view.setRenderEffect(null)
                 return
@@ -805,14 +808,26 @@ internal fun updateEditorImageViewShader(
                 if (hasZones) ColorZonesTextureCache.createAgslZonesShader(config.colorBands.colorZones)
                 else ColorZonesTextureCache.DUMMY_ZONES_SHADER
             )
-            shader.setFloatUniform(
-                "uResolution",
-                view.width.coerceAtLeast(1).toFloat(),
-                view.height.coerceAtLeast(1).toFloat()
-            )
+            val viewW = view.width.coerceAtLeast(1).toFloat()
+            val viewH = view.height.coerceAtLeast(1).toFloat()
+            shader.setFloatUniform("uResolution", viewW, viewH)
+            val dr = view.drawable
+            val bmpW = (dr?.intrinsicWidth ?: 0).toFloat()
+            val bmpH = (dr?.intrinsicHeight ?: 0).toFloat()
+            if (bmpW > 0f && bmpH > 0f) {
+                val scale = minOf(viewW / bmpW, viewH / bmpH)
+                val drawW = (bmpW * scale).coerceAtLeast(1f)
+                val drawH = (bmpH * scale).coerceAtLeast(1f)
+                val left = (viewW - drawW) * 0.5f
+                val top = (viewH - drawH) * 0.5f
+                shader.setFloatUniform("uImageBounds", left, top, drawW, drawH)
+            } else {
+                shader.setFloatUniform("uImageBounds", 0f, 0f, viewW, viewH)
+            }
             val (rG, gG, bG) = computeEditorWbGains(config.kelvin, config.tint)
             val evScale = 2.0f.pow(config.exposureEv)
             val pt = config.targetedColor
+            val slot0Src = if (activeMaskPreview) activeMaskSlot else pt
             val hasPoint = pt.hasEffect || activeMaskPreview
             val (lWbR, lWbG, lWbB) = if (hasLook) computeLookWbGains(lg.tempShift, lg.tintShift) else Triple(1f, 1f, 1f)
             val hasSplit = hasLook && lg.hasSplitToning
@@ -850,16 +865,16 @@ internal fun updateEditorImageViewShader(
             shader.setFloatUniform("uLutIntensity", if (hasLut) lutIntensity.coerceIn(0f, 1f) else 0.0f)
             shader.setFloatUniform("uSplitWipePos", splitWipePos)
             shader.setFloatUniform("uChannelSwap", if (config.channelSwap) 1.0f else 0.0f)
-            shader.setFloatUniform("uTargetHue", pt.targetHue)
+            shader.setFloatUniform("uTargetHue", slot0Src.targetHue)
             shader.setFloatUniform(
                 "uHueBounds",
-                pt.effectiveHueWidthLow,
-                pt.effectiveHueWidthHigh,
-                pt.effectiveHueFeatherLow,
-                pt.effectiveHueFeatherHigh
+                slot0Src.effectiveHueWidthLow,
+                slot0Src.effectiveHueWidthHigh,
+                slot0Src.effectiveHueFeatherLow,
+                slot0Src.effectiveHueFeatherHigh
             )
-            shader.setFloatUniform("uSatLumMask", pt.satMin, pt.satMax, pt.lumMin, pt.lumMax)
-            shader.setFloatUniform("uSatLumFeather", pt.satFeather, pt.lumFeather)
+            shader.setFloatUniform("uSatLumMask", slot0Src.satMin, slot0Src.satMax, slot0Src.lumMin, slot0Src.lumMax)
+            shader.setFloatUniform("uSatLumFeather", slot0Src.satFeather, slot0Src.lumFeather)
             shader.setFloatUniform("uDeltaHue", pt.deltaHue)
             shader.setFloatUniform("uDeltaSat", pt.deltaSat)
             shader.setFloatUniform("uDeltaLum", pt.deltaLum)
@@ -867,9 +882,9 @@ internal fun updateEditorImageViewShader(
             shader.setFloatUniform("uMaskPreview", if (activeMaskPreview) 1.0f else 0.0f)
             shader.setFloatUniform(
                 "uPointModifiers",
-                if (pt.invertMask) 1.0f else 0.0f,
-                if (pt.skinProtect) 1.0f else 0.0f,
-                pt.uniformity.coerceIn(0f, 1f)
+                if (slot0Src.invertMask) 1.0f else 0.0f,
+                if (slot0Src.skinProtect) 1.0f else 0.0f,
+                slot0Src.uniformity.coerceIn(0f, 1f)
             )
             shader.setFloatUniform("uPerceptualMode", if (pt.perceptualMode) 1.0f else 0.0f)
             shader.setFloatUniform(
@@ -931,11 +946,13 @@ internal fun applyFullPhotoEditToBitmap(
     activeLut: CubeLutData? = null,
     lutIntensity: Float = 1f,
     bakeDateStamp: Boolean = true,
-    maskPreview: Boolean = false
+    maskPreview: Boolean = false,
+    maskPreviewSlotIndex: Int = 0
 ): Bitmap {
     val work = source.copy(Bitmap.Config.ARGB_8888, true)
     val hasLut = activeLut != null && lutIntensity > 0.004f
-    val activeMaskPreview = config.targetedColor.isActive && maskPreview
+    val activeMaskSlot = if (maskPreview) MultiSlotColorHelper.getSlot(config.targetedColor, maskPreviewSlotIndex) else config.targetedColor
+    val activeMaskPreview = activeMaskSlot.isActive && maskPreview
     if (!config.hasAnyEdit && !hasLut && !config.lookGrade.dateStampEnabled && !activeMaskPreview) return work
 
     val (rG, gG, bG) = computeEditorWbGains(config.kelvin, config.tint)
@@ -1010,7 +1027,8 @@ internal fun applyFullPhotoEditToBitmap(
         activeLut = activeLut,
         lutIntensity = lutIntensity,
         bakeDateStamp = bakeDateStamp,
-        maskPreview = activeMaskPreview
+        maskPreview = activeMaskPreview,
+        maskPreviewSlotIndex = maskPreviewSlotIndex
     )
 }
 
@@ -2319,7 +2337,7 @@ internal fun PhotoEditorScreen(
     }
 
     // Real-time GPU shader on Android 13+ (API 33+)
-    LaunchedEffect(editConfig, isComparingOriginal, imageViewRef, sourcePreviewBitmap, activeLut, lutIntensity, splitWipeActive, splitWipePos, isVideoMedia, isMaskPreviewActive) {
+    LaunchedEffect(editConfig, isComparingOriginal, imageViewRef, sourcePreviewBitmap, activeLut, lutIntensity, splitWipeActive, splitWipePos, isVideoMedia, isMaskPreviewActive, activeStudioSlotIndex) {
         if (!isVideoMedia && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             updateEditorImageViewShader(
                 view = imageViewRef,
@@ -2328,13 +2346,14 @@ internal fun PhotoEditorScreen(
                 activeLut = activeLut,
                 lutIntensity = lutIntensity,
                 splitWipePos = if (splitWipeActive) splitWipePos else -1f,
-                maskPreview = isMaskPreviewActive
+                maskPreview = isMaskPreviewActive,
+                maskPreviewSlotIndex = activeStudioSlotIndex
             )
         }
     }
 
     // Live Video Studio GLES shader updates across all Android versions
-    LaunchedEffect(editConfig, isComparingOriginal, activeLut, lutIntensity, splitWipeActive, splitWipePos, isVideoMedia, isMaskPreviewActive) {
+    LaunchedEffect(editConfig, isComparingOriginal, activeLut, lutIntensity, splitWipeActive, splitWipePos, isVideoMedia, isMaskPreviewActive, activeStudioSlotIndex) {
         if (isVideoMedia) {
             videoGlRenderer.updateEditorUniforms(
                 config = editConfig,
@@ -2342,17 +2361,19 @@ internal fun PhotoEditorScreen(
                 activeLut = activeLut,
                 lutIntensity = lutIntensity,
                 splitWipePos = if (splitWipeActive) splitWipePos else -1f,
-                maskPreview = isMaskPreviewActive
+                maskPreview = isMaskPreviewActive,
+                maskPreviewSlotIndex = activeStudioSlotIndex
             )
         }
     }
 
     // Live CPU preview fallback for Android 5–12 (API 21–32) so EVERY phone sees live edits!
-    LaunchedEffect(editConfig, isComparingOriginal, sourcePreviewBitmap, activeLut, lutIntensity, isVideoMedia, isMaskPreviewActive) {
+    LaunchedEffect(editConfig, isComparingOriginal, sourcePreviewBitmap, activeLut, lutIntensity, isVideoMedia, isMaskPreviewActive, activeStudioSlotIndex) {
         if (!isVideoMedia && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             val src = sourcePreviewBitmap ?: return@LaunchedEffect
             val hasLut = activeLut != null && lutIntensity > 0.004f
-            val activeMask = editConfig.targetedColor.isActive && isMaskPreviewActive
+            val activeMaskSlot = if (isMaskPreviewActive) MultiSlotColorHelper.getSlot(editConfig.targetedColor, activeStudioSlotIndex) else editConfig.targetedColor
+            val activeMask = activeMaskSlot.isActive && isMaskPreviewActive
             if (isComparingOriginal || (!editConfig.hasAnyEdit && !hasLut && !activeMask)) {
                 fallbackRenderedBitmap = null
                 return@LaunchedEffect
@@ -2379,7 +2400,8 @@ internal fun PhotoEditorScreen(
                         activeLut = activeLut,
                         lutIntensity = lutIntensity,
                         bakeDateStamp = true,
-                        maskPreview = activeMask
+                        maskPreview = activeMask,
+                        maskPreviewSlotIndex = activeStudioSlotIndex
                     )
                     if (working !== src && working !== out) working.recycle()
                     out
@@ -3237,7 +3259,8 @@ internal fun PhotoEditorScreen(
                                             activeLut = activeLut,
                                             lutIntensity = lutIntensity,
                                             splitWipePos = if (splitWipeActive) splitWipePos else -1f,
-                                            maskPreview = isMaskPreviewActive
+                                            maskPreview = isMaskPreviewActive,
+                                            maskPreviewSlotIndex = activeStudioSlotIndex
                                         )
                                     }
                                 },
@@ -3280,8 +3303,22 @@ internal fun PhotoEditorScreen(
                     }
 
                     if (editConfig.targetedColor.spatialEnabled && !isComparingOriginal && !isPipetteActive && !isSpotWbActive) {
+                        val spatialMediaW = if (isVideoMedia) {
+                            studioVideoMeta?.width ?: previewBmp?.width ?: 1
+                        } else {
+                            previewBmp?.width ?: 1
+                        }
+                        val spatialMediaH = if (isVideoMedia) {
+                            studioVideoMeta?.height ?: previewBmp?.height ?: 1
+                        } else {
+                            previewBmp?.height ?: 1
+                        }
                         RadialSpatialMaskCanvasOverlay(
                             targetedColor = editConfig.targetedColor,
+                            bitmapWidth = spatialMediaW,
+                            bitmapHeight = spatialMediaH,
+                            canvasZoom = if (isVideoMedia) 1f else canvasZoom,
+                            canvasPan = if (isVideoMedia) Offset.Zero else canvasPan,
                             onMoveCenter = { nx, ny ->
                                 editConfig = editConfig.copy(
                                     targetedColor = editConfig.targetedColor.copy(
@@ -4316,8 +4353,15 @@ internal fun PhotoEditorScreen(
                                                     ColorPanelMode.PIPET -> {
                                                         val tc = editConfig.targetedColor
                                                         if (tc.isActive) {
-                                                            val shiftedHue = (((tc.targetHue + tc.deltaHue) % 360f + 360f) % 360f).coerceIn(0f, 359.99f)
-                                                            val hasShift = abs(tc.deltaHue) > 1f
+                                                            val studioSlotIdx = activeStudioSlotIndex.coerceIn(0, (MultiSlotColorHelper.slotCount(tc) - 1).coerceAtLeast(0))
+                                                            val studioActiveSlot = MultiSlotColorHelper.getSlot(tc, studioSlotIdx)
+                                                            fun updateStudioActiveSlot(updated: TargetedColorConfig) {
+                                                                editConfig = editConfig.copy(
+                                                                    targetedColor = MultiSlotColorHelper.updateSlot(tc, studioSlotIdx, updated)
+                                                                )
+                                                            }
+                                                            val shiftedHue = (((studioActiveSlot.targetHue + studioActiveSlot.deltaHue) % 360f + 360f) % 360f).coerceIn(0f, 359.99f)
+                                                            val hasShift = abs(studioActiveSlot.deltaHue) > 1f
                                                             Row(
                                                                 modifier = Modifier.fillMaxWidth().alpha(ghostChromeAlpha),
                                                                 verticalAlignment = Alignment.CenterVertically,
@@ -4332,14 +4376,14 @@ internal fun PhotoEditorScreen(
                                                                         modifier = Modifier
                                                                             .size(13.dp)
                                                                             .clip(CircleShape)
-                                                                            .background(Color(tc.previewColorInt))
+                                                                            .background(Color(studioActiveSlot.previewColorInt))
                                                                             .border(1.dp, Color.White.copy(alpha = 0.7f), CircleShape)
                                                                     )
                                                                     if (hasShift) {
                                                                         val sc = Color.hsv(
                                                                             hue = shiftedHue,
-                                                                            saturation = (tc.targetSat * (1f + tc.deltaSat)).coerceIn(0.35f, 1f),
-                                                                            value = (tc.targetLum + tc.deltaLum * 0.45f).coerceIn(0.35f, 1f)
+                                                                            saturation = (studioActiveSlot.targetSat * (1f + studioActiveSlot.deltaSat)).coerceIn(0.35f, 1f),
+                                                                            value = (studioActiveSlot.targetLum + studioActiveSlot.deltaLum * 0.45f).coerceIn(0.35f, 1f)
                                                                         )
                                                                         Text("→", color = IrPalette.TextSecondary, fontSize = 10.sp)
                                                                         Box(
@@ -4352,14 +4396,14 @@ internal fun PhotoEditorScreen(
                                                                     }
                                                                     Text(
                                                                         text = when {
-                                                                            tc.colorPop && hasShift ->
+                                                                            studioActiveSlot.colorPop && hasShift ->
                                                                                 "${stringResource(R.string.color_pop_label)} · ${getHueName(context, shiftedHue)}"
-                                                                            tc.colorPop ->
-                                                                                "${stringResource(R.string.color_pop_label)} · ${getHueName(context, tc.targetHue)}"
+                                                                            studioActiveSlot.colorPop ->
+                                                                                "${stringResource(R.string.color_pop_label)} · ${getHueName(context, studioActiveSlot.targetHue)}"
                                                                             hasShift ->
                                                                                 getHueName(context, shiftedHue)
                                                                             else ->
-                                                                                "${getHueName(context, tc.targetHue)} (${tc.targetHue.toInt()}°)"
+                                                                                "${getHueName(context, studioActiveSlot.targetHue)} (${studioActiveSlot.targetHue.toInt()}°)"
                                                                         },
                                                                         color = IrPalette.IrTeal,
                                                                         fontSize = 11.sp,
@@ -4373,21 +4417,19 @@ internal fun PhotoEditorScreen(
                                                                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                                                                 ) {
                                                                     ParametricMaskPresetChips(
-                                                                        targetedColor = tc,
+                                                                        targetedColor = studioActiveSlot,
                                                                         isFineExpanded = isFineRangeExpanded,
                                                                         showFineToggle = isStudioColorSwapProEnabled,
                                                                         accentColor = IrPalette.IrAmber,
                                                                         onSelectPreset = { w, f ->
-                                                                            editConfig = editConfig.copy(
-                                                                                targetedColor = tc.withSymmetricHuePreset(w, f)
-                                                                            )
+                                                                            updateStudioActiveSlot(studioActiveSlot.withSymmetricHuePreset(w, f))
                                                                         },
                                                                         onToggleFine = {
                                                                             isFineRangeExpanded = !isFineRangeExpanded
                                                                             if (!isFineRangeExpanded) isMaskPreviewActive = false
                                                                         }
                                                                     )
-                                                                    val hasStudioProExtras = tc.hasCustomMask || tc.hasProModifiers || editConfig.colorBands.colorZones.isModified
+                                                                    val hasStudioProExtras = tc.hasCustomMask || tc.hasProModifiers || tc.hasPhase3Features || editConfig.colorBands.colorZones.isModified
                                                                     Box(
                                                                         modifier = Modifier
                                                                             .clip(RoundedCornerShape(6.dp))
@@ -4445,12 +4487,10 @@ internal fun PhotoEditorScreen(
                                                             }
 
                                                             AnimatedVisibility(visible = isStudioColorSwapProEnabled) {
-                                                                val safeIdx = activeStudioSlotIndex.coerceIn(0, (MultiSlotColorHelper.slotCount(tc) - 1).coerceAtLeast(0))
-                                                                val activeSlot = MultiSlotColorHelper.getSlot(tc, safeIdx)
                                                                 Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                                                     ProPhase3SlotsAndToolsBar(
                                                                         rootConfig = tc,
-                                                                        activeSlotIndex = safeIdx,
+                                                                        activeSlotIndex = studioSlotIdx,
                                                                         pipetteMode = studioPipetteMode,
                                                                         enabled = true,
                                                                         onSelectSlot = { activeStudioSlotIndex = it },
@@ -4465,13 +4505,7 @@ internal fun PhotoEditorScreen(
                                                                             activeStudioSlotIndex = nextIdx
                                                                         },
                                                                         onTogglePerceptual = {
-                                                                            editConfig = editConfig.copy(
-                                                                                targetedColor = MultiSlotColorHelper.updateSlot(
-                                                                                    tc,
-                                                                                    safeIdx,
-                                                                                    activeSlot.copy(perceptualMode = !activeSlot.perceptualMode)
-                                                                                )
-                                                                            )
+                                                                            updateStudioActiveSlot(studioActiveSlot.copy(perceptualMode = !studioActiveSlot.perceptualMode))
                                                                         },
                                                                         onSelectPipetteMode = { mode ->
                                                                             studioPipetteMode = mode
@@ -4490,14 +4524,6 @@ internal fun PhotoEditorScreen(
                                                                         }
                                                                     )
                                                                 }
-                                                            }
-
-                                                            val studioSlotIdx = activeStudioSlotIndex.coerceIn(0, (MultiSlotColorHelper.slotCount(tc) - 1).coerceAtLeast(0))
-                                                            val studioActiveSlot = MultiSlotColorHelper.getSlot(tc, studioSlotIdx)
-                                                            fun updateStudioActiveSlot(updated: TargetedColorConfig) {
-                                                                editConfig = editConfig.copy(
-                                                                    targetedColor = MultiSlotColorHelper.updateSlot(tc, studioSlotIdx, updated)
-                                                                )
                                                             }
 
                                                             AnimatedVisibility(visible = isStudioColorSwapProEnabled && isFineRangeExpanded) {
@@ -4604,9 +4630,9 @@ internal fun PhotoEditorScreen(
                                                             } else {
                                                             SegmentedChoiceRow(
                                                                 options = listOf(
-                                                                    PointColorSubSlider.TON to "${stringResource(R.string.sub_tint)} · ${formatSigned(tc.deltaHue)}°",
-                                                                    PointColorSubSlider.DOYGUNLUK to "${stringResource(R.string.sub_sat_short)} · ${formatSigned(tc.deltaSat * 100f)}%",
-                                                                    PointColorSubSlider.PARLAKLIK to "${stringResource(R.string.sub_lum_short)} · ${formatSigned(tc.deltaLum * 100f)}%"
+                                                                    PointColorSubSlider.TON to "${stringResource(R.string.sub_tint)} · ${formatSigned(studioActiveSlot.deltaHue)}°",
+                                                                    PointColorSubSlider.DOYGUNLUK to "${stringResource(R.string.sub_sat_short)} · ${formatSigned(studioActiveSlot.deltaSat * 100f)}%",
+                                                                    PointColorSubSlider.PARLAKLIK to "${stringResource(R.string.sub_lum_short)} · ${formatSigned(studioActiveSlot.deltaLum * 100f)}%"
                                                                 ),
                                                                 selected = activePointSubSlider,
                                                                 enabled = true,
@@ -4616,60 +4642,60 @@ internal fun PhotoEditorScreen(
 
                                                             when (activePointSubSlider) {
                                                                 PointColorSubSlider.TON -> {
-                                                                    val spectrum = remember(tc.targetHue) {
+                                                                    val spectrum = remember(studioActiveSlot.targetHue) {
                                                                         List(9) { idx ->
-                                                                            val h = (((tc.targetHue - 180f + idx * 45f) % 360f + 360f) % 360f).coerceIn(0f, 359.99f)
+                                                                            val h = (((studioActiveSlot.targetHue - 180f + idx * 45f) % 360f + 360f) % 360f).coerceIn(0f, 359.99f)
                                                                             Color.hsv(h, 0.88f, 0.96f)
                                                                         }
                                                                     }
                                                                     ProGradientSliderRow(
                                                                         label = stringResource(R.string.slider_point_hue),
-                                                                        valueBadge = "${formatSigned(tc.deltaHue)}°",
-                                                                        isModified = abs(tc.deltaHue) > 0.5f,
-                                                                        value = tc.deltaHue,
+                                                                        valueBadge = "${formatSigned(studioActiveSlot.deltaHue)}°",
+                                                                        isModified = abs(studioActiveSlot.deltaHue) > 0.5f,
+                                                                        value = studioActiveSlot.deltaHue,
                                                                         defaultValue = 0f,
                                                                         snapTolerance = 5f,
                                                                         valueRange = -180f..180f,
                                                                         enabled = true,
                                                                         gradient = Brush.horizontalGradient(spectrum),
                                                                         onDraggingChange = { isAnySliderDragging = it },
-                                                                        onStepMinus = { editConfig = editConfig.copy(targetedColor = tc.copy(deltaHue = (tc.deltaHue - 10f).coerceIn(-180f, 180f))) },
-                                                                        onStepPlus = { editConfig = editConfig.copy(targetedColor = tc.copy(deltaHue = (tc.deltaHue + 10f).coerceIn(-180f, 180f))) },
-                                                                        onReset = { editConfig = editConfig.copy(targetedColor = tc.copy(deltaHue = 0f)) },
-                                                                        onValueChange = { editConfig = editConfig.copy(targetedColor = tc.copy(deltaHue = it)) }
+                                                                        onStepMinus = { updateStudioActiveSlot(studioActiveSlot.copy(deltaHue = (studioActiveSlot.deltaHue - 10f).coerceIn(-180f, 180f))) },
+                                                                        onStepPlus = { updateStudioActiveSlot(studioActiveSlot.copy(deltaHue = (studioActiveSlot.deltaHue + 10f).coerceIn(-180f, 180f))) },
+                                                                        onReset = { updateStudioActiveSlot(studioActiveSlot.copy(deltaHue = 0f)) },
+                                                                        onValueChange = { updateStudioActiveSlot(studioActiveSlot.copy(deltaHue = it)) }
                                                                     )
                                                                 }
                                                                 PointColorSubSlider.DOYGUNLUK -> ProGradientSliderRow(
                                                                     label = stringResource(R.string.slider_point_sat),
-                                                                    valueBadge = "${formatSigned(tc.deltaSat * 100f)}%",
-                                                                    isModified = abs(tc.deltaSat) > 0.02f,
-                                                                    value = tc.deltaSat,
+                                                                    valueBadge = "${formatSigned(studioActiveSlot.deltaSat * 100f)}%",
+                                                                    isModified = abs(studioActiveSlot.deltaSat) > 0.02f,
+                                                                    value = studioActiveSlot.deltaSat,
                                                                     defaultValue = 0f,
                                                                     snapTolerance = 0.05f,
                                                                     valueRange = -1f..1f,
                                                                     enabled = true,
                                                                     gradient = Brush.horizontalGradient(listOf(Color(0xFF64748B), Color(0xFF22C55E), Color(0xFFF59E0B), Color(0xFFEF4444))),
                                                                     onDraggingChange = { isAnySliderDragging = it },
-                                                                    onStepMinus = { editConfig = editConfig.copy(targetedColor = tc.copy(deltaSat = (tc.deltaSat - 0.05f).coerceIn(-1f, 1f))) },
-                                                                    onStepPlus = { editConfig = editConfig.copy(targetedColor = tc.copy(deltaSat = (tc.deltaSat + 0.05f).coerceIn(-1f, 1f))) },
-                                                                    onReset = { editConfig = editConfig.copy(targetedColor = tc.copy(deltaSat = 0f)) },
-                                                                    onValueChange = { editConfig = editConfig.copy(targetedColor = tc.copy(deltaSat = it)) }
+                                                                    onStepMinus = { updateStudioActiveSlot(studioActiveSlot.copy(deltaSat = (studioActiveSlot.deltaSat - 0.05f).coerceIn(-1f, 1f))) },
+                                                                    onStepPlus = { updateStudioActiveSlot(studioActiveSlot.copy(deltaSat = (studioActiveSlot.deltaSat + 0.05f).coerceIn(-1f, 1f))) },
+                                                                    onReset = { updateStudioActiveSlot(studioActiveSlot.copy(deltaSat = 0f)) },
+                                                                    onValueChange = { updateStudioActiveSlot(studioActiveSlot.copy(deltaSat = it)) }
                                                                 )
                                                                 PointColorSubSlider.PARLAKLIK -> ProGradientSliderRow(
                                                                     label = stringResource(R.string.slider_point_lum),
-                                                                    valueBadge = "${formatSigned(tc.deltaLum * 100f)}%",
-                                                                    isModified = abs(tc.deltaLum) > 0.02f,
-                                                                    value = tc.deltaLum,
+                                                                    valueBadge = "${formatSigned(studioActiveSlot.deltaLum * 100f)}%",
+                                                                    isModified = abs(studioActiveSlot.deltaLum) > 0.02f,
+                                                                    value = studioActiveSlot.deltaLum,
                                                                     defaultValue = 0f,
                                                                     snapTolerance = 0.05f,
                                                                     valueRange = -1f..1f,
                                                                     enabled = true,
                                                                     gradient = Brush.horizontalGradient(listOf(Color(0xFF334155), Color.White)),
                                                                     onDraggingChange = { isAnySliderDragging = it },
-                                                                    onStepMinus = { editConfig = editConfig.copy(targetedColor = tc.copy(deltaLum = (tc.deltaLum - 0.05f).coerceIn(-1f, 1f))) },
-                                                                    onStepPlus = { editConfig = editConfig.copy(targetedColor = tc.copy(deltaLum = (tc.deltaLum + 0.05f).coerceIn(-1f, 1f))) },
-                                                                    onReset = { editConfig = editConfig.copy(targetedColor = tc.copy(deltaLum = 0f)) },
-                                                                    onValueChange = { editConfig = editConfig.copy(targetedColor = tc.copy(deltaLum = it)) }
+                                                                    onStepMinus = { updateStudioActiveSlot(studioActiveSlot.copy(deltaLum = (studioActiveSlot.deltaLum - 0.05f).coerceIn(-1f, 1f))) },
+                                                                    onStepPlus = { updateStudioActiveSlot(studioActiveSlot.copy(deltaLum = (studioActiveSlot.deltaLum + 0.05f).coerceIn(-1f, 1f))) },
+                                                                    onReset = { updateStudioActiveSlot(studioActiveSlot.copy(deltaLum = 0f)) },
+                                                                    onValueChange = { updateStudioActiveSlot(studioActiveSlot.copy(deltaLum = it)) }
                                                                 )
                                                             }
                                                             }
@@ -4679,18 +4705,66 @@ internal fun PhotoEditorScreen(
                                                                 color = IrPalette.TextSecondary,
                                                                 fontSize = 11.sp
                                                             )
-                                                            ActionPillButton(
-                                                                label = stringResource(R.string.action_color_pipette),
-                                                                selected = isPipetteActive,
-                                                                accentColor = IrPalette.IrTeal,
-                                                                enabled = true,
+                                                            Row(
                                                                 modifier = Modifier.fillMaxWidth(),
-                                                                leadingIcon = { tint -> PipetteIcon(tint = tint, modifier = Modifier.size(13.dp)) },
-                                                                onClick = {
-                                                                    isPipetteActive = true
-                                                                    isSpotWbActive = false
+                                                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                                                verticalAlignment = Alignment.CenterVertically
+                                                            ) {
+                                                                ActionPillButton(
+                                                                    label = stringResource(R.string.action_color_pipette),
+                                                                    selected = isPipetteActive,
+                                                                    accentColor = IrPalette.IrTeal,
+                                                                    enabled = true,
+                                                                    modifier = Modifier.weight(1f),
+                                                                    leadingIcon = { tint -> PipetteIcon(tint = tint, modifier = Modifier.size(13.dp)) },
+                                                                    onClick = {
+                                                                        isPipetteActive = true
+                                                                        isSpotWbActive = false
+                                                                    }
+                                                                )
+                                                                val hasEmptyProZones = editConfig.colorBands.colorZones.isModified
+                                                                Box(
+                                                                    modifier = Modifier
+                                                                        .clip(RoundedCornerShape(10.dp))
+                                                                        .background(
+                                                                            when {
+                                                                                isStudioColorSwapProEnabled -> IrPalette.IrAmber
+                                                                                hasEmptyProZones -> IrPalette.IrAmber.copy(alpha = 0.22f)
+                                                                                else -> IrPalette.SurfaceSubtle
+                                                                            }
+                                                                        )
+                                                                        .border(
+                                                                            width = if (isStudioColorSwapProEnabled || hasEmptyProZones) 0.9.dp else 0.7.dp,
+                                                                            color = if (isStudioColorSwapProEnabled || hasEmptyProZones) IrPalette.IrAmber else Color.White.copy(alpha = 0.12f),
+                                                                            shape = RoundedCornerShape(10.dp)
+                                                                        )
+                                                                        .clickable {
+                                                                            isStudioColorSwapProEnabled = !isStudioColorSwapProEnabled
+                                                                        }
+                                                                        .padding(horizontal = 10.dp, vertical = 7.dp),
+                                                                    contentAlignment = Alignment.Center
+                                                                ) {
+                                                                    Text(
+                                                                        text = stringResource(R.string.color_swap_pro_toggle),
+                                                                        color = if (isStudioColorSwapProEnabled) Color.Black else IrPalette.IrAmber,
+                                                                        fontSize = 10.sp,
+                                                                        fontWeight = FontWeight.ExtraBold
+                                                                    )
                                                                 }
-                                                            )
+                                                            }
+                                                            AnimatedVisibility(visible = isStudioColorSwapProEnabled) {
+                                                                ColorZonesCurveEditor(
+                                                                    colorZones = editConfig.colorBands.colorZones,
+                                                                    hueBins = liveHistogram.hueBins,
+                                                                    enabled = true,
+                                                                    onUpdateColorZones = { zones ->
+                                                                        editConfig = editConfig.copy(
+                                                                            colorBands = editConfig.colorBands.copy(colorZones = zones)
+                                                                        )
+                                                                    },
+                                                                    onDraggingChange = { isAnySliderDragging = it }
+                                                                )
+                                                            }
                                                             LazyRow(
                                                                 modifier = Modifier.fillMaxWidth(),
                                                                 horizontalArrangement = Arrangement.spacedBy(6.dp),

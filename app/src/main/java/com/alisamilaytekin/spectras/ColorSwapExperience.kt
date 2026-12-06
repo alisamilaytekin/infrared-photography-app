@@ -652,9 +652,9 @@ internal fun ColorSwapCameraDeck(
                 }
             }
         } else {
-            // Renk seçildi: Üstte kaynak → hedef rozeti + aralık seçimi + pipet + daraltma
-            val shiftedHue = normalizedHue(targetedColor.targetHue + targetedColor.deltaHue)
-            val hasShift = abs(targetedColor.deltaHue) > 1f || targetedColor.deltaSat <= -0.85f
+            // Renk seçildi: Üstte aktif slotun kaynak → hedef rozeti + aralık seçimi + pipet + daraltma
+            val shiftedHue = normalizedHue(activeSlot.targetHue + activeSlot.deltaHue)
+            val hasShift = abs(activeSlot.deltaHue) > 1f || activeSlot.deltaSat <= -0.85f
 
             Row(
                 modifier = Modifier.fillMaxWidth().alpha(ghostChromeAlpha),
@@ -670,14 +670,14 @@ internal fun ColorSwapCameraDeck(
                         modifier = Modifier
                             .size(14.dp)
                             .clip(CircleShape)
-                            .background(Color(targetedColor.previewColorInt))
+                            .background(Color(if (activeSlot.previewColorInt != 0) activeSlot.previewColorInt else hslToArgbInt(activeSlot.targetHue, 0.85f, 0.50f)))
                             .border(1.dp, Color.White.copy(alpha = 0.8f), CircleShape)
                     )
                     if (hasShift) {
-                        val targetDotColor = if (targetedColor.deltaSat <= -0.85f) {
+                        val targetDotColor = if (activeSlot.deltaSat <= -0.85f) {
                             Color(0xFFCBD5E1)
                         } else {
-                            Color(hslToArgbInt(shiftedHue, 0.92f, (0.50f + targetedColor.deltaLum * 0.45f).coerceIn(0.24f, 0.80f)))
+                            Color(hslToArgbInt(shiftedHue, 0.92f, (0.50f + activeSlot.deltaLum * 0.45f).coerceIn(0.24f, 0.80f)))
                         }
                         Text("→", color = IrPalette.TextSecondary, fontSize = 10.sp)
                         Box(
@@ -690,16 +690,16 @@ internal fun ColorSwapCameraDeck(
                     }
                     Text(
                         text = when {
-                            targetedColor.colorPop && hasShift && targetedColor.deltaSat > -0.85f ->
+                            activeSlot.colorPop && hasShift && activeSlot.deltaSat > -0.85f ->
                                 "${stringResource(R.string.color_pop_label)} · ${getHueName(context, shiftedHue)}"
-                            targetedColor.colorPop ->
-                                "${stringResource(R.string.color_pop_label)} · ${getHueName(context, targetedColor.targetHue)}"
-                            targetedColor.deltaSat <= -0.85f ->
+                            activeSlot.colorPop ->
+                                "${stringResource(R.string.color_pop_label)} · ${getHueName(context, activeSlot.targetHue)}"
+                            activeSlot.deltaSat <= -0.85f ->
                                 stringResource(R.string.color_table_desaturate)
                             hasShift ->
                                 getHueName(context, shiftedHue)
                             else ->
-                                getHueName(context, targetedColor.targetHue)
+                                getHueName(context, activeSlot.targetHue)
                         },
                         color = IrPalette.IrTeal,
                         fontSize = 11.5.sp,
@@ -932,9 +932,9 @@ internal fun ColorSwapCameraDeck(
                         PipetteControlStyle.SLIDERS -> {
                         SegmentedChoiceRow(
                             options = listOf(
-                                PointColorSubSlider.TON to "${stringResource(R.string.sub_tint)} · ${formatSigned(targetedColor.deltaHue)}°",
-                                PointColorSubSlider.DOYGUNLUK to "${stringResource(R.string.sub_sat_short)} · ${formatSigned(targetedColor.deltaSat * 100f)}%",
-                                PointColorSubSlider.PARLAKLIK to "${stringResource(R.string.sub_lum_short)} · ${formatSigned(targetedColor.deltaLum * 100f)}%"
+                                PointColorSubSlider.TON to "${stringResource(R.string.sub_tint)} · ${formatSigned(activeSlot.deltaHue)}°",
+                                PointColorSubSlider.DOYGUNLUK to "${stringResource(R.string.sub_sat_short)} · ${formatSigned(activeSlot.deltaSat * 100f)}%",
+                                PointColorSubSlider.PARLAKLIK to "${stringResource(R.string.sub_lum_short)} · ${formatSigned(activeSlot.deltaLum * 100f)}%"
                             ),
                             selected = activeSubSlider,
                             enabled = cameraReady,
@@ -943,60 +943,60 @@ internal fun ColorSwapCameraDeck(
                         )
                         when (activeSubSlider) {
                             PointColorSubSlider.TON -> {
-                                val spectrum = remember(targetedColor.targetHue) {
+                                val spectrum = remember(activeSlot.targetHue) {
                                     List(9) { idx ->
-                                        val h = normalizedHue(targetedColor.targetHue - 180f + idx * 45f)
+                                        val h = normalizedHue(activeSlot.targetHue - 180f + idx * 45f)
                                         Color.hsv(h, 0.88f, 0.96f)
                                     }
                                 }
                                 ProGradientSliderRow(
                                     label = stringResource(R.string.slider_point_hue),
-                                    valueBadge = "${formatSigned(targetedColor.deltaHue)}°",
-                                    isModified = abs(targetedColor.deltaHue) > 0.5f,
-                                    value = targetedColor.deltaHue,
+                                    valueBadge = "${formatSigned(activeSlot.deltaHue)}°",
+                                    isModified = abs(activeSlot.deltaHue) > 0.5f,
+                                    value = activeSlot.deltaHue,
                                     defaultValue = 0f,
                                     snapTolerance = 5f,
                                     valueRange = -180f..180f,
                                     enabled = cameraReady,
                                     gradient = Brush.horizontalGradient(spectrum),
                                     onDraggingChange = onDraggingChange,
-                                    onStepMinus = { onUpdateTargetedColor(targetedColor.copy(deltaHue = (targetedColor.deltaHue - 10f).coerceIn(-180f, 180f))) },
-                                    onStepPlus = { onUpdateTargetedColor(targetedColor.copy(deltaHue = (targetedColor.deltaHue + 10f).coerceIn(-180f, 180f))) },
-                                    onReset = { onUpdateTargetedColor(targetedColor.copy(deltaHue = 0f)) },
-                                    onValueChange = { onUpdateTargetedColor(targetedColor.copy(deltaHue = it)) }
+                                    onStepMinus = { updateActiveSlot(activeSlot.copy(deltaHue = (activeSlot.deltaHue - 10f).coerceIn(-180f, 180f))) },
+                                    onStepPlus = { updateActiveSlot(activeSlot.copy(deltaHue = (activeSlot.deltaHue + 10f).coerceIn(-180f, 180f))) },
+                                    onReset = { updateActiveSlot(activeSlot.copy(deltaHue = 0f)) },
+                                    onValueChange = { updateActiveSlot(activeSlot.copy(deltaHue = it)) }
                                 )
                             }
                             PointColorSubSlider.DOYGUNLUK -> ProGradientSliderRow(
                                 label = stringResource(R.string.slider_point_sat),
-                                valueBadge = "${formatSigned(targetedColor.deltaSat * 100f)}%",
-                                isModified = abs(targetedColor.deltaSat) > 0.02f,
-                                value = targetedColor.deltaSat,
+                                valueBadge = "${formatSigned(activeSlot.deltaSat * 100f)}%",
+                                isModified = abs(activeSlot.deltaSat) > 0.02f,
+                                value = activeSlot.deltaSat,
                                 defaultValue = 0f,
                                 snapTolerance = 0.05f,
                                 valueRange = -1f..1f,
                                 enabled = cameraReady,
                                 gradient = Brush.horizontalGradient(listOf(Color(0xFF64748B), Color(0xFF22C55E), Color(0xFFF59E0B), Color(0xFFEF4444))),
                                 onDraggingChange = onDraggingChange,
-                                onStepMinus = { onUpdateTargetedColor(targetedColor.copy(deltaSat = (targetedColor.deltaSat - 0.05f).coerceIn(-1f, 1f))) },
-                                onStepPlus = { onUpdateTargetedColor(targetedColor.copy(deltaSat = (targetedColor.deltaSat + 0.05f).coerceIn(-1f, 1f))) },
-                                onReset = { onUpdateTargetedColor(targetedColor.copy(deltaSat = 0f)) },
-                                onValueChange = { onUpdateTargetedColor(targetedColor.copy(deltaSat = it)) }
+                                onStepMinus = { updateActiveSlot(activeSlot.copy(deltaSat = (activeSlot.deltaSat - 0.05f).coerceIn(-1f, 1f))) },
+                                onStepPlus = { updateActiveSlot(activeSlot.copy(deltaSat = (activeSlot.deltaSat + 0.05f).coerceIn(-1f, 1f))) },
+                                onReset = { updateActiveSlot(activeSlot.copy(deltaSat = 0f)) },
+                                onValueChange = { updateActiveSlot(activeSlot.copy(deltaSat = it)) }
                             )
                             PointColorSubSlider.PARLAKLIK -> ProGradientSliderRow(
                                 label = stringResource(R.string.slider_point_lum),
-                                valueBadge = "${formatSigned(targetedColor.deltaLum * 100f)}%",
-                                isModified = abs(targetedColor.deltaLum) > 0.02f,
-                                value = targetedColor.deltaLum,
+                                valueBadge = "${formatSigned(activeSlot.deltaLum * 100f)}%",
+                                isModified = abs(activeSlot.deltaLum) > 0.02f,
+                                value = activeSlot.deltaLum,
                                 defaultValue = 0f,
                                 snapTolerance = 0.05f,
                                 valueRange = -1f..1f,
                                 enabled = cameraReady,
                                 gradient = Brush.horizontalGradient(listOf(Color(0xFF334155), Color.White)),
                                 onDraggingChange = onDraggingChange,
-                                onStepMinus = { onUpdateTargetedColor(targetedColor.copy(deltaLum = (targetedColor.deltaLum - 0.05f).coerceIn(-1f, 1f))) },
-                                onStepPlus = { onUpdateTargetedColor(targetedColor.copy(deltaLum = (targetedColor.deltaLum + 0.05f).coerceIn(-1f, 1f))) },
-                                onReset = { onUpdateTargetedColor(targetedColor.copy(deltaLum = 0f)) },
-                                onValueChange = { onUpdateTargetedColor(targetedColor.copy(deltaLum = it)) }
+                                onStepMinus = { updateActiveSlot(activeSlot.copy(deltaLum = (activeSlot.deltaLum - 0.05f).coerceIn(-1f, 1f))) },
+                                onStepPlus = { updateActiveSlot(activeSlot.copy(deltaLum = (activeSlot.deltaLum + 0.05f).coerceIn(-1f, 1f))) },
+                                onReset = { updateActiveSlot(activeSlot.copy(deltaLum = 0f)) },
+                                onValueChange = { updateActiveSlot(activeSlot.copy(deltaLum = it)) }
                             )
                         }
                         }

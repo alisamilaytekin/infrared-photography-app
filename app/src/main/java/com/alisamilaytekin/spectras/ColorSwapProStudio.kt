@@ -728,15 +728,35 @@ internal fun StudioRadialMaskControls(
 
 /**
  * Interactive draggable radial mask reticle overlay drawn on top of the Photo Studio canvas.
+ * Maps exact photo-normalized [0..1] coordinates through FIT_CENTER letterbox bounds + zoom/pan
+ * so the on-screen circle matches AGSL preview and full-resolution CPU export pixel-for-pixel.
  */
 @Composable
 internal fun RadialSpatialMaskCanvasOverlay(
     targetedColor: TargetedColorConfig,
+    bitmapWidth: Int,
+    bitmapHeight: Int,
+    canvasZoom: Float = 1f,
+    canvasPan: Offset = Offset.Zero,
     onMoveCenter: (nx: Float, ny: Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
     if (!targetedColor.spatialEnabled) return
+    val latestCfg by rememberUpdatedState(targetedColor)
+    val latestBmpW by rememberUpdatedState(bitmapWidth.coerceAtLeast(1))
+    val latestBmpH by rememberUpdatedState(bitmapHeight.coerceAtLeast(1))
+    val latestZoom by rememberUpdatedState(canvasZoom.coerceAtLeast(1f))
+    val latestPan by rememberUpdatedState(canvasPan)
     val latestOnMove by rememberUpdatedState(onMoveCenter)
+
+    fun computeFittedRect(viewW: Float, viewH: Float, bmpW: Int, bmpH: Int): FloatArray {
+        val scale = minOf(viewW / bmpW.toFloat(), viewH / bmpH.toFloat())
+        val drawW = bmpW * scale
+        val drawH = bmpH * scale
+        val left = (viewW - drawW) * 0.5f
+        val top = (viewH - drawH) * 0.5f
+        return floatArrayOf(left, top, drawW.coerceAtLeast(1f), drawH.coerceAtLeast(1f))
+    }
 
     Box(
         modifier = modifier
@@ -744,18 +764,32 @@ internal fun RadialSpatialMaskCanvasOverlay(
             .pointerInput(Unit) {
                 awaitEachGesture {
                     val down = awaitFirstDown(requireUnconsumed = false)
-                    val w = size.width.coerceAtLeast(1).toFloat()
-                    val h = size.height.coerceAtLeast(1).toFloat()
-                    val cx = targetedColor.spatialCenterX * w
-                    val cy = targetedColor.spatialCenterY * h
-                    val rPx = (targetedColor.spatialRadius + targetedColor.spatialFeather) * h
-                    if (hypot(down.position.x - cx, down.position.y - cy) > rPx.coerceAtLeast(56.dp.toPx())) {
+                    val vw = size.width.coerceAtLeast(1).toFloat()
+                    val vh = size.height.coerceAtLeast(1).toFloat()
+                    val rect = computeFittedRect(vw, vh, latestBmpW, latestBmpH)
+                    val z = latestZoom
+                    val pan = latestPan
+                    val vcx = vw * 0.5f
+                    val vcy = vh * 0.5f
+
+                    val cfg = latestCfg
+                    val baseCx = rect[0] + cfg.spatialCenterX * rect[2]
+                    val baseCy = rect[1] + cfg.spatialCenterY * rect[3]
+                    val screenCx = (baseCx - vcx) * z + vcx + pan.x
+                    val screenCy = (baseCy - vcy) * z + vcy + pan.y
+                    val rPx = (cfg.spatialRadius + cfg.spatialFeather) * rect[3] * z
+                    if (hypot(down.position.x - screenCx, down.position.y - screenCy) > rPx.coerceAtLeast(56.dp.toPx())) {
                         return@awaitEachGesture
                     }
                     down.consume()
                     drag(down.id) { change ->
-                        val nx = (change.position.x / w).coerceIn(0.05f, 0.95f)
-                        val ny = (change.position.y / h).coerceIn(0.05f, 0.95f)
+                        val curZ = latestZoom
+                        val curPan = latestPan
+                        val curRect = computeFittedRect(vw, vh, latestBmpW, latestBmpH)
+                        val unzoomedX = (change.position.x - vcx - curPan.x) / curZ + vcx
+                        val unzoomedY = (change.position.y - vcy - curPan.y) / curZ + vcy
+                        val nx = ((unzoomedX - curRect[0]) / curRect[2]).coerceIn(0.02f, 0.98f)
+                        val ny = ((unzoomedY - curRect[1]) / curRect[3]).coerceIn(0.02f, 0.98f)
                         latestOnMove(nx, ny)
                         change.consume()
                     }
@@ -763,10 +797,19 @@ internal fun RadialSpatialMaskCanvasOverlay(
             }
     ) {
         Canvas(modifier = Modifier.fillMaxSize()) {
-            val cx = targetedColor.spatialCenterX * size.width
-            val cy = targetedColor.spatialCenterY * size.height
-            val rInner = targetedColor.spatialRadius * size.height
-            val rOuter = (targetedColor.spatialRadius + targetedColor.spatialFeather) * size.height
+            val vw = size.width
+            val vh = size.height
+            val rect = computeFittedRect(vw, vh, latestBmpW, latestBmpH)
+            val z = latestZoom
+            val vcx = vw * 0.5f
+            val vcy = vh * 0.5f
+
+            val baseCx = rect[0] + targetedColor.spatialCenterX * rect[2]
+            val baseCy = rect[1] + targetedColor.spatialCenterY * rect[3]
+            val cx = (baseCx - vcx) * z + vcx + latestPan.x
+            val cy = (baseCy - vcy) * z + vcy + latestPan.y
+            val rInner = targetedColor.spatialRadius * rect[3] * z
+            val rOuter = (targetedColor.spatialRadius + targetedColor.spatialFeather) * rect[3] * z
 
             // Outer feather ring (dashed amber)
             drawCircle(

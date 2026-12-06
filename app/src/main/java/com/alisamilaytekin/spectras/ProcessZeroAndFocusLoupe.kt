@@ -97,6 +97,38 @@ object ProcessZeroEngine {
     }
 
     /**
+     * Universal Process Zero Filmic Develop profile — applied identically across all Android
+     * devices (Samsung, Xiaomi, Pixel, MediaTek, including non-RAW & LEGACY phones) via
+     * SpectraS's triple GPU (AGSL/GLES2) + CPU color pipeline when P0 is active and no
+     * explicit preset look is overriding it.
+     */
+    internal val FILMIC_DEVELOP_LOOK: LookGradeParams = LookGradeParams(
+        contrast = 0.08f,
+        highlights = -0.14f,
+        shadows = -0.05f,
+        blacks = -0.04f,
+        vibrance = 0.08f,
+        clarity = 0.09f,
+        grain = 0.04f
+    )
+
+    /**
+     * Resolves the active [LookGradeParams] for live preview and still/video capture.
+     * - When Process Zero is off, returns [userLookGrade] untouched.
+     * - When Process Zero is on and the user hasn't picked a custom look/preset, returns
+     *   [FILMIC_DEVELOP_LOOK] for consistent, filmic dynamic range on every phone.
+     * - When the user has an active preset/look, keeps [userLookGrade] so presets never double-stack.
+     */
+    internal fun resolveEffectiveLookGrade(
+        userLookGrade: LookGradeParams,
+        processZeroEnabled: Boolean
+    ): LookGradeParams {
+        if (!processZeroEnabled) return userLookGrade
+        if (userLookGrade.isActive) return userLookGrade
+        return FILMIC_DEVELOP_LOOK
+    }
+
+    /**
      * Builds a pure, monotonic natural filmic tone-mapping curve for Process Zero:
      * - Linear-to-sRGB base transfer (faithful shadow detail, zero artificial crushed blacks)
      * - Soft highlight shoulder rolloff above 0.62 perceptual luminance

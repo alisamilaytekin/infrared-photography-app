@@ -363,6 +363,24 @@ class SpectraSEngineUnitTest {
     }
 
     @Test
+    fun processZeroFilmicDevelopActivatesOnlyWhenNoPresetOverrides() {
+        val neutral = LookGradeParams()
+        val customPreset = LookGradeParams(contrast = 0.25f, highlights = -0.3f)
+
+        // When P0 is off, always return user look untouched
+        assertEquals(neutral, ProcessZeroEngine.resolveEffectiveLookGrade(neutral, processZeroEnabled = false))
+        assertEquals(customPreset, ProcessZeroEngine.resolveEffectiveLookGrade(customPreset, processZeroEnabled = false))
+
+        // When P0 is on and no preset is active, activate universal Filmic Develop
+        val p0Look = ProcessZeroEngine.resolveEffectiveLookGrade(neutral, processZeroEnabled = true)
+        assertEquals(ProcessZeroEngine.FILMIC_DEVELOP_LOOK, p0Look)
+        assertTrue(p0Look.isActive)
+
+        // When P0 is on and user picked a custom preset, keep the preset without double-stacking
+        assertEquals(customPreset, ProcessZeroEngine.resolveEffectiveLookGrade(customPreset, processZeroEnabled = true))
+    }
+
+    @Test
     fun processZeroFilmicTonemapCurveIsMonotonicAndBounded() {
         val pts = ProcessZeroEngine.buildProcessZeroCurvePoints(33)
         assertEquals(66, pts.size)

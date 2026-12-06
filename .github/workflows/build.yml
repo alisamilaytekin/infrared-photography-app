@@ -51,14 +51,14 @@ jobs:
           gradle testDebugUnitTest --no-daemon
           gradle assembleRelease bundleRelease --no-daemon
           mkdir -p app/build/outputs/apk/release_named
-          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release_named/SpectraS-v5.0.apk
+          cp app/build/outputs/apk/release/app-release.apk app/build/outputs/apk/release_named/SpectraS-v5.1.apk
           cp app/build/outputs/bundle/release/app-release.aab app/build/outputs/bundle/release/SpectraS-playstore.aab
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
         with:
           name: SpectraS-APK
-          path: app/build/outputs/apk/release_named/SpectraS-v5.0.apk
+          path: app/build/outputs/apk/release_named/SpectraS-v5.1.apk
           retention-days: 30
 
       - name: Upload Play Store AAB Artifact
@@ -83,13 +83,13 @@ jobs:
 
       - name: Commit and Push APK to Repository Root
         run: |
-          cp app/build/outputs/apk/release_named/SpectraS-v5.0.apk ./SpectraS-v5.0.apk
-          git rm -f --ignore-unmatch app-debug.apk || true
+          cp app/build/outputs/apk/release_named/SpectraS-v5.1.apk ./SpectraS-v5.1.apk
+          git rm -f --ignore-unmatch app-debug.apk SpectraS-v5.0.apk || true
           git config user.name "alisamilaytekin"
           git config user.email "alisamilaytekin@gmail.com"
-          git add SpectraS-v5.0.apk
+          git add SpectraS-v5.1.apk
           if ! git diff --staged --quiet; then
-            git commit -m "Update SpectraS v5.0 compiled APK [skip ci]"
+            git commit -m "Update SpectraS v5.1 compiled APK [skip ci]"
             git push origin main
           fi
 
@@ -97,13 +97,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete v5.0 -y --cleanup-tag || true
-          gh release create v5.0 \
-            app/build/outputs/apk/release_named/SpectraS-v5.0.apk \
+          gh release delete v5.1 -y --cleanup-tag || true
+          gh release create v5.1 \
+            app/build/outputs/apk/release_named/SpectraS-v5.1.apk \
             app/build/outputs/bundle/release/SpectraS-playstore.aab \
             --latest \
-            --title "SpectraS v5.0 (Live HSL & Infrared RAW Camera + Photo Editor Studio)" \
-            --notes "Play Store Edition (targetSdk 36 / Android 16, AAB + APK): 3 Shooting Modes (Live Color Changer, Aesthetic & Filters, Pro & IR Lab), 26 Built-in Film & Infrared Presets, 12-Band Color Mixer, 360° Pick Color, Real-Time R↔B Channel Swap, RAW (DNG) + JPEG, 13 Global Languages, and Built-in Photo Editor Studio." || true
+            --title "SpectraS v5.1 (Process Zero + Optical Focus Loupe + Silent Shutter)" \
+            --notes "v5.1 Release (targetSdk 36 / Android 16, AAB + APK): Universal Process Zero (P0) with Filmic Develop & natural ISP bypass across all Android devices, 2x/4x Optical Focus Loupe with live sharpness meter, silent camera shutter, 3 Shooting Modes, 26 Built-in Film & Infrared Presets, 12-Band Color Mixer, 360° Pick Color, Real-Time R↔B Channel Swap, RAW (DNG) + JPEG, 13 Languages, and Built-in Photo Editor Studio." || true
 
       - name: Keep Only Latest 3 Releases and Workflow Runs
         env:

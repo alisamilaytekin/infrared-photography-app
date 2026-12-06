@@ -4384,12 +4384,14 @@ fun CameraScreen(
         videoQuality,
         videoCodec,
         videoFps,
-        stabilizationEnabled
+        stabilizationEnabled,
+        processZeroEnabled
     ) {
+        val effectiveLookGrade = ProcessZeroEngine.resolveEffectiveLookGrade(activeLookGrade, processZeroEnabled)
         holder.currentTargetedColor = targetedColorConfig
         holder.currentColorBands = colorBandsConfig
         holder.currentChannelSwap = channelSwapEnabled
-        holder.currentLookGrade = activeLookGrade
+        holder.currentLookGrade = effectiveLookGrade
         holder.currentActiveLut = activeLut
         holder.currentLutIntensity = lutIntensity
         holder.currentExperienceMode = experienceMode
@@ -4400,7 +4402,7 @@ fun CameraScreen(
         holder.stabilizationEnabled = stabilizationEnabled
         val applyShaderInAuto = (experienceMode == ExperienceMode.AESTHETIC) ||
             (experienceMode == ExperienceMode.COLOR_SWAP) ||
-            activeLookGrade.isActive ||
+            effectiveLookGrade.isActive ||
             activeLut != null
         val bypassShader = isComparingAuto || (isAutoMode && !applyShaderInAuto)
         val livePeaking = manualFocusUiEnabled && supportsManualFocus && manualFocusActive && focusPeakingEnabled
@@ -4409,7 +4411,7 @@ fun CameraScreen(
             config = targetedColorConfig,
             colorBands = colorBandsConfig,
             channelSwap = channelSwapEnabled,
-            lookGrade = activeLookGrade,
+            lookGrade = effectiveLookGrade,
             bypass = bypassShader,
             preTiramisuGlRenderer = preTiramisuGlRenderer,
             focusPeaking = livePeaking,
@@ -4419,7 +4421,7 @@ fun CameraScreen(
             splitWipePos = if (splitWipeActive) splitWipePos else -1f
         )
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && preTiramisuGlRenderer.isFailed && !shownPreTiramisuHslNotice && (!isAutoMode || applyShaderInAuto)) {
-            val hasGrading = activeLookGrade.isActive || channelSwapEnabled || colorBandsConfig.hasAnyModification ||
+            val hasGrading = effectiveLookGrade.isActive || channelSwapEnabled || colorBandsConfig.hasAnyModification ||
                 targetedColorConfig.hasEffect || activeLut != null
             if (hasGrading) {
                 shownPreTiramisuHslNotice = true
@@ -4610,7 +4612,7 @@ fun CameraScreen(
         holder.currentExposureBoxSizeNorm = exposureBoxSizeNorm
         holder.currentTargetedColor = targetedColorConfig
         holder.currentColorBands = colorBandsConfig
-        holder.currentLookGrade = activeLookGrade
+        holder.currentLookGrade = ProcessZeroEngine.resolveEffectiveLookGrade(activeLookGrade, processZeroEnabled)
         holder.currentActiveLut = activeLut
         holder.currentLutIntensity = lutIntensity
         holder.currentExperienceMode = experienceMode
@@ -4936,7 +4938,7 @@ fun CameraScreen(
             }
         }
 
-        if (holder.processZeroEnabled && !effectiveCompatFallback) {
+        if (holder.processZeroEnabled && !compatibilityFallback) {
             ProcessZeroEngine.applyCamera2Overrides(
                 builder = builder,
                 availableEdgeModes = holder.availableEdgeModes,
@@ -8128,7 +8130,7 @@ fun CameraScreen(
                             modifier = Modifier.weight(1f),
                             contentAlignment = Alignment.CenterStart
                         ) {
-                            val canCompare = !isAutoMode || activeLookGrade.isActive || colorBandsConfig.hasAnyModification || channelSwapEnabled ||
+                            val canCompare = !isAutoMode || processZeroEnabled || activeLookGrade.isActive || colorBandsConfig.hasAnyModification || channelSwapEnabled ||
                                 activeLut != null ||
                                 (targetedColorConfig.isActive && (targetedColorConfig.colorPop || abs(targetedColorConfig.deltaHue) > 0.5f || abs(targetedColorConfig.deltaSat) > 0.02f || abs(targetedColorConfig.deltaLum) > 0.02f))
                             if (canCompare) {

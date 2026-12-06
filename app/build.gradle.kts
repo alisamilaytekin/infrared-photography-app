@@ -16,7 +16,7 @@ android {
         minSdk = 24
         targetSdk = 36
         versionCode = explicitVersionCode ?: (200 + ciRunNumber)
-        versionName = "5.0.$ciRunNumber"
+        versionName = "5.1.$ciRunNumber"
     }
 
     signingConfigs {

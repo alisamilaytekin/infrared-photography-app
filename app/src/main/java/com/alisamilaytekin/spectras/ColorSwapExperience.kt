@@ -178,6 +178,8 @@ internal fun ContinuousColorTablePad(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val scrubController = LocalSliderScrubController.current
+    val scrubId = remember { Any() }
     val spectrumBitmap = remember { getContinuousColorTableBitmap() }
     var isDragging by remember { mutableStateOf(false) }
 
@@ -186,6 +188,15 @@ internal fun ContinuousColorTablePad(
     val latestOnDrag by rememberUpdatedState(onDraggingChange)
     val latestOnInteract by rememberUpdatedState(onUserInteract)
     val latestOnChange by rememberUpdatedState(onColorTransformChange)
+
+    androidx.compose.runtime.DisposableEffect(scrubController) {
+        onDispose {
+            if (isDragging) {
+                scrubController?.endScrub(scrubId)
+                latestOnDrag(false)
+            }
+        }
+    }
 
     val sourceHueNorm = normalizedHue(targetedColor.targetHue) / 360f
     val currentTargetHue = normalizedHue(targetedColor.targetHue + targetedColor.deltaHue)
@@ -205,7 +216,7 @@ internal fun ContinuousColorTablePad(
 
     val thumbRadiusDp by animateDpAsState(
         targetValue = if (isDragging) 14.dp else 10.dp,
-        animationSpec = tween(120),
+        animationSpec = SpectraMotion.pressScaleSpring(),
         label = "colorTableThumbR"
     )
 
@@ -229,35 +240,39 @@ internal fun ContinuousColorTablePad(
                         if (!latestEnabled) return@awaitEachGesture
                         latestOnInteract()
                         isDragging = true
+                        scrubController?.beginScrub(scrubId)
                         latestOnDrag(true)
-                        var lastSnappedOrigin = false
+                        try {
+                            var lastSnappedOrigin = false
 
-                        fun applyPosition(pos: Offset) {
-                            val nx = (pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
-                            val ny = (pos.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
-                            val pickedTargetHue = nx * 360f
-                            val rawDeltaHue = shortestHueDelta(latestConfig.targetHue, pickedTargetHue)
-                            val snapOrigin = abs(rawDeltaHue) < 4.5f && abs(ny - 0.5f) < 0.10f
-                            if (snapOrigin && !lastSnappedOrigin) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            fun applyPosition(pos: Offset) {
+                                val nx = (pos.x / size.width.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                val ny = (pos.y / size.height.coerceAtLeast(1)).coerceIn(0f, 1f)
+                                val pickedTargetHue = nx * 360f
+                                val rawDeltaHue = shortestHueDelta(latestConfig.targetHue, pickedTargetHue)
+                                val snapOrigin = abs(rawDeltaHue) < 4.5f && abs(ny - 0.5f) < 0.10f
+                                if (snapOrigin && !lastSnappedOrigin) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                                lastSnappedOrigin = snapOrigin
+                                val finalDeltaHue = if (snapOrigin) 0f else rawDeltaHue
+                                val finalDeltaLum = if (snapOrigin) 0f else ((0.5f - ny) * 1.0f).coerceIn(-0.50f, 0.50f)
+                                val nextSat = if (latestConfig.deltaSat <= -0.80f) 0.08f else latestConfig.deltaSat
+                                latestOnChange(finalDeltaHue, nextSat, finalDeltaLum)
                             }
-                            lastSnappedOrigin = snapOrigin
-                            val finalDeltaHue = if (snapOrigin) 0f else rawDeltaHue
-                            val finalDeltaLum = if (snapOrigin) 0f else ((0.5f - ny) * 1.0f).coerceIn(-0.50f, 0.50f)
-                            val nextSat = if (latestConfig.deltaSat <= -0.80f) 0.08f else latestConfig.deltaSat
-                            latestOnChange(finalDeltaHue, nextSat, finalDeltaLum)
+
+                            applyPosition(down.position)
+                            down.consume()
+
+                            drag(down.id) { change ->
+                                applyPosition(change.position)
+                                change.consume()
+                            }
+                        } finally {
+                            isDragging = false
+                            scrubController?.endScrub(scrubId)
+                            latestOnDrag(false)
                         }
-
-                        applyPosition(down.position)
-                        down.consume()
-
-                        drag(down.id) { change ->
-                            applyPosition(change.position)
-                            change.consume()
-                        }
-
-                        isDragging = false
-                        latestOnDrag(false)
                     }
                 }
         ) {
@@ -488,12 +503,12 @@ internal fun ColorSwapCameraDeck(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(16.dp))
-            .background(LightroomTokens.SheetSurface.copy(alpha = deckBgAlpha.coerceAtLeast(0.88f)))
-            .border(
-                width = 0.5.dp,
-                color = LightroomTokens.Hairline,
-                shape = RoundedCornerShape(16.dp)
+            .liquidGlassPanel(
+                cornerRadius = 18.dp,
+                tintColor = Color(0xFF10131A),
+                tintAlpha = 0.58f,
+                visibility = deckBgAlpha,
+                elevated = true
             )
             .padding(horizontal = 12.dp, vertical = 9.dp)
     ) {

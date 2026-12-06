@@ -1,9 +1,17 @@
 package com.alisamilaytekin.spectras
 
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -192,7 +200,17 @@ internal fun LightroomColorSwapWorkbench(
                 )
             }
 
-            AnimatedVisibility(visible = showEmptyZones) {
+            AnimatedVisibility(
+                visible = showEmptyZones,
+                enter = expandVertically(
+                    expandFrom = Alignment.Bottom,
+                    animationSpec = SpectraMotion.panelSizeSpring()
+                ) + fadeIn(tween(SpectraMotion.PanelFadeInMs)),
+                exit = shrinkVertically(
+                    shrinkTowards = Alignment.Bottom,
+                    animationSpec = SpectraMotion.fastEaseTween(150)
+                ) + fadeOut(tween(SpectraMotion.PanelFadeOutMs))
+            ) {
                 ColorZonesCurveEditor(
                     colorZones = colorZones,
                     hueBins = hueBins,
@@ -516,7 +534,17 @@ internal fun LightroomColorSwapWorkbench(
             }
         }
 
-        AnimatedVisibility(visible = !isCollapsed) {
+        AnimatedVisibility(
+            visible = !isCollapsed,
+            enter = expandVertically(
+                expandFrom = Alignment.Bottom,
+                animationSpec = SpectraMotion.panelSizeSpring()
+            ) + fadeIn(tween(SpectraMotion.PanelFadeInMs)),
+            exit = shrinkVertically(
+                shrinkTowards = Alignment.Bottom,
+                animationSpec = SpectraMotion.fastEaseTween(155)
+            ) + fadeOut(tween(SpectraMotion.PanelFadeOutMs))
+        ) {
             Column(
                 modifier = Modifier.fillMaxWidth(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
@@ -637,9 +665,16 @@ internal fun LightroomColorSwapWorkbench(
                         onSelect = { activeProTab = it }
                     )
 
-                    Crossfade(
+                    AnimatedContent(
                         targetState = currentTab,
-                        animationSpec = tween(150),
+                        transitionSpec = {
+                            val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                            (slideInHorizontally(animationSpec = SpectraMotion.fastEaseTween(175)) { dir * it / 6 } +
+                                fadeIn(tween(175))) togetherWith
+                                (slideOutHorizontally(animationSpec = SpectraMotion.fastEaseTween(130)) { -dir * it / 8 } +
+                                    fadeOut(tween(115))) using
+                                SizeTransform(clip = true) { _, _ -> SpectraMotion.panelSizeSpring() }
+                        },
                         label = "lrProWorkspace"
                     ) { tab ->
                         when (tab) {

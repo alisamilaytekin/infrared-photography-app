@@ -1,5 +1,9 @@
 package com.alisamilaytekin.spectras
 
+import androidx.compose.animation.core.FastOutSlowInEasing
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -22,8 +26,14 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.Stable
+import androidx.compose.runtime.compositionLocalOf
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
@@ -34,12 +44,14 @@ import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -47,6 +59,40 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
+
+/**
+ * Coordinates full-transparency preview mode while dragging any slider across Camera & Studio:
+ * - The panel glass background, borders, headers, tabs, and all OTHER sibling controls fade to
+ *   100% transparent (`0f`) so the user sees the live photo/camera preview completely unobstructed.
+ * - Only the actively dragged slider track + live value readout stay crisp and legible.
+ */
+@Stable
+internal class SliderScrubController {
+    var activeScrubId by mutableStateOf<Any?>(null)
+        private set
+
+    val isScrubbing: Boolean
+        get() = activeScrubId != null
+
+    fun beginScrub(id: Any) {
+        activeScrubId = id
+    }
+
+    fun endScrub(id: Any) {
+        if (activeScrubId == id) {
+            activeScrubId = null
+        }
+    }
+
+    fun clear() {
+        activeScrubId = null
+    }
+}
+
+internal val LocalSliderScrubController = compositionLocalOf<SliderScrubController?> { null }
+
+@Composable
+internal fun rememberSliderScrubController(): SliderScrubController = remember { SliderScrubController() }
 
 /**
  * Single source of truth for SpectraS's Adobe Lightroom Android × Halide darkroom design tokens.
@@ -73,11 +119,12 @@ internal object LightroomTokens {
 }
 
 /**
- * Authentic Adobe Lightroom Android full-width borderless slider:
+ * Authentic Adobe Lightroom Android full-width borderless slider with Liquid Glass tactile lens
+ * thumb & automatic full-transparency panel scrub mode via [LocalSliderScrubController]:
  * - Crisp 13.sp label on left, tabular value on right with subtle Lightroom Blue underline
- * - Thin 2.5.dp gradient/solid track with centered zero-notch
- * - Tactile 20.dp hollow white ring thumb over dark charcoal center
- * - Tap label or value readout to reset to [defaultValue] with haptic feedback
+ * - While dragging: parent panel dissolves to 100% transparent, sibling sliders fade out,
+ *   and the active slider keeps crisp shadowed legibility + enlarged Liquid Glass ring thumb.
+ * - Tap label or value readout to reset to [defaultValue] with haptic feedback.
  */
 @Composable
 internal fun LightroomSlider(
@@ -96,9 +143,44 @@ internal fun LightroomSlider(
     modifier: Modifier = Modifier
 ) {
     val haptic = LocalHapticFeedback.current
+    val scrubController = LocalSliderScrubController.current
+    val scrubId = remember { Any() }
+    var isThisDragging by remember { mutableStateOf(false) }
+
     val latestEnabled by rememberUpdatedState(enabled)
     val latestOnDrag by rememberUpdatedState(onDraggingChange)
     val latestOnChange by rememberUpdatedState(onValueChange)
+
+    DisposableEffect(scrubController) {
+        onDispose {
+            if (isThisDragging) {
+                scrubController?.endScrub(scrubId)
+                latestOnDrag(false)
+            }
+        }
+    }
+
+    val isAnotherSliderScrubbing = scrubController?.isScrubbing == true &&
+        scrubController.activeScrubId != scrubId &&
+        !isThisDragging
+    val siblingAlpha by animateFloatAsState(
+        targetValue = if (isAnotherSliderScrubbing) 0f else 1f,
+        animationSpec = tween(
+            durationMillis = if (isAnotherSliderScrubbing) SpectraMotion.ScrubFadeOutMs else SpectraMotion.ScrubFadeInMs,
+            easing = FastOutSlowInEasing
+        ),
+        label = "sliderSiblingAlpha"
+    )
+    val thumbRadiusDp by animateDpAsState(
+        targetValue = if (isThisDragging) 11.dp else 9.dp,
+        animationSpec = SpectraMotion.pressScaleSpring(),
+        label = "sliderThumbRadius"
+    )
+    val textShadow = if (isThisDragging) {
+        Shadow(color = Color.Black.copy(alpha = 0.90f), offset = Offset(0f, 1.5f), blurRadius = 7f)
+    } else {
+        Shadow.None
+    }
 
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
     val norm = ((value - valueRange.start) / span).coerceIn(0f, 1f)
@@ -107,7 +189,7 @@ internal fun LightroomSlider(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .alpha(if (enabled) 1f else 0.42f),
+            .alpha((if (enabled) 1f else 0.42f) * siblingAlpha),
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
         Row(
@@ -118,7 +200,7 @@ internal fun LightroomSlider(
             Row(
                 modifier = Modifier
                     .clip(RoundedCornerShape(4.dp))
-                    .clickable(enabled = enabled && isModified) {
+                    .clickable(enabled = enabled && isModified && !isAnotherSliderScrubbing) {
                         onReset()
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
@@ -130,7 +212,8 @@ internal fun LightroomSlider(
                     text = label,
                     color = LightroomTokens.TextPrimary,
                     fontSize = 13.sp,
-                    fontWeight = if (isModified) FontWeight.SemiBold else FontWeight.Normal,
+                    fontWeight = if (isModified || isThisDragging) FontWeight.SemiBold else FontWeight.Normal,
+                    style = TextStyle(shadow = textShadow),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
@@ -148,7 +231,7 @@ internal fun LightroomSlider(
                 horizontalAlignment = Alignment.End,
                 modifier = Modifier
                     .clip(RoundedCornerShape(4.dp))
-                    .clickable(enabled = enabled && isModified) {
+                    .clickable(enabled = enabled && isModified && !isAnotherSliderScrubbing) {
                         onReset()
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
@@ -159,7 +242,8 @@ internal fun LightroomSlider(
                     color = LightroomTokens.TextPrimary,
                     fontSize = 12.5.sp,
                     fontWeight = FontWeight.Medium,
-                    fontFamily = FontFamily.Monospace
+                    fontFamily = FontFamily.Monospace,
+                    style = TextStyle(shadow = textShadow)
                 )
                 Spacer(modifier = Modifier.height(2.dp))
                 Box(
@@ -167,7 +251,7 @@ internal fun LightroomSlider(
                         .width(22.dp)
                         .height(1.5.dp)
                         .background(
-                            if (isModified) LightroomTokens.AccentBlue
+                            if (isModified || isThisDragging) LightroomTokens.AccentBlue
                             else LightroomTokens.AccentBlue.copy(alpha = 0.55f)
                         )
                 )
@@ -182,36 +266,53 @@ internal fun LightroomSlider(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         if (!latestEnabled) return@awaitEachGesture
+                        isThisDragging = true
+                        scrubController?.beginScrub(scrubId)
                         latestOnDrag(true)
-                        val w = size.width.coerceAtLeast(1).toFloat()
-                        fun applyX(x: Float) {
-                            val padPx = 10.dp.toPx()
-                            val usable = (w - padPx * 2f).coerceAtLeast(1f)
-                            val t = ((x - padPx) / usable).coerceIn(0f, 1f)
-                            var v = valueRange.start + t * span
-                            if (snapTolerance > 0f && abs(v - defaultValue) <= snapTolerance) {
-                                v = defaultValue
+                        try {
+                            val w = size.width.coerceAtLeast(1).toFloat()
+                            fun applyX(x: Float) {
+                                val padPx = 10.dp.toPx()
+                                val usable = (w - padPx * 2f).coerceAtLeast(1f)
+                                val t = ((x - padPx) / usable).coerceIn(0f, 1f)
+                                var v = valueRange.start + t * span
+                                if (snapTolerance > 0f && abs(v - defaultValue) <= snapTolerance) {
+                                    v = defaultValue
+                                }
+                                latestOnChange(v.coerceIn(valueRange.start, valueRange.endInclusive))
                             }
-                            latestOnChange(v.coerceIn(valueRange.start, valueRange.endInclusive))
+                            applyX(down.position.x)
+                            down.consume()
+                            drag(down.id) { change ->
+                                applyX(change.position.x)
+                                change.consume()
+                            }
+                        } finally {
+                            isThisDragging = false
+                            scrubController?.endScrub(scrubId)
+                            latestOnDrag(false)
                         }
-                        applyX(down.position.x)
-                        down.consume()
-                        drag(down.id) { change ->
-                            applyX(change.position.x)
-                            change.consume()
-                        }
-                        latestOnDrag(false)
                     }
                 },
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val trackH = 2.5.dp.toPx()
+                val trackH = 2.6.dp.toPx()
                 val cy = size.height * 0.5f
-                val padX = 10.dp.toPx()
+                val padX = 11.dp.toPx()
                 val usableW = (size.width - padX * 2f).coerceAtLeast(1f)
                 val thumbX = padX + norm * usableW
                 val defaultX = padX + defaultNorm * usableW
+
+                // Subtle dark halo behind track when scrubbing over bright live image
+                if (isThisDragging) {
+                    drawRoundRect(
+                        color = Color.Black.copy(alpha = 0.42f),
+                        topLeft = Offset(padX - 1.dp.toPx(), cy - (trackH + 2.dp.toPx()) * 0.5f),
+                        size = Size(usableW + 2.dp.toPx(), trackH + 2.dp.toPx()),
+                        cornerRadius = CornerRadius(trackH, trackH)
+                    )
+                }
 
                 if (gradient != null) {
                     drawRoundRect(
@@ -219,11 +320,11 @@ internal fun LightroomSlider(
                         topLeft = Offset(padX, cy - trackH * 0.5f),
                         size = Size(usableW, trackH),
                         cornerRadius = CornerRadius(trackH, trackH),
-                        alpha = 0.88f
+                        alpha = if (isThisDragging) 0.96f else 0.88f
                     )
                 } else {
                     drawRoundRect(
-                        color = LightroomTokens.TrackInactive,
+                        color = if (isThisDragging) Color.White.copy(alpha = 0.34f) else LightroomTokens.TrackInactive,
                         topLeft = Offset(padX, cy - trackH * 0.5f),
                         size = Size(usableW, trackH),
                         cornerRadius = CornerRadius(trackH, trackH)
@@ -241,27 +342,36 @@ internal fun LightroomSlider(
                 }
 
                 // Subtle default center tick
-                if (defaultNorm in 0.05f..0.95f && abs(thumbX - defaultX) > 11.dp.toPx()) {
+                if (defaultNorm in 0.05f..0.95f && abs(thumbX - defaultX) > 12.dp.toPx()) {
                     drawLine(
-                        color = Color.White.copy(alpha = 0.45f),
+                        color = Color.White.copy(alpha = 0.55f),
                         start = Offset(defaultX, cy - 4.dp.toPx()),
                         end = Offset(defaultX, cy + 4.dp.toPx()),
                         strokeWidth = 1.dp.toPx()
                     )
                 }
 
-                // Authentic Lightroom hollow crisp white ring thumb
-                val r = 9.dp.toPx()
+                // Liquid Glass translucent lens thumb
+                val r = thumbRadiusDp.toPx()
+                val center = Offset(thumbX, cy)
                 drawCircle(
-                    color = LightroomTokens.SheetSurface,
+                    color = if (isThisDragging) Color(0x38FFFFFF) else Color(0xB8181B22),
                     radius = r,
-                    center = Offset(thumbX, cy)
+                    center = center
                 )
                 drawCircle(
-                    color = LightroomTokens.TextPrimary,
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = 0.95f),
+                            Color(0xFFB3DEFF).copy(alpha = 0.80f),
+                            Color.White.copy(alpha = 0.65f)
+                        ),
+                        start = Offset(thumbX - r, cy - r),
+                        end = Offset(thumbX + r, cy + r)
+                    ),
                     radius = r,
-                    center = Offset(thumbX, cy),
-                    style = Stroke(width = 2.dp.toPx())
+                    center = center,
+                    style = Stroke(width = if (isThisDragging) 2.2.dp.toPx() else 1.9.dp.toPx())
                 )
             }
         }
@@ -341,7 +451,7 @@ internal fun <T> LightroomUnderlineTabBar(
 }
 
 /**
- * Focused Lightroom sub-sheet header (`Renk Karıştırma` / `Renk Değiştir` + optional actions + `[BİTTİ]` button).
+ * Focused Lightroom sub-sheet header (`Renk Karıştırma` / `Renk Değiştir` + optional actions + Liquid Glass `[BİTTİ]` button).
  */
 @Composable
 internal fun LightroomSubSheetHeader(
@@ -352,6 +462,7 @@ internal fun LightroomSubSheetHeader(
     trailingActions: @Composable () -> Unit = {}
 ) {
     val haptic = LocalHapticFeedback.current
+    val doneInteraction = rememberLiquidInteractionSource()
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -376,9 +487,17 @@ internal fun LightroomSubSheetHeader(
             Box(
                 modifier = Modifier
                     .height(34.dp)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(LightroomTokens.ElevatedSurface)
-                    .clickable {
+                    .liquidGlassButton(
+                        cornerRadius = 10.dp,
+                        selected = false,
+                        tintColor = Color(0xFF222630),
+                        tintAlpha = 0.68f,
+                        interactionSource = doneInteraction
+                    )
+                    .clickable(
+                        interactionSource = doneInteraction,
+                        indication = null
+                    ) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onDone()
                     }
@@ -398,7 +517,8 @@ internal fun LightroomSubSheetHeader(
 }
 
 /**
- * Subtle Lightroom darkroom action button (`Siyah Beyaz`, `Derecelendirme`, `Karışım` — zero neon glow).
+ * Liquid Glass darkroom action button (`Siyah Beyaz`, `Derecelendirme`, `Karışım`) with gel-press
+ * elasticity and subtle specular Fresnel rim.
  */
 @Composable
 internal fun LightroomActionButton(
@@ -410,18 +530,25 @@ internal fun LightroomActionButton(
     onClick: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val interactionSource = rememberLiquidInteractionSource()
     val fg = LightroomTokens.TextPrimary
     Row(
         modifier = modifier
             .height(36.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) LightroomTokens.AccentBlue else LightroomTokens.SubtleSurface)
-            .border(
-                width = 0.7.dp,
-                color = if (selected) LightroomTokens.AccentBlue else LightroomTokens.ButtonBorder,
-                shape = RoundedCornerShape(8.dp)
+            .alpha(if (enabled) 1f else 0.42f)
+            .liquidGlassButton(
+                cornerRadius = 10.dp,
+                selected = selected,
+                accentColor = LightroomTokens.AccentBlue,
+                tintColor = Color(0xFF1D2028),
+                tintAlpha = if (selected) 0.82f else 0.56f,
+                interactionSource = interactionSource
             )
-            .clickable(enabled = enabled) {
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null
+            ) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
@@ -502,21 +629,28 @@ internal fun LightroomBottomNavItem(
     onClick: () -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val interactionSource = rememberLiquidInteractionSource()
     val fg = when {
         selected -> LightroomTokens.TextPrimary
         else -> LightroomTokens.TextSecondary
     }
+    val showGlass = selected && (useBlueTileWhenSelected || label != null)
     Column(
         modifier = modifier
-            .clip(RoundedCornerShape(10.dp))
-            .background(
-                when {
-                    selected && useBlueTileWhenSelected -> LightroomTokens.AccentBlue
-                    selected && label != null -> Color.White.copy(alpha = 0.08f)
-                    else -> Color.Transparent
-                }
+            .liquidGlassButton(
+                cornerRadius = 11.dp,
+                selected = selected && useBlueTileWhenSelected,
+                accentColor = LightroomTokens.AccentBlue,
+                tintColor = Color(0xFF232733),
+                tintAlpha = if (selected && useBlueTileWhenSelected) 0.86f else 0.52f,
+                visibility = if (showGlass) 1f else 0f,
+                interactionSource = interactionSource
             )
-            .clickable(enabled = enabled) {
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null
+            ) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }

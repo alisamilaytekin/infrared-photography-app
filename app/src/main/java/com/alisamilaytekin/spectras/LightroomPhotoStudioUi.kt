@@ -1,9 +1,16 @@
 package com.alisamilaytekin.spectras
 
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.Crossfade
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -76,9 +83,20 @@ private enum class StudioGradeWheelZone {
     HIGHLIGHTS
 }
 
+private enum class StudioSheetRoute(val depth: Int) {
+    NONE(0),
+    PRESETS(1),
+    EDIT(1),
+    COLOR_SWAP(2),
+    COLOR_MIX(2),
+    CURVE(2),
+    GRADING(2)
+}
+
 /**
- * Authentic Adobe Lightroom Android edge-to-edge bottom editing sheet for Photo & Video Studio.
- * Placed directly BELOW the photo canvas inside a vertical Column so menus NEVER cover the image.
+ * Authentic Adobe Lightroom Android Liquid Glass bottom editing sheet for Photo & Video Studio.
+ * Placed directly BELOW the photo canvas inside a vertical Column so menus NEVER cover the image,
+ * with unified directional panel animations and 100% transparent slider scrub mode.
  */
 @Composable
 internal fun LightroomStudioBottomSheet(
@@ -141,210 +159,282 @@ internal fun LightroomStudioBottomSheet(
     val isFullFocusedSheet = primaryMode == StudioPrimaryMode.COLOR_SWAP ||
         (primaryMode == StudioPrimaryMode.EDIT && focusedSubSheet != StudioFocusedSubSheet.NONE)
 
+    val sheetRoute = when {
+        primaryMode == StudioPrimaryMode.COLOR_SWAP -> StudioSheetRoute.COLOR_SWAP
+        primaryMode == StudioPrimaryMode.EDIT && focusedSubSheet == StudioFocusedSubSheet.COLOR_MIX -> StudioSheetRoute.COLOR_MIX
+        primaryMode == StudioPrimaryMode.EDIT && focusedSubSheet == StudioFocusedSubSheet.CURVE -> StudioSheetRoute.CURVE
+        primaryMode == StudioPrimaryMode.EDIT && focusedSubSheet == StudioFocusedSubSheet.GRADING -> StudioSheetRoute.GRADING
+        primaryMode == StudioPrimaryMode.PRESETS -> StudioSheetRoute.PRESETS
+        primaryMode == StudioPrimaryMode.EDIT -> StudioSheetRoute.EDIT
+        else -> StudioSheetRoute.NONE
+    }
+
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp))
-            .background(LightroomTokens.SheetSurface)
-            .animateContentSize(animationSpec = tween(180))
+            .liquidGlassPanel(
+                cornerRadius = 20.dp,
+                tintColor = Color(0xFF10131A),
+                tintAlpha = 0.86f,
+                visibility = ghostChromeAlpha,
+                elevated = true,
+                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+            )
+            .animateContentSize(animationSpec = SpectraMotion.panelSizeSpring())
     ) {
-        // Whisper-thin top hairline separating canvas from matte darkroom sheet
-        Box(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(0.5.dp)
-                .background(LightroomTokens.Hairline)
-        )
+        AnimatedContent(
+            targetState = sheetRoute,
+            transitionSpec = {
+                when {
+                    initialState == StudioSheetRoute.NONE -> {
+                        (slideInVertically(animationSpec = SpectraMotion.panelSlideSpring()) { it / 3 } +
+                            fadeIn(tween(SpectraMotion.PanelFadeInMs))) togetherWith
+                            fadeOut(tween(90))
+                    }
+                    targetState == StudioSheetRoute.NONE -> {
+                        fadeIn(tween(90)) togetherWith
+                            (slideOutVertically(animationSpec = SpectraMotion.fastEaseTween(150)) { it / 3 } +
+                                fadeOut(tween(SpectraMotion.PanelFadeOutMs)))
+                    }
+                    targetState.depth > initialState.depth -> {
+                        (slideInHorizontally(animationSpec = SpectraMotion.fastEaseTween(185)) { it / 5 } +
+                            fadeIn(tween(SpectraMotion.PanelFadeInMs))) togetherWith
+                            (slideOutHorizontally(animationSpec = SpectraMotion.fastEaseTween(130)) { -it / 7 } +
+                                fadeOut(tween(SpectraMotion.PanelFadeOutMs)))
+                    }
+                    targetState.depth < initialState.depth -> {
+                        (slideInHorizontally(animationSpec = SpectraMotion.fastEaseTween(185)) { -it / 5 } +
+                            fadeIn(tween(SpectraMotion.PanelFadeInMs))) togetherWith
+                            (slideOutHorizontally(animationSpec = SpectraMotion.fastEaseTween(130)) { it / 7 } +
+                                fadeOut(tween(SpectraMotion.PanelFadeOutMs)))
+                    }
+                    else -> {
+                        val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                        (slideInHorizontally(animationSpec = SpectraMotion.fastEaseTween(175)) { dir * it / 6 } +
+                            fadeIn(tween(SpectraMotion.PanelFadeInMs))) togetherWith
+                            (slideOutHorizontally(animationSpec = SpectraMotion.fastEaseTween(130)) { -dir * it / 8 } +
+                                fadeOut(tween(SpectraMotion.PanelFadeOutMs)))
+                    }
+                } using SizeTransform(clip = true) { _, _ -> SpectraMotion.panelSizeSpring() }
+            },
+            label = "lrStudioSheetRoute"
+        ) { route ->
+            when (route) {
+                StudioSheetRoute.NONE -> {
+                    Spacer(modifier = Modifier.height(0.dp))
+                }
 
-        if (primaryMode == StudioPrimaryMode.COLOR_SWAP) {
-            // FOCUSED POINT COLOR SWAP SHEET ([Renk Değiştir ... BİTTİ])
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                LightroomSubSheetHeader(
-                    title = stringResource(R.string.mode_color_swap_short),
-                    doneLabel = strDone,
-                    onDone = {
-                        onMaskPreviewChange(false)
-                        onPrimaryModeChange(StudioPrimaryMode.NONE)
-                    }
-                )
+                StudioSheetRoute.COLOR_SWAP -> {
+                    // FOCUSED POINT COLOR SWAP SHEET ([Renk Değiştir ... BİTTİ])
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        LightroomSubSheetHeader(
+                            title = stringResource(R.string.mode_color_swap_short),
+                            doneLabel = strDone,
+                            modifier = Modifier.alpha(ghostChromeAlpha),
+                            onDone = {
+                                onMaskPreviewChange(false)
+                                onPrimaryModeChange(StudioPrimaryMode.NONE)
+                            }
+                        )
 
-                LightroomColorSwapWorkbench(
-                    targetedColor = editConfig.targetedColor,
-                    colorZones = editConfig.colorBands.colorZones,
-                    hueBins = liveHistogram.hueBins,
-                    activeSlotIndex = activeStudioSlotIndex,
-                    smartPipetteMode = studioPipetteMode,
-                    isPipetteActive = isPipetteActive,
-                    isMaskPreviewActive = isMaskPreviewActive,
-                    isProEnabled = isStudioColorSwapProEnabled,
-                    onProEnabledChange = onProEnabledChange,
-                    showSpatialMask = true,
-                    allowProToggle = true,
-                    showCollapseButton = false,
-                    enabled = true,
-                    ghostChromeAlpha = ghostChromeAlpha,
-                    emptyPromptText = stringResource(R.string.pipette_empty_hint),
-                    onActivatePipette = onActivatePipette,
-                    onQuickSelectSource = onQuickSelectSource,
-                    onUpdateTargetedColor = { updated ->
-                        onEditConfigChange(editConfig.copy(targetedColor = updated))
-                    },
-                    onUpdateColorZones = { zones ->
-                        onEditConfigChange(
-                            editConfig.copy(colorBands = editConfig.colorBands.copy(colorZones = zones))
-                        )
-                    },
-                    onSelectSlot = onSelectSlot,
-                    onSelectPipetteMode = onSelectPipetteMode,
-                    onMaskPreviewChange = onMaskPreviewChange,
-                    onDraggingChange = onDraggingChange,
-                    onStatusMessage = onStatusMessage
-                )
-            }
-        } else if (primaryMode == StudioPrimaryMode.EDIT && focusedSubSheet == StudioFocusedSubSheet.COLOR_MIX) {
-            // FOCUSED COLOR MIX SHEET (Matches Lightroom Android Color Mix screenshot!)
-            LightroomColorMixSubSheet(
-                editConfig = editConfig,
-                selectedColorBands = selectedColorBands,
-                isMultiBandMode = isMultiBandMode,
-                doneLabel = strDone,
-                onSelectedBandsChange = onSelectedBandsChange,
-                onMultiBandModeChange = onMultiBandModeChange,
-                onEditConfigChange = onEditConfigChange,
-                onDraggingChange = onDraggingChange,
-                onDone = { onFocusedSubSheetChange(StudioFocusedSubSheet.NONE) }
-            )
-        } else if (primaryMode == StudioPrimaryMode.EDIT && focusedSubSheet == StudioFocusedSubSheet.CURVE) {
-            // FOCUSED TONE CURVE SUB-SHEET
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 12.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                LightroomSubSheetHeader(
-                    title = stringResource(R.string.raw_sub_curve),
-                    doneLabel = strDone,
-                    onDone = { onFocusedSubSheetChange(StudioFocusedSubSheet.NONE) }
-                )
-                PhotoshopToneCurvePad(
-                    curve = editConfig.lookGrade.toneCurve,
-                    histogramRgb = previewHistogram,
-                    enabled = true,
-                    ghostAlpha = ghostChromeAlpha,
-                    onDraggingChange = onDraggingChange,
-                    onCurveChange = { nextCurve ->
-                        onEditConfigChange(
-                            editConfig.copy(lookGrade = editConfig.lookGrade.copy(toneCurve = nextCurve))
-                        )
-                    }
-                )
-            }
-        } else if (primaryMode == StudioPrimaryMode.EDIT && focusedSubSheet == StudioFocusedSubSheet.GRADING) {
-            // FOCUSED 3-WAY COLOR GRADING SUB-SHEET
-            LightroomColorGradingSubSheet(
-                lookGrade = editConfig.lookGrade,
-                doneLabel = strDone,
-                onUpdateLookGrade = { lg -> onEditConfigChange(editConfig.copy(lookGrade = lg)) },
-                onDraggingChange = onDraggingChange,
-                onDone = { onFocusedSubSheetChange(StudioFocusedSubSheet.NONE) }
-            )
-        } else {
-            // EXPANDABLE PANEL CONTENT (PRESETS or EDIT tool)
-            AnimatedVisibility(visible = primaryMode == StudioPrimaryMode.PRESETS) {
-                LazyRow(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    item(key = "lr_save_preset") {
-                        LightroomActionButton(
-                            label = stringResource(R.string.dialog_presets_new),
-                            selected = false,
-                            onClick = onSavePresetClick
-                        )
-                    }
-                    item(key = "lr_scan_qr") {
-                        LightroomActionButton(
-                            label = "QR",
-                            selected = false,
-                            onClick = onScanQrClick
-                        )
-                    }
-                    items(allLooks, key = { "lr_look_${it.isBuiltIn}_${it.name}" }) { preset ->
-                        val isSel = abs(editConfig.kelvin - preset.kelvin) < 5f &&
-                            abs(editConfig.tint - preset.tint) < 1f &&
-                            editConfig.channelSwap == preset.channelSwap &&
-                            editConfig.colorBands == preset.colorBands
-                        val dotC = Color(preset.accentHex)
-                        Row(
-                            modifier = Modifier
-                                .height(38.dp)
-                                .clip(RoundedCornerShape(9.dp))
-                                .background(if (isSel) LightroomTokens.AccentBlue else LightroomTokens.SubtleSurface)
-                                .border(
-                                    width = 0.6.dp,
-                                    color = if (isSel) LightroomTokens.AccentBlue else LightroomTokens.ButtonBorder,
-                                    shape = RoundedCornerShape(9.dp)
+                        LightroomColorSwapWorkbench(
+                            targetedColor = editConfig.targetedColor,
+                            colorZones = editConfig.colorBands.colorZones,
+                            hueBins = liveHistogram.hueBins,
+                            activeSlotIndex = activeStudioSlotIndex,
+                            smartPipetteMode = studioPipetteMode,
+                            isPipetteActive = isPipetteActive,
+                            isMaskPreviewActive = isMaskPreviewActive,
+                            isProEnabled = isStudioColorSwapProEnabled,
+                            onProEnabledChange = onProEnabledChange,
+                            showSpatialMask = true,
+                            allowProToggle = true,
+                            showCollapseButton = false,
+                            enabled = true,
+                            ghostChromeAlpha = ghostChromeAlpha,
+                            emptyPromptText = stringResource(R.string.pipette_empty_hint),
+                            onActivatePipette = onActivatePipette,
+                            onQuickSelectSource = onQuickSelectSource,
+                            onUpdateTargetedColor = { updated ->
+                                onEditConfigChange(editConfig.copy(targetedColor = updated))
+                            },
+                            onUpdateColorZones = { zones ->
+                                onEditConfigChange(
+                                    editConfig.copy(colorBands = editConfig.colorBands.copy(colorZones = zones))
                                 )
-                                .clickable { onApplyPreset(preset) }
-                                .padding(horizontal = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(8.dp)
-                                    .clip(CircleShape)
-                                    .background(dotC)
-                            )
-                            Text(
-                                text = preset.name,
-                                color = LightroomTokens.TextPrimary,
-                                fontSize = 12.sp,
-                                fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                                maxLines = 1
-                            )
-                            if (preset.channelSwap) {
-                                Text(
-                                    text = strBadgeSwap,
-                                    color = if (isSel) Color.White.copy(alpha = 0.85f) else LightroomTokens.TextSecondary,
-                                    fontSize = 10.sp,
-                                    fontFamily = FontFamily.Monospace
+                            },
+                            onSelectSlot = onSelectSlot,
+                            onSelectPipetteMode = onSelectPipetteMode,
+                            onMaskPreviewChange = onMaskPreviewChange,
+                            onDraggingChange = onDraggingChange,
+                            onStatusMessage = onStatusMessage
+                        )
+                    }
+                }
+
+                StudioSheetRoute.COLOR_MIX -> {
+                    // FOCUSED COLOR MIX SHEET (Matches Lightroom Android Color Mix screenshot!)
+                    LightroomColorMixSubSheet(
+                        editConfig = editConfig,
+                        selectedColorBands = selectedColorBands,
+                        isMultiBandMode = isMultiBandMode,
+                        doneLabel = strDone,
+                        ghostChromeAlpha = ghostChromeAlpha,
+                        onSelectedBandsChange = onSelectedBandsChange,
+                        onMultiBandModeChange = onMultiBandModeChange,
+                        onEditConfigChange = onEditConfigChange,
+                        onDraggingChange = onDraggingChange,
+                        onDone = { onFocusedSubSheetChange(StudioFocusedSubSheet.NONE) }
+                    )
+                }
+
+                StudioSheetRoute.CURVE -> {
+                    // FOCUSED TONE CURVE SUB-SHEET
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        LightroomSubSheetHeader(
+                            title = stringResource(R.string.raw_sub_curve),
+                            doneLabel = strDone,
+                            modifier = Modifier.alpha(ghostChromeAlpha),
+                            onDone = { onFocusedSubSheetChange(StudioFocusedSubSheet.NONE) }
+                        )
+                        PhotoshopToneCurvePad(
+                            curve = editConfig.lookGrade.toneCurve,
+                            histogramRgb = previewHistogram,
+                            enabled = true,
+                            ghostAlpha = ghostChromeAlpha,
+                            onDraggingChange = onDraggingChange,
+                            onCurveChange = { nextCurve ->
+                                onEditConfigChange(
+                                    editConfig.copy(lookGrade = editConfig.lookGrade.copy(toneCurve = nextCurve))
                                 )
                             }
-                            if (!preset.isBuiltIn) {
+                        )
+                    }
+                }
+
+                StudioSheetRoute.GRADING -> {
+                    // FOCUSED 3-WAY COLOR GRADING SUB-SHEET
+                    LightroomColorGradingSubSheet(
+                        lookGrade = editConfig.lookGrade,
+                        doneLabel = strDone,
+                        ghostChromeAlpha = ghostChromeAlpha,
+                        onUpdateLookGrade = { lg -> onEditConfigChange(editConfig.copy(lookGrade = lg)) },
+                        onDraggingChange = onDraggingChange,
+                        onDone = { onFocusedSubSheetChange(StudioFocusedSubSheet.NONE) }
+                    )
+                }
+
+                StudioSheetRoute.PRESETS -> {
+                    LazyRow(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        item(key = "lr_save_preset") {
+                            LightroomActionButton(
+                                label = stringResource(R.string.dialog_presets_new),
+                                selected = false,
+                                onClick = onSavePresetClick
+                            )
+                        }
+                        item(key = "lr_scan_qr") {
+                            LightroomActionButton(
+                                label = "QR",
+                                selected = false,
+                                onClick = onScanQrClick
+                            )
+                        }
+                        items(allLooks, key = { "lr_look_${it.isBuiltIn}_${it.name}" }) { preset ->
+                            val isSel = abs(editConfig.kelvin - preset.kelvin) < 5f &&
+                                abs(editConfig.tint - preset.tint) < 1f &&
+                                editConfig.channelSwap == preset.channelSwap &&
+                                editConfig.colorBands == preset.colorBands
+                            val dotC = Color(preset.accentHex)
+                            val presetInteraction = rememberLiquidInteractionSource()
+                            Row(
+                                modifier = Modifier
+                                    .height(38.dp)
+                                    .liquidGlassButton(
+                                        cornerRadius = 11.dp,
+                                        selected = isSel,
+                                        accentColor = LightroomTokens.AccentBlue,
+                                        tintColor = Color(0xFF1C2029),
+                                        tintAlpha = if (isSel) 0.84f else 0.56f,
+                                        interactionSource = presetInteraction
+                                    )
+                                    .clickable(
+                                        interactionSource = presetInteraction,
+                                        indication = null
+                                    ) { onApplyPreset(preset) }
+                                    .padding(horizontal = 11.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(20.dp)
+                                        .size(8.dp)
                                         .clip(CircleShape)
-                                        .clickable { onDeleteCustomPreset(preset) },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    LrCloseXIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(11.dp))
+                                        .background(dotC)
+                                )
+                                Text(
+                                    text = preset.name,
+                                    color = LightroomTokens.TextPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                    maxLines = 1
+                                )
+                                if (preset.channelSwap) {
+                                    Text(
+                                        text = strBadgeSwap,
+                                        color = if (isSel) Color.White.copy(alpha = 0.85f) else LightroomTokens.TextSecondary,
+                                        fontSize = 10.sp,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                }
+                                if (!preset.isBuiltIn) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .clickable { onDeleteCustomPreset(preset) },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        LrCloseXIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(11.dp))
+                                    }
                                 }
                             }
                         }
                     }
                 }
-            }
 
-            AnimatedVisibility(visible = primaryMode == StudioPrimaryMode.EDIT) {
-                Column(modifier = Modifier.fillMaxWidth()) {
-                    // Active Edit Tool Sliders Area (bounded height so photo stays large above!)
-                    Crossfade(
-                        targetState = activeEditTool,
-                        animationSpec = tween(140),
-                        label = "lrStudioEditTool"
-                    ) { tool ->
-                        when (tool) {
+                StudioSheetRoute.EDIT -> {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        // Active Edit Tool Sliders Area (directional slide + spring resize!)
+                        AnimatedContent(
+                            targetState = activeEditTool,
+                            transitionSpec = {
+                                val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                                (slideInHorizontally(animationSpec = SpectraMotion.fastEaseTween(175)) { dir * it / 6 } +
+                                    fadeIn(tween(SpectraMotion.PanelFadeInMs))) togetherWith
+                                    (slideOutHorizontally(animationSpec = SpectraMotion.fastEaseTween(125)) { -dir * it / 8 } +
+                                        fadeOut(tween(SpectraMotion.PanelFadeOutMs))) using
+                                    SizeTransform(clip = true) { _, _ -> SpectraMotion.panelSizeSpring() }
+                            },
+                            label = "lrStudioEditTool"
+                        ) { tool ->
+                            when (tool) {
                             StudioEditTool.LIGHT -> {
                                 val lg = editConfig.lookGrade
                                 Column(
@@ -729,74 +819,75 @@ internal fun LightroomStudioBottomSheet(
                     }
                 }
             }
+            }
+        }
 
-            // PRIMARY BOTTOM ICON BAR (Matches 230423 when closed, 230430 compact blue tile when Edit open!)
-            if (!isFullFocusedSheet) {
-                val compactPrimaryBar = primaryMode == StudioPrimaryMode.EDIT
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(0.5.dp)
-                        .background(LightroomTokens.Hairline)
-                )
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .alpha(ghostChromeAlpha)
-                        .padding(horizontal = 10.dp, vertical = if (compactPrimaryBar) 5.dp else 7.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceEvenly
-                ) {
-                    LightroomBottomNavItem(
-                        label = if (compactPrimaryBar) null else stringResource(R.string.editor_tab_looks),
-                        selected = primaryMode == StudioPrimaryMode.PRESETS,
-                        useBlueTileWhenSelected = compactPrimaryBar,
-                        modifier = Modifier.weight(1f),
-                        icon = { tint -> LrPresetsIcon(tint = tint) },
-                        onClick = {
-                            onPrimaryModeChange(
-                                if (primaryMode == StudioPrimaryMode.PRESETS) StudioPrimaryMode.NONE
-                                else StudioPrimaryMode.PRESETS
-                            )
-                        }
-                    )
-                    if (!isVideoMedia) {
-                        LightroomBottomNavItem(
-                            label = if (compactPrimaryBar) null else stringResource(R.string.crop_btn_short),
-                            selected = false,
-                            hasIndicatorDot = cropModified,
-                            modifier = Modifier.weight(1f),
-                            icon = { tint -> LrCropIcon(tint = tint) },
-                            onClick = onOpenCrop
+        // PRIMARY BOTTOM ICON BAR (Matches 230423 when closed, 230430 compact blue tile when Edit open!)
+        if (!isFullFocusedSheet) {
+            val compactPrimaryBar = primaryMode == StudioPrimaryMode.EDIT
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(0.5.dp)
+                    .background(LightroomTokens.Hairline.copy(alpha = 0.12f * ghostChromeAlpha))
+            )
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .alpha(ghostChromeAlpha)
+                    .padding(horizontal = 10.dp, vertical = if (compactPrimaryBar) 5.dp else 7.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceEvenly
+            ) {
+                LightroomBottomNavItem(
+                    label = if (compactPrimaryBar) null else stringResource(R.string.editor_tab_looks),
+                    selected = primaryMode == StudioPrimaryMode.PRESETS,
+                    useBlueTileWhenSelected = compactPrimaryBar,
+                    modifier = Modifier.weight(1f),
+                    icon = { tint -> LrPresetsIcon(tint = tint) },
+                    onClick = {
+                        onPrimaryModeChange(
+                            if (primaryMode == StudioPrimaryMode.PRESETS) StudioPrimaryMode.NONE
+                            else StudioPrimaryMode.PRESETS
                         )
                     }
+                )
+                if (!isVideoMedia) {
                     LightroomBottomNavItem(
-                        label = if (compactPrimaryBar) null else stringResource(R.string.lr_nav_edit),
-                        selected = primaryMode == StudioPrimaryMode.EDIT,
-                        hasIndicatorDot = editConfig.isWbModified || editConfig.isExposureModified || editConfig.colorBands.hasBandModification || editConfig.lookGrade.isActive || activeLut != null,
-                        useBlueTileWhenSelected = true,
-                        modifier = Modifier.weight(1f),
-                        icon = { tint -> LrSlidersEditIcon(tint = tint) },
-                        onClick = {
-                            onFocusedSubSheetChange(StudioFocusedSubSheet.NONE)
-                            onPrimaryModeChange(
-                                if (primaryMode == StudioPrimaryMode.EDIT) StudioPrimaryMode.NONE
-                                else StudioPrimaryMode.EDIT
-                            )
-                        }
-                    )
-                    LightroomBottomNavItem(
-                        label = if (compactPrimaryBar) null else stringResource(R.string.mode_color_swap_short),
+                        label = if (compactPrimaryBar) null else stringResource(R.string.crop_btn_short),
                         selected = false,
-                        hasIndicatorDot = editConfig.targetedColor.hasEffect || editConfig.colorBands.colorZones.isModified,
+                        hasIndicatorDot = cropModified,
                         modifier = Modifier.weight(1f),
-                        icon = { tint -> LrColorSwapIcon(tint = tint) },
-                        onClick = {
-                            onFocusedSubSheetChange(StudioFocusedSubSheet.NONE)
-                            onPrimaryModeChange(StudioPrimaryMode.COLOR_SWAP)
-                        }
+                        icon = { tint -> LrCropIcon(tint = tint) },
+                        onClick = onOpenCrop
                     )
                 }
+                LightroomBottomNavItem(
+                    label = if (compactPrimaryBar) null else stringResource(R.string.lr_nav_edit),
+                    selected = primaryMode == StudioPrimaryMode.EDIT,
+                    hasIndicatorDot = editConfig.isWbModified || editConfig.isExposureModified || editConfig.colorBands.hasBandModification || editConfig.lookGrade.isActive || activeLut != null,
+                    useBlueTileWhenSelected = true,
+                    modifier = Modifier.weight(1f),
+                    icon = { tint -> LrSlidersEditIcon(tint = tint) },
+                    onClick = {
+                        onFocusedSubSheetChange(StudioFocusedSubSheet.NONE)
+                        onPrimaryModeChange(
+                            if (primaryMode == StudioPrimaryMode.EDIT) StudioPrimaryMode.NONE
+                            else StudioPrimaryMode.EDIT
+                        )
+                    }
+                )
+                LightroomBottomNavItem(
+                    label = if (compactPrimaryBar) null else stringResource(R.string.mode_color_swap_short),
+                    selected = false,
+                    hasIndicatorDot = editConfig.targetedColor.hasEffect || editConfig.colorBands.colorZones.isModified,
+                    modifier = Modifier.weight(1f),
+                    icon = { tint -> LrColorSwapIcon(tint = tint) },
+                    onClick = {
+                        onFocusedSubSheetChange(StudioFocusedSubSheet.NONE)
+                        onPrimaryModeChange(StudioPrimaryMode.COLOR_SWAP)
+                    }
+                )
             }
         }
     }
@@ -814,6 +905,7 @@ private fun LightroomColorMixSubSheet(
     selectedColorBands: Set<ColorBand>,
     isMultiBandMode: Boolean,
     doneLabel: String,
+    ghostChromeAlpha: Float,
     onSelectedBandsChange: (Set<ColorBand>) -> Unit,
     onMultiBandModeChange: (Boolean) -> Unit,
     onEditConfigChange: (PhotoEditConfig) -> Unit,
@@ -847,17 +939,28 @@ private fun LightroomColorMixSubSheet(
         LightroomSubSheetHeader(
             title = stringResource(R.string.color_mode_bands),
             doneLabel = doneLabel,
+            modifier = Modifier.alpha(ghostChromeAlpha),
             onDone = onDone,
             trailingActions = {
+                val multiInteraction = rememberLiquidInteractionSource()
                 Text(
                     text = stringResource(R.string.action_multi_select),
                     color = if (isMultiBandMode) LightroomTokens.TextPrimary else LightroomTokens.TextSecondary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
-                        .clip(RoundedCornerShape(7.dp))
-                        .background(if (isMultiBandMode) LightroomTokens.AccentBlue else LightroomTokens.SubtleSurface)
-                        .clickable {
+                        .liquidGlassButton(
+                            cornerRadius = 8.dp,
+                            selected = isMultiBandMode,
+                            accentColor = LightroomTokens.AccentBlue,
+                            tintColor = Color(0xFF1D2028),
+                            tintAlpha = if (isMultiBandMode) 0.82f else 0.56f,
+                            interactionSource = multiInteraction
+                        )
+                        .clickable(
+                            interactionSource = multiInteraction,
+                            indication = null
+                        ) {
                             val next = !isMultiBandMode
                             onMultiBandModeChange(next)
                             if (!next) onSelectedBandsChange(setOf(primaryBand))
@@ -866,15 +969,24 @@ private fun LightroomColorMixSubSheet(
                         .padding(horizontal = 9.dp, vertical = 7.dp)
                 )
                 if (selectedModified || editConfig.colorBands.hasBandModification) {
+                    val resetInteraction = rememberLiquidInteractionSource()
                     Text(
                         text = stringResource(R.string.action_reset),
                         color = LightroomTokens.TextSecondary,
                         fontSize = 11.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(LightroomTokens.SubtleSurface)
-                            .clickable {
+                            .liquidGlassButton(
+                                cornerRadius = 8.dp,
+                                selected = false,
+                                tintColor = Color(0xFF1D2028),
+                                tintAlpha = 0.56f,
+                                interactionSource = resetInteraction
+                            )
+                            .clickable(
+                                interactionSource = resetInteraction,
+                                indication = null
+                            ) {
                                 onEditConfigChange(
                                     editConfig.copy(
                                         colorBands = if (selectedModified) {
@@ -894,7 +1006,9 @@ private fun LightroomColorMixSubSheet(
 
         // 12 Circular Lightroom Color Rings (○ ○ ○ ●)
         LazyRow(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .alpha(ghostChromeAlpha),
             horizontalArrangement = Arrangement.spacedBy(4.dp),
             verticalAlignment = Alignment.CenterVertically
         ) {
@@ -1020,6 +1134,7 @@ private fun LightroomColorMixSubSheet(
 private fun LightroomColorGradingSubSheet(
     lookGrade: LookGradeParams,
     doneLabel: String,
+    ghostChromeAlpha: Float,
     onUpdateLookGrade: (LookGradeParams) -> Unit,
     onDraggingChange: (Boolean) -> Unit,
     onDone: () -> Unit
@@ -1058,6 +1173,7 @@ private fun LightroomColorGradingSubSheet(
         LightroomSubSheetHeader(
             title = stringResource(R.string.raw_sub_grade),
             doneLabel = doneLabel,
+            modifier = Modifier.alpha(ghostChromeAlpha),
             onDone = onDone
         )
 
@@ -1068,6 +1184,7 @@ private fun LightroomColorGradingSubSheet(
                 Triple(StudioGradeWheelZone.HIGHLIGHTS, stringResource(R.string.grade_highlights), lookGrade.highlightSat > 0.005f)
             ),
             selected = zone,
+            modifier = Modifier.alpha(ghostChromeAlpha),
             onSelect = { zone = it }
         )
 

@@ -61,17 +61,25 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearOutSlowInEasing
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -106,6 +114,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
@@ -7542,14 +7551,22 @@ fun CameraScreen(
         }
     }
 
+    val cameraScrubController = rememberSliderScrubController()
+    val isEffectivelyScrubbing = isAnySliderDragging || cameraScrubController.isScrubbing
     val deckBgAlpha by animateFloatAsState(
-        targetValue = if (isAnySliderDragging) 0.14f else 0.78f,
-        animationSpec = tween(150),
+        targetValue = if (isEffectivelyScrubbing) 0f else 1f,
+        animationSpec = tween(
+            durationMillis = if (isEffectivelyScrubbing) SpectraMotion.ScrubFadeOutMs else SpectraMotion.ScrubFadeInMs,
+            easing = FastOutSlowInEasing
+        ),
         label = "deckBgAlpha"
     )
     val ghostChromeAlpha by animateFloatAsState(
-        targetValue = if (isAnySliderDragging) 0.08f else 1f,
-        animationSpec = tween(150),
+        targetValue = if (isEffectivelyScrubbing) 0f else 1f,
+        animationSpec = tween(
+            durationMillis = if (isEffectivelyScrubbing) SpectraMotion.ScrubFadeOutMs else SpectraMotion.ScrubFadeInMs,
+            easing = FastOutSlowInEasing
+        ),
         label = "ghostChromeAlpha"
     )
 
@@ -7600,7 +7617,8 @@ fun CameraScreen(
         return
     }
 
-    // Ana dikey yerleşim + ilk açılış deneyim seçici katmanı
+    // Ana dikey yerleşim + ilk açılış deneyim seçici katmanı (SliderScrubController ile tam saydam sürükleme)
+    CompositionLocalProvider(LocalSliderScrubController provides cameraScrubController) {
     Box(modifier = Modifier.fillMaxSize().background(LightroomTokens.CanvasBlack)) {
     Column(
         modifier = Modifier
@@ -7610,7 +7628,7 @@ fun CameraScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // 1) SLIM ÜST ÇUBUK: Sol [Auto|Pro] (yalnızca Pro modda) + Stüdyo | Sağ monokrom araç simgeleri
+        // 1) SLIM ÜST ÇUBUK: Sol Liquid Glass [Auto|Pro|Stüdyo] | Sağ monokrom araç simgeleri
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -7621,9 +7639,12 @@ fun CameraScreen(
         ) {
             Row(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(LightroomTokens.SubtleSurface)
-                    .border(0.5.dp, LightroomTokens.Hairline, RoundedCornerShape(50))
+                    .liquidGlassPanel(
+                        cornerRadius = 50.dp,
+                        tintColor = Color(0xFF171A22),
+                        tintAlpha = 0.62f,
+                        elevated = false
+                    )
                     .padding(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
@@ -8729,13 +8750,14 @@ fun CameraScreen(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(CircleShape)
-                                            .background(if (isComparingAuto) LightroomTokens.AccentBlue else Color(0x99000000))
-                                            .border(
-                                                0.6.dp,
-                                                if (isComparingAuto) LightroomTokens.AccentBlue else LightroomTokens.ButtonBorder,
-                                                CircleShape
+                                            .size(34.dp)
+                                            .liquidGlassButton(
+                                                cornerRadius = 50.dp,
+                                                selected = isComparingAuto,
+                                                accentColor = LightroomTokens.AccentBlue,
+                                                tintColor = Color(0xFF0E1117),
+                                                tintAlpha = if (isComparingAuto) 0.85f else 0.56f,
+                                                shape = CircleShape
                                             )
                                             .pointerInput(cameraReady, isAutoMode) {
                                                 detectTapGestures(
@@ -8756,17 +8778,23 @@ fun CameraScreen(
                                         )
                                     }
 
+                                    val splitInteraction = rememberLiquidInteractionSource()
                                     Box(
                                         modifier = Modifier
-                                            .size(32.dp)
-                                            .clip(CircleShape)
-                                            .background(if (splitWipeActive) LightroomTokens.AccentBlue else Color(0x99000000))
-                                            .border(
-                                                0.6.dp,
-                                                if (splitWipeActive) LightroomTokens.AccentBlue else LightroomTokens.ButtonBorder,
-                                                CircleShape
+                                            .size(34.dp)
+                                            .liquidGlassButton(
+                                                cornerRadius = 50.dp,
+                                                selected = splitWipeActive,
+                                                accentColor = LightroomTokens.AccentBlue,
+                                                tintColor = Color(0xFF0E1117),
+                                                tintAlpha = if (splitWipeActive) 0.85f else 0.56f,
+                                                interactionSource = splitInteraction,
+                                                shape = CircleShape
                                             )
-                                            .clickable { splitWipeActive = !splitWipeActive },
+                                            .clickable(
+                                                interactionSource = splitInteraction,
+                                                indication = null
+                                            ) { splitWipeActive = !splitWipeActive },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Canvas(modifier = Modifier.size(13.dp)) {
@@ -8790,13 +8818,16 @@ fun CameraScreen(
                             }
                         }
 
-                        // Orta slot: Monokrom Halide/iPhone tarzı mercek seçici (0.6x · 1x · 2x)
+                        // Orta slot: Liquid Glass mercek seçici (0.6x · 1x · 2x)
                         if (availableZoomOptions.size > 1) {
                             Row(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(Color(0x99000000))
-                                    .border(0.6.dp, LightroomTokens.Hairline, RoundedCornerShape(50))
+                                    .liquidGlassPanel(
+                                        cornerRadius = 50.dp,
+                                        tintColor = Color(0xFF0E1117),
+                                        tintAlpha = 0.56f,
+                                        elevated = false
+                                    )
                                     .padding(2.dp),
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -8806,7 +8837,7 @@ fun CameraScreen(
                                     val zLabel = if (z < 0.99f) String.format(appLocale, "%.1fx", z) else "${z.toInt()}x"
                                     val chipBg by animateColorAsState(
                                         targetValue = if (isSelected) Color.White else Color.Transparent,
-                                        animationSpec = tween(140),
+                                        animationSpec = tween(150),
                                         label = "zoomChipBg"
                                     )
                                     Box(
@@ -8849,9 +8880,12 @@ fun CameraScreen(
                                 val (tag, color) = badgeInfo
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(Color(0x99000000))
-                                        .border(0.6.dp, color.copy(alpha = 0.7f), RoundedCornerShape(50))
+                                        .liquidGlassPanel(
+                                            cornerRadius = 50.dp,
+                                            tintColor = Color(0xFF0E1117),
+                                            tintAlpha = 0.60f,
+                                            elevated = false
+                                        )
                                         .padding(horizontal = 8.dp, vertical = 4.dp)
                                 ) {
                                     Text(
@@ -8870,8 +8904,14 @@ fun CameraScreen(
                 // 0) MANUEL ODAK ÇUBUĞU (Yalnızca destekleyen cihazda ve Ayarlardan aktif edildiğinde görünür)
                 AnimatedVisibility(
                     visible = manualFocusUiEnabled && supportsManualFocus && !isPickerActive && !isColorPipetteActive,
-                    enter = fadeIn(tween(150)) + slideInVertically(tween(170)) { it / 3 },
-                    exit = fadeOut(tween(130)) + slideOutVertically(tween(150)) { it / 3 }
+                    enter = expandVertically(
+                        expandFrom = Alignment.Bottom,
+                        animationSpec = SpectraMotion.panelSizeSpring()
+                    ) + fadeIn(tween(SpectraMotion.PanelFadeInMs)),
+                    exit = shrinkVertically(
+                        shrinkTowards = Alignment.Bottom,
+                        animationSpec = SpectraMotion.fastEaseTween(150)
+                    ) + fadeOut(tween(SpectraMotion.PanelFadeOutMs))
                 ) {
                     val currentDiopters = (minFocusDistance * (1f - manualFocusSlider).coerceIn(0f, 1f).pow(2f))
                         .coerceIn(0f, minFocusDistance)
@@ -8890,12 +8930,12 @@ fun CameraScreen(
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(IrPalette.HudGlass.copy(alpha = deckBgAlpha))
-                            .border(
-                                0.8.dp,
-                                if (manualFocusActive) IrPalette.IrCyan.copy(alpha = 0.55f) else IrPalette.BorderSubtle.copy(alpha = 0.25f),
-                                RoundedCornerShape(14.dp)
+                            .liquidGlassPanel(
+                                cornerRadius = 16.dp,
+                                tintColor = Color(0xFF10131A),
+                                tintAlpha = 0.56f,
+                                visibility = deckBgAlpha,
+                                elevated = false
                             )
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -8903,15 +8943,12 @@ fun CameraScreen(
                     ) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(
-                                    if (manualFocusActive) IrPalette.IrCyan.copy(alpha = 0.22f)
-                                    else Color.White.copy(alpha = 0.08f)
-                                )
-                                .border(
-                                    0.8.dp,
-                                    if (manualFocusActive) IrPalette.IrCyan else IrPalette.BorderSubtle,
-                                    RoundedCornerShape(8.dp)
+                                .alpha(ghostChromeAlpha)
+                                .liquidGlassButton(
+                                    cornerRadius = 8.dp,
+                                    selected = manualFocusActive,
+                                    accentColor = LightroomTokens.AccentBlue,
+                                    tintAlpha = if (manualFocusActive) 0.78f else 0.45f
                                 )
                                 .clickable(enabled = cameraReady) {
                                     manualFocusActive = !manualFocusActive
@@ -8923,7 +8960,7 @@ fun CameraScreen(
                         ) {
                             Text(
                                 text = if (manualFocusActive) "MF" else "AF",
-                                color = if (manualFocusActive) IrPalette.IrCyan else IrPalette.TextPrimary,
+                                color = Color.White,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace
@@ -8933,15 +8970,12 @@ fun CameraScreen(
                         if (manualFocusActive) {
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(
-                                        if (focusPeakingEnabled) IrPalette.IrAmber.copy(alpha = 0.22f)
-                                        else Color.White.copy(alpha = 0.06f)
-                                    )
-                                    .border(
-                                        0.8.dp,
-                                        if (focusPeakingEnabled) IrPalette.IrAmber else IrPalette.BorderSubtle,
-                                        RoundedCornerShape(8.dp)
+                                    .alpha(ghostChromeAlpha)
+                                    .liquidGlassButton(
+                                        cornerRadius = 8.dp,
+                                        selected = focusPeakingEnabled,
+                                        accentColor = LightroomTokens.ModifiedDot,
+                                        tintAlpha = if (focusPeakingEnabled) 0.72f else 0.42f
                                     )
                                     .clickable(enabled = cameraReady) {
                                         focusPeakingEnabled = !focusPeakingEnabled
@@ -8952,7 +8986,7 @@ fun CameraScreen(
                             ) {
                                 Text(
                                     text = "PK",
-                                    color = if (focusPeakingEnabled) IrPalette.IrAmber else IrPalette.TextSecondary,
+                                    color = if (focusPeakingEnabled) Color.White else LightroomTokens.TextSecondary,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = FontFamily.Monospace
@@ -8961,15 +8995,12 @@ fun CameraScreen(
 
                             Box(
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(
-                                        if (focusLoupeEnabled) IrPalette.IrCyan.copy(alpha = 0.22f)
-                                        else Color.White.copy(alpha = 0.06f)
-                                    )
-                                    .border(
-                                        0.8.dp,
-                                        if (focusLoupeEnabled) IrPalette.IrCyan else IrPalette.BorderSubtle,
-                                        RoundedCornerShape(8.dp)
+                                    .alpha(ghostChromeAlpha)
+                                    .liquidGlassButton(
+                                        cornerRadius = 8.dp,
+                                        selected = focusLoupeEnabled,
+                                        accentColor = LightroomTokens.AccentBlue,
+                                        tintAlpha = if (focusLoupeEnabled) 0.78f else 0.42f
                                     )
                                     .clickable(enabled = cameraReady) {
                                         focusLoupeEnabled = !focusLoupeEnabled
@@ -8986,7 +9017,7 @@ fun CameraScreen(
                             ) {
                                 Text(
                                     text = "${focusLoupeZoom.roundToInt()}×",
-                                    color = if (focusLoupeEnabled) IrPalette.IrCyan else IrPalette.TextSecondary,
+                                    color = if (focusLoupeEnabled) Color.White else LightroomTokens.TextSecondary,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Bold,
                                     fontFamily = FontFamily.Monospace
@@ -8996,19 +9027,24 @@ fun CameraScreen(
 
                         Text(
                             text = macroShort,
-                            color = IrPalette.TextSecondary,
+                            color = LightroomTokens.TextSecondary,
                             fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium
+                            fontWeight = FontWeight.Medium,
+                            modifier = Modifier.alpha(ghostChromeAlpha)
                         )
 
                         Slider(
                             value = manualFocusSlider,
                             onValueChange = { next ->
+                                isAnySliderDragging = true
                                 manualFocusSlider = next.coerceIn(0f, 1f)
                                 if (!manualFocusActive) {
                                     manualFocusActive = true
                                 }
                                 updatePreviewSettings()
+                            },
+                            onValueChangeFinished = {
+                                isAnySliderDragging = false
                             },
                             enabled = cameraReady,
                             valueRange = 0f..1f,
@@ -9016,24 +9052,25 @@ fun CameraScreen(
                                 .weight(1f)
                                 .height(30.dp),
                             colors = SliderDefaults.colors(
-                                thumbColor = if (manualFocusActive) IrPalette.IrCyan else IrPalette.TextSecondary,
-                                activeTrackColor = if (manualFocusActive) IrPalette.IrCyan else Color.White.copy(alpha = 0.35f),
-                                inactiveTrackColor = Color.White.copy(alpha = 0.14f)
+                                thumbColor = Color.White,
+                                activeTrackColor = if (manualFocusActive) LightroomTokens.AccentBlue else Color.White.copy(alpha = 0.45f),
+                                inactiveTrackColor = Color.White.copy(alpha = 0.18f)
                             )
                         )
 
                         Text(
                             text = "∞",
-                            color = IrPalette.TextSecondary,
+                            color = LightroomTokens.TextSecondary,
                             fontSize = 13.sp,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.Bold,
+                            modifier = Modifier.alpha(ghostChromeAlpha)
                         )
 
                         Box(
                             modifier = Modifier
                                 .sizeIn(minWidth = 44.dp)
                                 .clip(RoundedCornerShape(8.dp))
-                                .background(Color.White.copy(alpha = 0.07f))
+                                .background(Color.White.copy(alpha = 0.08f * deckBgAlpha))
                                 .clickable(enabled = cameraReady && manualFocusActive) {
                                     manualFocusActive = false
                                     updatePreviewSettings()
@@ -9044,7 +9081,7 @@ fun CameraScreen(
                         ) {
                             Text(
                                 text = focusBadge,
-                                color = if (manualFocusActive) IrPalette.IrCyan else IrPalette.TextSecondary,
+                                color = if (manualFocusActive) Color.White else LightroomTokens.TextSecondary,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace,
@@ -9054,85 +9091,123 @@ fun CameraScreen(
                     }
                 }
 
-                // A0) 4. MOD — CANLI RENK DEĞİŞTİRME PANELİ (Pipet + Kesintisiz 2D Renk Tablosu)
-                AnimatedVisibility(
-                    visible = experienceMode == ExperienceMode.COLOR_SWAP && !isPickerActive && !isColorPipetteActive,
-                    enter = fadeIn(tween(170)) + slideInVertically(tween(190)) { it / 3 },
-                    exit = fadeOut(tween(140)) + slideOutVertically(tween(160)) { it / 3 }
-                ) {
-                    ColorSwapCameraDeck(
-                        targetedColor = targetedColorConfig,
-                        colorZones = colorBandsConfig.colorZones,
-                        hueBins = liveHistogram.hueBins,
-                        activeSlotIndex = activeColorSlotIndex,
-                        smartPipetteMode = smartPipetteMode,
-                        isColorPipetteActive = isColorPipetteActive,
-                        isMaskPreviewActive = isMaskPreviewActive,
-                        isDeckCollapsed = isDeckCollapsed,
-                        deckBgAlpha = deckBgAlpha,
-                        ghostChromeAlpha = ghostChromeAlpha,
-                        cameraReady = cameraReady,
-                        onToggleCollapse = { isDeckCollapsed = !isDeckCollapsed },
-                        onActivatePipette = {
-                            isColorPipetteActive = !isColorPipetteActive
-                            if (isColorPipetteActive) {
-                                isPickerActive = false
-                                isExposureBoxPicking = false
-                                showStatus(strTapColor)
-                            }
-                        },
-                        onQuickSelectSource = { src ->
-                            targetedColorConfig = TargetedColorConfig(
-                                targetHue = src.hue,
-                                targetSat = 0.85f,
-                                targetLum = 0.50f,
-                                deltaHue = 0f,
-                                deltaSat = 0f,
-                                deltaLum = 0f,
-                                hueWidth = 22f,
-                                hueFeather = 18f,
-                                isActive = true,
-                                previewColorInt = src.previewColorInt
-                            )
-                            isColorPipetteActive = false
-                            isDeckCollapsed = false
-                            showStatus(context.getString(R.string.status_color_picked, context.getString(src.labelRes)))
-                        },
-                        onUpdateTargetedColor = { updated ->
-                            targetedColorConfig = updated
-                        },
-                        onUpdateColorZones = { zones ->
-                            colorBandsConfig = colorBandsConfig.copy(colorZones = zones)
-                        },
-                        onSelectSlot = { activeColorSlotIndex = it },
-                        onSelectPipetteMode = { smartPipetteMode = it },
-                        onMaskPreviewChange = { isMaskPreviewActive = it },
-                        onDraggingChange = { isAnySliderDragging = it }
-                    )
+                // Tek birleşik Liquid Glass kontrol paneli (mod değişiminde iki panel ASLA üst üste binmez ve zıplamaz!)
+                val activeDeckKind = when {
+                    isPickerActive || isColorPipetteActive -> CameraDeckKind.NONE
+                    experienceMode == ExperienceMode.COLOR_SWAP -> CameraDeckKind.COLOR_SWAP
+                    experienceMode == ExperienceMode.AESTHETIC -> CameraDeckKind.AESTHETIC
+                    experienceMode == ExperienceMode.PRO && !isAutoMode -> CameraDeckKind.PRO
+                    else -> CameraDeckKind.NONE
                 }
+                AnimatedContent(
+                    targetState = activeDeckKind,
+                    transitionSpec = {
+                        when {
+                            initialState == CameraDeckKind.NONE -> {
+                                (slideInVertically(animationSpec = SpectraMotion.panelSlideSpring()) { it / 3 } +
+                                    fadeIn(tween(SpectraMotion.PanelFadeInMs))) togetherWith
+                                    fadeOut(tween(90))
+                            }
+                            targetState == CameraDeckKind.NONE -> {
+                                fadeIn(tween(90)) togetherWith
+                                    (slideOutVertically(animationSpec = SpectraMotion.fastEaseTween(150)) { it / 3 } +
+                                        fadeOut(tween(SpectraMotion.PanelFadeOutMs)))
+                            }
+                            else -> {
+                                val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                                (slideInHorizontally(animationSpec = SpectraMotion.fastEaseTween(185)) { dir * it / 6 } +
+                                    fadeIn(tween(SpectraMotion.PanelFadeInMs))) togetherWith
+                                    (slideOutHorizontally(animationSpec = SpectraMotion.fastEaseTween(135)) { -dir * it / 8 } +
+                                        fadeOut(tween(SpectraMotion.PanelFadeOutMs)))
+                            }
+                        } using SizeTransform(clip = false) { _, _ -> SpectraMotion.panelSizeSpring() }
+                    },
+                    label = "cameraActiveDeck"
+                ) { deckKind ->
+                    when (deckKind) {
+                        CameraDeckKind.NONE -> {
+                            Spacer(modifier = Modifier.height(0.dp))
+                        }
 
-                // A) ESTETİK & FİLTRE MODU PANELİ: Mat Lightroom/Halide filtre şeridi
-                AnimatedVisibility(
-                    visible = experienceMode == ExperienceMode.AESTHETIC && !isPickerActive && !isColorPipetteActive,
-                    enter = fadeIn(tween(170)) + slideInVertically(tween(190)) { it / 3 },
-                    exit = fadeOut(tween(140)) + slideOutVertically(tween(160)) { it / 3 }
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(LightroomTokens.SheetSurface.copy(alpha = deckBgAlpha.coerceAtLeast(0.88f)))
-                            .border(
-                                0.5.dp,
-                                LightroomTokens.Hairline,
-                                RoundedCornerShape(16.dp)
+                        CameraDeckKind.COLOR_SWAP -> {
+                            ColorSwapCameraDeck(
+                                targetedColor = targetedColorConfig,
+                                colorZones = colorBandsConfig.colorZones,
+                                hueBins = liveHistogram.hueBins,
+                                activeSlotIndex = activeColorSlotIndex,
+                                smartPipetteMode = smartPipetteMode,
+                                isColorPipetteActive = isColorPipetteActive,
+                                isMaskPreviewActive = isMaskPreviewActive,
+                                isDeckCollapsed = isDeckCollapsed,
+                                deckBgAlpha = deckBgAlpha,
+                                ghostChromeAlpha = ghostChromeAlpha,
+                                cameraReady = cameraReady,
+                                onToggleCollapse = { isDeckCollapsed = !isDeckCollapsed },
+                                onActivatePipette = {
+                                    isColorPipetteActive = !isColorPipetteActive
+                                    if (isColorPipetteActive) {
+                                        isPickerActive = false
+                                        isExposureBoxPicking = false
+                                        showStatus(strTapColor)
+                                    }
+                                },
+                                onQuickSelectSource = { src ->
+                                    targetedColorConfig = TargetedColorConfig(
+                                        targetHue = src.hue,
+                                        targetSat = 0.85f,
+                                        targetLum = 0.50f,
+                                        deltaHue = 0f,
+                                        deltaSat = 0f,
+                                        deltaLum = 0f,
+                                        hueWidth = 22f,
+                                        hueFeather = 18f,
+                                        isActive = true,
+                                        previewColorInt = src.previewColorInt
+                                    )
+                                    isColorPipetteActive = false
+                                    isDeckCollapsed = false
+                                    showStatus(context.getString(R.string.status_color_picked, context.getString(src.labelRes)))
+                                },
+                                onUpdateTargetedColor = { updated ->
+                                    targetedColorConfig = updated
+                                },
+                                onUpdateColorZones = { zones ->
+                                    colorBandsConfig = colorBandsConfig.copy(colorZones = zones)
+                                },
+                                onSelectSlot = { activeColorSlotIndex = it },
+                                onSelectPipetteMode = { smartPipetteMode = it },
+                                onMaskPreviewChange = { isMaskPreviewActive = it },
+                                onDraggingChange = { isAnySliderDragging = it }
                             )
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        val hasActiveFilter = selectedAestheticPreset.name != "Natural"
-                        val hasAeRange = aeRange.upper > aeRange.lower
-                        AnimatedVisibility(visible = !isDeckCollapsed && (hasActiveFilter || hasAeRange || aestheticSubSlider == AestheticSubSlider.FILM_FX)) {
+                        }
+
+                        CameraDeckKind.AESTHETIC -> {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .liquidGlassPanel(
+                                        cornerRadius = 18.dp,
+                                        tintColor = Color(0xFF10131A),
+                                        tintAlpha = 0.58f,
+                                        visibility = deckBgAlpha,
+                                        elevated = true
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                val hasActiveFilter = selectedAestheticPreset.name != "Natural"
+                                val hasAeRange = aeRange.upper > aeRange.lower
+                                AnimatedVisibility(
+                                    visible = !isDeckCollapsed && (hasActiveFilter || hasAeRange || aestheticSubSlider == AestheticSubSlider.FILM_FX),
+                                    enter = expandVertically(
+                                        expandFrom = Alignment.Bottom,
+                                        animationSpec = SpectraMotion.panelSizeSpring()
+                                    ) + fadeIn(tween(SpectraMotion.PanelFadeInMs)),
+                                    exit = shrinkVertically(
+                                        shrinkTowards = Alignment.Bottom,
+                                        animationSpec = SpectraMotion.fastEaseTween(150)
+                                    ) + fadeOut(tween(SpectraMotion.PanelFadeOutMs))
+                                ) {
                             Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
                                 val aesOptions = buildList {
                                     if (hasActiveFilter) {
@@ -9281,17 +9356,23 @@ fun CameraScreen(
                                 items(AESTHETIC_PRESETS, key = { "aes_${it.name}" }) { preset ->
                                     val isSel = selectedAestheticPreset.name == preset.name
                                     val accent = Color(preset.accentHex)
+                                    val chipInteraction = rememberLiquidInteractionSource()
                                     Row(
                                         modifier = Modifier
                                             .height(34.dp)
-                                            .clip(RoundedCornerShape(8.dp))
-                                            .background(if (isSel) LightroomTokens.ElevatedSurface else LightroomTokens.SubtleSurface)
-                                            .border(
-                                                width = if (isSel) 1.dp else 0.5.dp,
-                                                color = if (isSel) LightroomTokens.AccentBlue else LightroomTokens.Hairline,
-                                                shape = RoundedCornerShape(8.dp)
+                                            .liquidGlassButton(
+                                                cornerRadius = 10.dp,
+                                                selected = isSel,
+                                                accentColor = LightroomTokens.AccentBlue,
+                                                tintColor = Color(0xFF1A1E27),
+                                                tintAlpha = if (isSel) 0.78f else 0.50f,
+                                                interactionSource = chipInteraction
                                             )
-                                            .clickable(enabled = cameraReady) {
+                                            .clickable(
+                                                enabled = cameraReady,
+                                                interactionSource = chipInteraction,
+                                                indication = null
+                                            ) {
                                                 val nextStr = if (isSel) aestheticFilterStrength else 1.0f
                                                 aestheticSubSlider = AestheticSubSlider.STRENGTH
                                                 applyAestheticPreset(preset, nextStr)
@@ -9320,19 +9401,30 @@ fun CameraScreen(
 
                             val aesChevRot by animateFloatAsState(
                                 targetValue = if (isDeckCollapsed) 180f else 0f,
-                                animationSpec = tween(200),
+                                animationSpec = SpectraMotion.fastEaseTween(200),
                                 label = "aesChevRot"
                             )
+                            val aesToggleInteraction = rememberLiquidInteractionSource()
                             Box(
                                 modifier = Modifier
                                     .size(32.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isDeckCollapsed) LightroomTokens.AccentBlueSoft else LightroomTokens.ElevatedSurface)
-                                    .clickable { isDeckCollapsed = !isDeckCollapsed },
+                                    .liquidGlassButton(
+                                        cornerRadius = 50.dp,
+                                        selected = !isDeckCollapsed,
+                                        accentColor = LightroomTokens.AccentBlue,
+                                        tintColor = Color(0xFF1E222B),
+                                        tintAlpha = if (!isDeckCollapsed) 0.76f else 0.56f,
+                                        interactionSource = aesToggleInteraction,
+                                        shape = CircleShape
+                                    )
+                                    .clickable(
+                                        interactionSource = aesToggleInteraction,
+                                        indication = null
+                                    ) { isDeckCollapsed = !isDeckCollapsed },
                                 contentAlignment = Alignment.Center
                             ) {
                                 ChevronIcon(
-                                    tint = if (isDeckCollapsed) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
+                                    tint = Color.White,
                                     modifier = Modifier.size(13.dp).rotate(aesChevRot)
                                 )
                             }
@@ -9340,100 +9432,152 @@ fun CameraScreen(
                     }
                 }
 
-                // B) PRO & IR LAB MOD Mat Kontrol Paneli (White Balance · Exposure · Color · Metering)
-                AnimatedVisibility(
-                    visible = experienceMode == ExperienceMode.PRO &&
-                        !isAutoMode && !isPickerActive && !isColorPipetteActive,
-                    enter = fadeIn(tween(170)) + slideInVertically(tween(190)) { it / 3 },
-                    exit = fadeOut(tween(140)) + slideOutVertically(tween(160)) { it / 3 }
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(LightroomTokens.SheetSurface.copy(alpha = deckBgAlpha.coerceAtLeast(0.90f)))
-                            .border(
-                                0.5.dp,
-                                LightroomTokens.Hairline,
-                                RoundedCornerShape(14.dp)
-                            )
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        val inColorChooserLevel = !isDeckCollapsed && activeTab == ControlTab.RENK && !isColorSubPanelOpen
-                        val activeSubMenuTitle = when (activeTab) {
-                            ControlTab.BD -> stringResource(R.string.chip_wb)
-                            ControlTab.POZ -> stringResource(R.string.chip_exposure)
-                            ControlTab.OLCUM -> stringResource(R.string.chip_metering)
-                            ControlTab.RENK -> when (colorPanelMode) {
-                                ColorPanelMode.GENEL -> stringResource(R.string.color_mode_general)
-                                ColorPanelMode.BANTLAR -> stringResource(R.string.color_mode_bands)
-                                ColorPanelMode.PIPET -> stringResource(R.string.color_mode_pipette)
-                                ColorPanelMode.FILM_LUT -> "Film·LUT"
+                        CameraDeckKind.PRO -> {
+                            // B) PRO & IR LAB Liquid Glass Kontrol Paneli (Yönlü Drill-Down + Slider Sürüklerken %100 Saydam!)
+                            val proDeckRoute = remember(isDeckCollapsed, activeTab, isColorSubPanelOpen, colorPanelMode) {
+                                val depth = when {
+                                    isDeckCollapsed -> 0
+                                    activeTab == ControlTab.RENK && isColorSubPanelOpen -> 2
+                                    else -> 1
+                                }
+                                ProDeckRoute(depth = depth, tab = activeTab, colorMode = colorPanelMode)
                             }
-                        }
-
-                        // Tek seviye alt menü içeriği (ana menü çubuğu bu sırada tamamen gizlenir!)
-                        if (!isDeckCollapsed) {
                             Column(
-                                modifier = Modifier.fillMaxWidth(),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .liquidGlassPanel(
+                                        cornerRadius = 18.dp,
+                                        tintColor = Color(0xFF10131A),
+                                        tintAlpha = 0.58f,
+                                        visibility = deckBgAlpha,
+                                        elevated = true
+                                    )
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
                                 verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
-                            if (!inColorChooserLevel) {
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .alpha(ghostChromeAlpha),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween
-                                ) {
-                                    Row(
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(6.dp))
-                                            .clickable {
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                if (activeTab == ControlTab.RENK && isColorSubPanelOpen) {
-                                                    isColorSubPanelOpen = false
-                                                    isColorPipetteActive = false
-                                                } else {
-                                                    isDeckCollapsed = true
-                                                    isPickerActive = false
-                                                    isColorPipetteActive = false
-                                                    isExposureBoxPicking = false
+                                AnimatedContent(
+                                    targetState = proDeckRoute,
+                                    transitionSpec = {
+                                        when {
+                                            targetState.depth > initialState.depth -> {
+                                                // İleri drill-down: sağdan sola akıcı geçiş
+                                                (slideInHorizontally(animationSpec = SpectraMotion.fastEaseTween(185)) { it / 5 } +
+                                                    fadeIn(tween(SpectraMotion.PanelFadeInMs))) togetherWith
+                                                    (slideOutHorizontally(animationSpec = SpectraMotion.fastEaseTween(130)) { -it / 7 } +
+                                                        fadeOut(tween(SpectraMotion.PanelFadeOutMs)))
+                                            }
+                                            targetState.depth < initialState.depth -> {
+                                                // Geri dönüş (← veya Back): soldan sağa doğal dönüş
+                                                (slideInHorizontally(animationSpec = SpectraMotion.fastEaseTween(185)) { -it / 5 } +
+                                                    fadeIn(tween(SpectraMotion.PanelFadeInMs))) togetherWith
+                                                    (slideOutHorizontally(animationSpec = SpectraMotion.fastEaseTween(130)) { it / 7 } +
+                                                        fadeOut(tween(SpectraMotion.PanelFadeOutMs)))
+                                            }
+                                            else -> {
+                                                fadeIn(tween(150)) togetherWith fadeOut(tween(110))
+                                            }
+                                        } using SizeTransform(clip = true) { _, _ -> SpectraMotion.panelSizeSpring() }
+                                    },
+                                    label = "proDeckDrillDown"
+                                ) { route ->
+                                    val routeInColorChooser = route.depth == 1 && route.tab == ControlTab.RENK
+                                    val activeSubMenuTitle = when (route.tab) {
+                                        ControlTab.BD -> stringResource(R.string.chip_wb)
+                                        ControlTab.POZ -> stringResource(R.string.chip_exposure)
+                                        ControlTab.OLCUM -> stringResource(R.string.chip_metering)
+                                        ControlTab.RENK -> when (route.colorMode) {
+                                            ColorPanelMode.GENEL -> stringResource(R.string.color_mode_general)
+                                            ColorPanelMode.BANTLAR -> stringResource(R.string.color_mode_bands)
+                                            ColorPanelMode.PIPET -> stringResource(R.string.color_mode_pipette)
+                                            ColorPanelMode.FILM_LUT -> "Film·LUT"
+                                        }
+                                    }
+
+                                    // Tek seviye alt menü içeriği (ana menü çubuğu bu sırada tamamen gizlenir!)
+                                    if (route.depth > 0) {
+                                        Column(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                                        ) {
+                                        if (!routeInColorChooser) {
+                                            Row(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .alpha(ghostChromeAlpha),
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.SpaceBetween
+                                            ) {
+                                                val backInteraction = rememberLiquidInteractionSource()
+                                                Row(
+                                                    modifier = Modifier
+                                                        .liquidGlassButton(
+                                                            cornerRadius = 50.dp,
+                                                            selected = false,
+                                                            tintColor = Color(0xFF1E222C),
+                                                            tintAlpha = 0.56f,
+                                                            interactionSource = backInteraction
+                                                        )
+                                                        .clickable(
+                                                            interactionSource = backInteraction,
+                                                            indication = null
+                                                        ) {
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            if (route.tab == ControlTab.RENK && route.depth == 2) {
+                                                                isColorSubPanelOpen = false
+                                                                isColorPipetteActive = false
+                                                            } else {
+                                                                isDeckCollapsed = true
+                                                                isPickerActive = false
+                                                                isColorPipetteActive = false
+                                                                isExposureBoxPicking = false
+                                                            }
+                                                        }
+                                                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                ) {
+                                                    LrBackIcon(tint = LightroomTokens.TextPrimary, modifier = Modifier.size(14.dp))
+                                                    Text(
+                                                        text = activeSubMenuTitle,
+                                                        color = LightroomTokens.TextPrimary,
+                                                        fontSize = 11.5.sp,
+                                                        fontWeight = FontWeight.SemiBold,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                                if (route.tab == ControlTab.RENK && route.depth == 2) {
+                                                    val doneInteraction = rememberLiquidInteractionSource()
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .liquidGlassButton(
+                                                                cornerRadius = 50.dp,
+                                                                selected = true,
+                                                                accentColor = LightroomTokens.AccentBlue,
+                                                                tintAlpha = 0.78f,
+                                                                interactionSource = doneInteraction
+                                                            )
+                                                            .clickable(
+                                                                interactionSource = doneInteraction,
+                                                                indication = null
+                                                            ) {
+                                                                isColorSubPanelOpen = false
+                                                                isDeckCollapsed = true
+                                                                isColorPipetteActive = false
+                                                            }
+                                                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Text(
+                                                            text = stringResource(R.string.lr_action_done),
+                                                            color = Color.White,
+                                                            fontSize = 11.sp,
+                                                            fontWeight = FontWeight.SemiBold
+                                                        )
+                                                    }
                                                 }
                                             }
-                                            .padding(end = 10.dp, top = 2.dp, bottom = 2.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                                    ) {
-                                        LrBackIcon(tint = LightroomTokens.TextPrimary, modifier = Modifier.size(16.dp))
-                                        Text(
-                                            text = activeSubMenuTitle,
-                                            color = LightroomTokens.TextPrimary,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1
-                                        )
-                                    }
-                                    if (activeTab == ControlTab.RENK && isColorSubPanelOpen) {
-                                        Text(
-                                            text = stringResource(R.string.lr_action_done),
-                                            color = LightroomTokens.AccentBlue,
-                                            fontSize = 11.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(6.dp))
-                                                .clickable {
-                                                    isColorSubPanelOpen = false
-                                                    isDeckCollapsed = true
-                                                    isColorPipetteActive = false
-                                                }
-                                                .padding(horizontal = 6.dp, vertical = 2.dp)
-                                        )
-                                    }
-                                }
-                            }
-                            when (activeTab) {
+                                        }
+                                        when (route.tab) {
                                 ControlTab.BD -> {
                                     LightroomSlimSlider(
                                         label = stringResource(R.string.slider_kelvin),
@@ -9665,8 +9809,8 @@ fun CameraScreen(
                                 }
 
                                 ControlTab.RENK -> {
-                                    if (!isColorSubPanelOpen) {
-                                        // Seviye 1: Sadece [←] + 4 kompakt Renk alt menü seçeneği (tek satır!)
+                                    if (route.depth == 1) {
+                                        // Seviye 1: Sadece Liquid Glass [←] + 4 kompakt Renk alt menü seçeneği (tek satır!)
                                         Row(
                                             modifier = Modifier
                                                 .fillMaxWidth()
@@ -9674,12 +9818,22 @@ fun CameraScreen(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                                         ) {
+                                            val colorBackInteraction = rememberLiquidInteractionSource()
                                             Box(
                                                 modifier = Modifier
                                                     .size(32.dp)
-                                                    .clip(CircleShape)
-                                                    .background(LightroomTokens.ElevatedSurface)
-                                                    .clickable {
+                                                    .liquidGlassButton(
+                                                        cornerRadius = 50.dp,
+                                                        selected = false,
+                                                        tintColor = Color(0xFF1E222C),
+                                                        tintAlpha = 0.58f,
+                                                        interactionSource = colorBackInteraction,
+                                                        shape = CircleShape
+                                                    )
+                                                    .clickable(
+                                                        interactionSource = colorBackInteraction,
+                                                        indication = null
+                                                    ) {
                                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                         isDeckCollapsed = true
                                                         isColorPipetteActive = false
@@ -9701,13 +9855,23 @@ fun CameraScreen(
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 colorEntries.forEach { (mode, lbl, mod) ->
+                                                    val entryInteraction = rememberLiquidInteractionSource()
                                                     Box(
                                                         modifier = Modifier
                                                             .weight(1f)
                                                             .height(34.dp)
-                                                            .clip(RoundedCornerShape(8.dp))
-                                                            .background(LightroomTokens.ElevatedSurface)
-                                                            .clickable(enabled = cameraReady) {
+                                                            .liquidGlassButton(
+                                                                cornerRadius = 10.dp,
+                                                                selected = false,
+                                                                tintColor = Color(0xFF1C202A),
+                                                                tintAlpha = 0.58f,
+                                                                interactionSource = entryInteraction
+                                                            )
+                                                            .clickable(
+                                                                enabled = cameraReady,
+                                                                interactionSource = entryInteraction,
+                                                                indication = null
+                                                            ) {
                                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                                 colorPanelMode = mode
                                                                 isColorSubPanelOpen = true
@@ -9741,7 +9905,7 @@ fun CameraScreen(
                                             }
                                         }
                                     } else {
-                                    when (colorPanelMode) {
+                                    when (route.colorMode) {
                                         ColorPanelMode.GENEL -> {
                                             val satStr = String.format(appLocale, "%.2f", saturationValue)
                                             val conStr = String.format(appLocale, "%.2f", contrastValue)
@@ -10446,12 +10610,15 @@ fun CameraScreen(
                                             isDeckCollapsed = false
                                         }
                                     )
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
                 }
             }
+        }
         }
 
         // 3) ULTRA-KOMPAKT ALT DEKLANŞÖR DOCK: Tek satır [Modlar │ Video] + Kompakt Deklanşör
@@ -10463,8 +10630,18 @@ fun CameraScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            // Video teknik micro-şeridi: YALNIZCA Video modundayken görünür (Foto modunda 0dp yer kaplar!)
-            if (isVideoMode) {
+            // Video teknik micro-şeridi: YALNIZCA Video modundayken yumuşak animasyonla açılır (Foto modunda 0dp!)
+            AnimatedVisibility(
+                visible = isVideoMode,
+                enter = expandVertically(
+                    expandFrom = Alignment.Bottom,
+                    animationSpec = SpectraMotion.panelSizeSpring()
+                ) + fadeIn(tween(SpectraMotion.PanelFadeInMs)),
+                exit = shrinkVertically(
+                    shrinkTowards = Alignment.Bottom,
+                    animationSpec = SpectraMotion.fastEaseTween(140)
+                ) + fadeOut(tween(SpectraMotion.PanelFadeOutMs))
+            ) {
                 val is4kActive = videoQuality == VideoQualityOption.UHD_4K && supports4kVideo
                 val isHevcActive = videoCodec == VideoCodecOption.HEVC && supportsHevcVideo
                 Row(
@@ -10474,36 +10651,56 @@ fun CameraScreen(
                     horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    val resInteraction = rememberLiquidInteractionSource()
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (is4kActive) LightroomTokens.AccentBlueSoft else LightroomTokens.SubtleSurface)
-                            .clickable(enabled = supports4kVideo && !isRecordingVideo && !isFinalizingVideo) {
+                            .liquidGlassButton(
+                                cornerRadius = 8.dp,
+                                selected = is4kActive,
+                                accentColor = LightroomTokens.AccentBlue,
+                                tintAlpha = if (is4kActive) 0.72f else 0.48f,
+                                interactionSource = resInteraction
+                            )
+                            .clickable(
+                                enabled = supports4kVideo && !isRecordingVideo && !isFinalizingVideo,
+                                interactionSource = resInteraction,
+                                indication = null
+                            ) {
                                 toggleVideoQuality()
                             }
-                            .padding(horizontal = 7.dp, vertical = 2.5.dp)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
                         Text(
                             text = if (is4kActive) "4K" else "1080p",
-                            color = if (is4kActive) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
+                            color = Color.White,
                             fontSize = 9.5.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.SemiBold
                         )
                     }
                     if (supportsHevcVideo) {
+                        val codecInteraction = rememberLiquidInteractionSource()
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (isHevcActive) LightroomTokens.AccentBlueSoft else LightroomTokens.SubtleSurface)
-                                .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
+                                .liquidGlassButton(
+                                    cornerRadius = 8.dp,
+                                    selected = isHevcActive,
+                                    accentColor = LightroomTokens.AccentBlue,
+                                    tintAlpha = if (isHevcActive) 0.72f else 0.48f,
+                                    interactionSource = codecInteraction
+                                )
+                                .clickable(
+                                    enabled = !isRecordingVideo && !isFinalizingVideo,
+                                    interactionSource = codecInteraction,
+                                    indication = null
+                                ) {
                                     toggleVideoCodec()
                                 }
-                                .padding(horizontal = 7.dp, vertical = 2.5.dp)
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
                             Text(
                                 text = if (isHevcActive) "HEVC" else "H.264",
-                                color = if (isHevcActive) LightroomTokens.AccentBlue else LightroomTokens.TextSecondary,
+                                color = if (isHevcActive) Color.White else LightroomTokens.TextSecondary,
                                 fontSize = 9.5.sp,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.SemiBold
@@ -10512,29 +10709,49 @@ fun CameraScreen(
                     }
                     if (supportedVideoFpsOptions.size > 1) {
                         val isNonDefaultFps = videoFps != VideoFpsOption.FPS_30
+                        val fpsInteraction = rememberLiquidInteractionSource()
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (isNonDefaultFps) LightroomTokens.AccentBlueSoft else LightroomTokens.SubtleSurface)
-                                .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
+                                .liquidGlassButton(
+                                    cornerRadius = 8.dp,
+                                    selected = isNonDefaultFps,
+                                    accentColor = LightroomTokens.AccentBlue,
+                                    tintAlpha = if (isNonDefaultFps) 0.72f else 0.48f,
+                                    interactionSource = fpsInteraction
+                                )
+                                .clickable(
+                                    enabled = !isRecordingVideo && !isFinalizingVideo,
+                                    interactionSource = fpsInteraction,
+                                    indication = null
+                                ) {
                                     toggleVideoFps()
                                 }
-                                .padding(horizontal = 7.dp, vertical = 2.5.dp)
+                                .padding(horizontal = 8.dp, vertical = 3.dp)
                         ) {
                             Text(
                                 text = videoFps.label,
-                                color = if (isNonDefaultFps) LightroomTokens.AccentBlue else LightroomTokens.TextSecondary,
+                                color = if (isNonDefaultFps) Color.White else LightroomTokens.TextSecondary,
                                 fontSize = 9.5.sp,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.SemiBold
                             )
                         }
                     }
+                    val micInteraction = rememberLiquidInteractionSource()
                     Box(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (videoMicEnabled) LightroomTokens.AccentBlueSoft else LightroomTokens.SubtleSurface)
-                            .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
+                            .liquidGlassButton(
+                                cornerRadius = 8.dp,
+                                selected = videoMicEnabled,
+                                accentColor = LightroomTokens.AccentBlue,
+                                tintAlpha = if (videoMicEnabled) 0.72f else 0.48f,
+                                interactionSource = micInteraction
+                            )
+                            .clickable(
+                                enabled = !isRecordingVideo && !isFinalizingVideo,
+                                interactionSource = micInteraction,
+                                indication = null
+                            ) {
                                 videoMicEnabled = !videoMicEnabled
                                 showStatus(
                                     context.getString(
@@ -10542,11 +10759,11 @@ fun CameraScreen(
                                     )
                                 )
                             }
-                            .padding(horizontal = 7.dp, vertical = 2.5.dp)
+                            .padding(horizontal = 8.dp, vertical = 3.dp)
                     ) {
                         Text(
                             text = stringResource(if (videoMicEnabled) R.string.video_mic_on else R.string.video_mic_off),
-                            color = if (videoMicEnabled) LightroomTokens.AccentBlue else LightroomTokens.TextSecondary,
+                            color = if (videoMicEnabled) Color.White else LightroomTokens.TextSecondary,
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.Medium
                         )
@@ -10569,6 +10786,11 @@ fun CameraScreen(
                         ExperienceMode.PRO to strModePro
                     ).forEach { (mode, label) ->
                         val isSel = experienceMode == mode
+                        val indicatorWidth by animateDpAsState(
+                            targetValue = if (isSel) 18.dp else 0.dp,
+                            animationSpec = SpectraMotion.panelSizeSpring(),
+                            label = "modeIndW"
+                        )
                         Column(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(2.dp),
@@ -10594,7 +10816,7 @@ fun CameraScreen(
                             )
                             Box(
                                 modifier = Modifier
-                                    .width(if (isSel) 16.dp else 0.dp)
+                                    .width(indicatorWidth)
                                     .height(1.8.dp)
                                     .clip(RoundedCornerShape(1.dp))
                                     .background(if (isSel) LightroomTokens.AccentBlue else Color.Transparent)
@@ -10610,15 +10832,26 @@ fun CameraScreen(
                             .background(LightroomTokens.Hairline)
                     )
 
-                    // Kompakt tek tuş Video / Foto geçişi
+                    // Kompakt Liquid Glass tek tuş Video / Foto geçişi
+                    val videoBtnInteraction = rememberLiquidInteractionSource()
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (isVideoMode) LightroomTokens.Destructive else LightroomTokens.SubtleSurface)
-                            .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
+                            .liquidGlassButton(
+                                cornerRadius = 50.dp,
+                                selected = isVideoMode,
+                                accentColor = LightroomTokens.Destructive,
+                                tintColor = Color(0xFF1B1E26),
+                                tintAlpha = if (isVideoMode) 0.88f else 0.58f,
+                                interactionSource = videoBtnInteraction
+                            )
+                            .clickable(
+                                enabled = !isRecordingVideo && !isFinalizingVideo,
+                                interactionSource = videoBtnInteraction,
+                                indication = null
+                            ) {
                                 switchCaptureMode(wantVideo = !isVideoMode)
                             }
-                            .padding(horizontal = 9.dp, vertical = 3.dp),
+                            .padding(horizontal = 10.dp, vertical = 3.5.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -12245,7 +12478,21 @@ fun CameraScreen(
             }
         )
     }
+    }
 }
+
+private enum class CameraDeckKind {
+    NONE,
+    COLOR_SWAP,
+    AESTHETIC,
+    PRO
+}
+
+private data class ProDeckRoute(
+    val depth: Int,
+    val tab: ControlTab,
+    val colorMode: ColorPanelMode
+)
 
 @Composable
 internal fun GlobeIcon(tint: Color, modifier: Modifier = Modifier) {
@@ -12308,11 +12555,7 @@ internal fun ModeSegmentItem(
     enabled: Boolean,
     onClick: () -> Unit
 ) {
-    val bgColor by animateColorAsState(
-        targetValue = if (selected) activeColor else Color.Transparent,
-        animationSpec = tween(160),
-        label = "modeSegBg"
-    )
+    val interactionSource = rememberLiquidInteractionSource()
     val textColor by animateColorAsState(
         targetValue = if (selected) Color.Black else LightroomTokens.TextSecondary,
         animationSpec = tween(160),
@@ -12321,9 +12564,21 @@ internal fun ModeSegmentItem(
     Box(
         modifier = Modifier
             .sizeIn(minWidth = 36.dp, minHeight = 28.dp)
-            .clip(RoundedCornerShape(50))
-            .background(bgColor)
-            .clickable(enabled = enabled, onClick = onClick)
+            .liquidGlassButton(
+                cornerRadius = 50.dp,
+                selected = selected,
+                accentColor = activeColor,
+                tintColor = Color.Transparent,
+                tintAlpha = if (selected) 0.94f else 0f,
+                visibility = if (selected) 1f else 0f,
+                interactionSource = interactionSource
+            )
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
             .padding(horizontal = 9.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -13013,21 +13268,37 @@ internal fun <T> SegmentedChoiceRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(8.dp))
-            .background(LightroomTokens.SubtleSurface)
+            .liquidGlassPanel(
+                cornerRadius = 10.dp,
+                tintColor = Color(0xFF141821),
+                tintAlpha = 0.54f,
+                elevated = false
+            )
             .padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
         options.forEach { (item, label) ->
             val isSel = item == selected
+            val interactionSource = rememberLiquidInteractionSource()
             Box(
                 modifier = Modifier
                     .weight(1f)
                     .sizeIn(minHeight = 28.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (isSel) LightroomTokens.ElevatedSurface else Color.Transparent)
-                    .clickable(enabled = enabled) { onSelect(item) }
+                    .liquidGlassButton(
+                        cornerRadius = 8.dp,
+                        selected = isSel,
+                        accentColor = Color(0xFF282E3B),
+                        tintColor = Color.Transparent,
+                        tintAlpha = if (isSel) 0.84f else 0f,
+                        visibility = if (isSel) 1f else 0f,
+                        interactionSource = interactionSource
+                    )
+                    .clickable(
+                        enabled = enabled,
+                        interactionSource = interactionSource,
+                        indication = null
+                    ) { onSelect(item) }
                     .padding(horizontal = 4.dp, vertical = 3.dp),
                 contentAlignment = Alignment.Center
             ) {
@@ -13054,25 +13325,32 @@ internal fun ActionPillButton(
     leadingIcon: (@Composable (Color) -> Unit)? = null,
     onClick: () -> Unit
 ) {
-    val bgAlpha by animateFloatAsState(if (selected) 0.20f else 0.05f, label = "actionBg")
-    val bg = if (selected) accentColor.copy(alpha = bgAlpha) else Color.White.copy(alpha = 0.05f)
-    val border = if (selected) accentColor.copy(alpha = 0.85f) else IrPalette.BorderSubtle
-    val contentColor = if (selected) accentColor else IrPalette.TextPrimary
+    val interactionSource = rememberLiquidInteractionSource()
+    val contentColor = if (selected) Color.White else LightroomTokens.TextPrimary
 
     Box(
         modifier = modifier
             .sizeIn(minHeight = 34.dp)
-            .clip(RoundedCornerShape(9.dp))
-            .clickable(enabled = enabled, onClick = onClick),
+            .alpha(if (enabled) 1f else 0.42f)
+            .liquidGlassButton(
+                cornerRadius = 10.dp,
+                selected = selected,
+                accentColor = accentColor,
+                tintColor = Color(0xFF1B1F29),
+                tintAlpha = if (selected) 0.78f else 0.54f,
+                interactionSource = interactionSource
+            )
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = 8.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(9.dp))
-                .background(bg)
-                .border(0.8.dp, border, RoundedCornerShape(9.dp))
-                .padding(horizontal = 8.dp, vertical = 6.dp),
+            modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.Center
         ) {
@@ -13101,14 +13379,25 @@ internal fun TabChip(
     icon: (@Composable (Color) -> Unit)? = null,
     onClick: () -> Unit
 ) {
+    val interactionSource = rememberLiquidInteractionSource()
     val contentColor = if (selected) LightroomTokens.TextPrimary else LightroomTokens.TextSecondary
 
     Box(
         modifier = modifier
             .height(40.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(if (selected) LightroomTokens.ElevatedSurface else Color.Transparent)
-            .clickable(onClick = onClick)
+            .liquidGlassButton(
+                cornerRadius = 11.dp,
+                selected = selected,
+                accentColor = Color(0xFF232936),
+                tintColor = Color(0xFF171B24),
+                tintAlpha = if (selected) 0.80f else 0.44f,
+                interactionSource = interactionSource
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
             .padding(horizontal = 3.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -13185,24 +13474,57 @@ internal fun ProGradientSliderRow(
     onValueChange: (Float) -> Unit
 ) {
     val haptic = LocalHapticFeedback.current
+    val scrubController = LocalSliderScrubController.current
+    val scrubId = remember { Any() }
     val currentOnValueChange by rememberUpdatedState(onValueChange)
     val currentOnDraggingChange by rememberUpdatedState(onDraggingChange)
     var wasSnapped by remember { mutableStateOf(abs(value - defaultValue) <= snapTolerance * 0.5f) }
     var isDragging by remember { mutableStateOf(false) }
 
-    DisposableEffect(Unit) {
+    DisposableEffect(scrubController) {
         onDispose {
-            currentOnDraggingChange(false)
+            if (isDragging) {
+                scrubController?.endScrub(scrubId)
+                currentOnDraggingChange(false)
+            }
         }
     }
 
+    val isAnotherScrubbing = scrubController?.isScrubbing == true &&
+        scrubController.activeScrubId != scrubId &&
+        !isDragging
+    val siblingAlpha by animateFloatAsState(
+        targetValue = if (isAnotherScrubbing) 0f else 1f,
+        animationSpec = tween(
+            durationMillis = if (isAnotherScrubbing) SpectraMotion.ScrubFadeOutMs else SpectraMotion.ScrubFadeInMs,
+            easing = FastOutSlowInEasing
+        ),
+        label = "proSliderSiblingAlpha"
+    )
+    val stepAlpha by animateFloatAsState(
+        targetValue = if (isDragging || isAnotherScrubbing) 0f else 1f,
+        animationSpec = tween(
+            durationMillis = if (isDragging) SpectraMotion.ScrubFadeOutMs else SpectraMotion.ScrubFadeInMs,
+            easing = FastOutSlowInEasing
+        ),
+        label = "proSliderStepAlpha"
+    )
+    val textShadow = if (isDragging) {
+        Shadow(color = Color.Black.copy(alpha = 0.90f), offset = Offset(0f, 1.5f), blurRadius = 7f)
+    } else {
+        Shadow.None
+    }
+
     val thumbRadiusDp by animateDpAsState(
-        targetValue = if (isDragging) 10.5.dp else 8.5.dp,
-        animationSpec = tween(120),
+        targetValue = if (isDragging) 11.dp else 8.5.dp,
+        animationSpec = SpectraMotion.pressScaleSpring(),
         label = "thumbRadius"
     )
 
-    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+    Column(
+        modifier = Modifier.alpha(siblingAlpha),
+        verticalArrangement = Arrangement.spacedBy(1.dp)
+    ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
@@ -13214,36 +13536,37 @@ internal fun ProGradientSliderRow(
             ) {
                 Text(
                     text = label,
-                    color = IrPalette.TextSecondary,
+                    color = if (isDragging) Color.White else LightroomTokens.TextSecondary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
+                    style = TextStyle(shadow = textShadow),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(7.dp))
-                        .background(if (isModified) IrPalette.IrAmber.copy(alpha = 0.22f) else Color.White.copy(alpha = 0.10f))
-                        .border(
-                            0.8.dp,
-                            if (isModified) IrPalette.IrAmber.copy(alpha = 0.72f) else Color.Transparent,
-                            RoundedCornerShape(7.dp)
+                        .background(
+                            if (isDragging) Color.Black.copy(alpha = 0.42f)
+                            else if (isModified) LightroomTokens.AccentBlueSoft
+                            else Color.White.copy(alpha = 0.10f)
                         )
-                        .clickable(enabled = enabled, onClick = onReset)
+                        .clickable(enabled = enabled && !isAnotherScrubbing, onClick = onReset)
                         .padding(horizontal = 7.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
                         text = valueBadge,
-                        color = if (isModified) IrPalette.IrAmber else IrPalette.TextPrimary,
+                        color = if (isDragging) Color.White else if (isModified) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.Bold,
+                        style = TextStyle(shadow = textShadow)
                     )
-                    if (isModified) {
+                    if (isModified && !isDragging) {
                         ResetIcon(
-                            tint = IrPalette.IrAmber.copy(alpha = 0.85f),
+                            tint = LightroomTokens.AccentBlue.copy(alpha = 0.85f),
                             modifier = Modifier.size(10.dp)
                         )
                     }
@@ -13251,6 +13574,7 @@ internal fun ProGradientSliderRow(
             }
 
             Row(
+                modifier = Modifier.alpha(stepAlpha),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(1.dp)
             ) {
@@ -13292,6 +13616,7 @@ internal fun ProGradientSliderRow(
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
                         isDragging = true
+                        scrubController?.beginScrub(scrubId)
                         currentOnDraggingChange(true)
                         try {
                             currentOnValueChange(xToSnapped(down.position.x))
@@ -13305,6 +13630,7 @@ internal fun ProGradientSliderRow(
                             }
                         } finally {
                             isDragging = false
+                            scrubController?.endScrub(scrubId)
                             currentOnDraggingChange(false)
                         }
                     }

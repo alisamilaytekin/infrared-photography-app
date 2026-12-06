@@ -2708,9 +2708,14 @@ internal fun PhotoEditorScreen(
         }
     }
 
+    val studioScrubController = rememberSliderScrubController()
+    val isEffectivelyScrubbing = isAnySliderDragging || studioScrubController.isScrubbing
     val ghostChromeAlpha by animateFloatAsState(
-        targetValue = if (isAnySliderDragging) 0.55f else 1f,
-        animationSpec = tween(150),
+        targetValue = if (isEffectivelyScrubbing) 0f else 1f,
+        animationSpec = tween(
+            durationMillis = if (isEffectivelyScrubbing) SpectraMotion.ScrubFadeOutMs else SpectraMotion.ScrubFadeInMs,
+            easing = androidx.compose.animation.core.FastOutSlowInEasing
+        ),
         label = "edGhostAlpha"
     )
 
@@ -2730,6 +2735,7 @@ internal fun PhotoEditorScreen(
     val strCancelPick = stringResource(R.string.action_cancel_pick)
     val strCompareBanner = stringResource(R.string.editor_compare_banner)
 
+    CompositionLocalProvider(LocalSliderScrubController provides studioScrubController) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -3633,11 +3639,12 @@ internal fun PhotoEditorScreen(
                         }
                     }
 
-                    // Minimal tuval köşe kontrolleri: yalnızca Video Oynat/Sessiz ve aktifse R↔B rozeti (menü ASLA tuvali örtmez)
+                    // Minimal Liquid Glass tuval köşe kontrolleri: yalnızca Video Oynat/Sessiz ve aktifse R↔B rozeti
                     if (isVideoMedia || editConfig.channelSwap) {
                         Row(
                             modifier = Modifier
                                 .align(Alignment.BottomEnd)
+                                .alpha(ghostChromeAlpha)
                                 .padding(horizontal = 10.dp, vertical = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
@@ -3645,10 +3652,13 @@ internal fun PhotoEditorScreen(
                             if (editConfig.channelSwap) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(Color.Black.copy(alpha = 0.72f))
-                                        .border(0.6.dp, LightroomTokens.ButtonBorder, RoundedCornerShape(50))
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        .liquidGlassPanel(
+                                            cornerRadius = 50.dp,
+                                            tintColor = Color(0xFF0E1117),
+                                            tintAlpha = 0.62f,
+                                            elevated = false
+                                        )
+                                        .padding(horizontal = 9.dp, vertical = 4.dp)
                                 ) {
                                     Text(
                                         text = strBadgeSwap,
@@ -3660,13 +3670,22 @@ internal fun PhotoEditorScreen(
                                 }
                             }
                             if (isVideoMedia) {
+                                val playInteraction = rememberLiquidInteractionSource()
                                 Box(
                                     modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.Black.copy(alpha = 0.72f))
-                                        .border(0.6.dp, LightroomTokens.ButtonBorder, CircleShape)
-                                        .clickable { isVideoPlaying = !isVideoPlaying },
+                                        .size(36.dp)
+                                        .liquidGlassButton(
+                                            cornerRadius = 50.dp,
+                                            selected = false,
+                                            tintColor = Color(0xFF10131A),
+                                            tintAlpha = 0.64f,
+                                            interactionSource = playInteraction,
+                                            shape = CircleShape
+                                        )
+                                        .clickable(
+                                            interactionSource = playInteraction,
+                                            indication = null
+                                        ) { isVideoPlaying = !isVideoPlaying },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     LrPlayPauseIcon(
@@ -3675,22 +3694,28 @@ internal fun PhotoEditorScreen(
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
+                                val muteInteraction = rememberLiquidInteractionSource()
                                 Box(
                                     modifier = Modifier
-                                        .size(34.dp)
-                                        .clip(CircleShape)
-                                        .background(Color.Black.copy(alpha = 0.72f))
-                                        .border(
-                                            0.6.dp,
-                                            if (isVideoMuted) LightroomTokens.AccentBlue else LightroomTokens.ButtonBorder,
-                                            CircleShape
+                                        .size(36.dp)
+                                        .liquidGlassButton(
+                                            cornerRadius = 50.dp,
+                                            selected = isVideoMuted,
+                                            accentColor = LightroomTokens.AccentBlue,
+                                            tintColor = Color(0xFF10131A),
+                                            tintAlpha = if (isVideoMuted) 0.80f else 0.64f,
+                                            interactionSource = muteInteraction,
+                                            shape = CircleShape
                                         )
-                                        .clickable { isVideoMuted = !isVideoMuted },
+                                        .clickable(
+                                            interactionSource = muteInteraction,
+                                            indication = null
+                                        ) { isVideoMuted = !isVideoMuted },
                                     contentAlignment = Alignment.Center
                                 ) {
                                     LrVolumeIcon(
                                         muted = isVideoMuted,
-                                        tint = if (isVideoMuted) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
+                                        tint = Color.White,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -4452,5 +4477,6 @@ internal fun PhotoEditorScreen(
                 }
             }
         }
+    }
     }
 }

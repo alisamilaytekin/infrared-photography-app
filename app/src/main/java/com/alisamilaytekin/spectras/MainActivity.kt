@@ -8414,7 +8414,7 @@ fun CameraScreen(
                                             drawRoundRect(
                                                 color = LightroomTokens.TextSecondary,
                                                 topLeft = Offset(x, h - bh),
-                                                size = Size(barW * 0.9f, bh),
+                                                size = androidx.compose.ui.geometry.Size(barW * 0.9f, bh),
                                                 cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
                                             )
                                         }
@@ -8775,14 +8775,14 @@ fun CameraScreen(
                                             drawRoundRect(
                                                 color = Color.White,
                                                 topLeft = Offset(1f, 1f),
-                                                size = Size(w - 2f, h - 2f),
+                                                size = androidx.compose.ui.geometry.Size(w - 2f, h - 2f),
                                                 cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
                                                 style = Stroke(1.3.dp.toPx())
                                             )
                                             drawRect(
                                                 color = Color.White.copy(alpha = 0.78f),
                                                 topLeft = Offset(1f, 1f),
-                                                size = Size((w - 2f) * 0.5f, h - 2f)
+                                                size = androidx.compose.ui.geometry.Size((w - 2f) * 0.5f, h - 2f)
                                             )
                                         }
                                     }

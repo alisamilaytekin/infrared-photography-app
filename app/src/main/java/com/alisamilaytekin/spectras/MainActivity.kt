@@ -4607,7 +4607,9 @@ fun CameraScreen(
     var isMultiBandMode by remember { mutableStateOf(false) }
     var activeBandSubSlider by remember { mutableStateOf(PointColorSubSlider.TON) }
     var colorBandsConfig by remember { mutableStateOf(ColorBandsConfig()) }
-    var isDeckCollapsed by remember { mutableStateOf(false) }
+    var isDeckCollapsed by remember { mutableStateOf(true) }
+    var isColorSubPanelOpen by remember { mutableStateOf(false) }
+    var showCameraHistogram by remember { mutableStateOf(false) }
     var isAnySliderDragging by remember { mutableStateOf(false) }
     var gridGuideMode by remember {
         mutableStateOf(GridGuideMode.fromKey(sharedPrefs.getString("grid_guide_mode", null)))
@@ -6896,6 +6898,25 @@ fun CameraScreen(
         isStudioMode = false
     }
 
+    BackHandler(
+        enabled = !isStudioMode &&
+            !showExperienceWelcome &&
+            !showColorSwapShowcase &&
+            experienceMode == ExperienceMode.PRO &&
+            !isAutoMode &&
+            !isDeckCollapsed
+    ) {
+        if (activeTab == ControlTab.RENK && isColorSubPanelOpen) {
+            isColorSubPanelOpen = false
+            isColorPipetteActive = false
+        } else {
+            isDeckCollapsed = true
+            isPickerActive = false
+            isColorPipetteActive = false
+            isExposureBoxPicking = false
+        }
+    }
+
     LaunchedEffect(isStudioMode) {
         if (isStudioMode) {
             if (liveVideoRecorder.isRecording) {
@@ -7384,6 +7405,7 @@ fun CameraScreen(
             updatePreviewSettings()
         }
         activeTab = tab
+        isColorSubPanelOpen = false
         isDeckCollapsed = false
     }
 
@@ -7464,7 +7486,8 @@ fun CameraScreen(
         isPickerActive = false
         isColorPipetteActive = false
         isExposureBoxPicking = false
-        isDeckCollapsed = false
+        isColorSubPanelOpen = false
+        isDeckCollapsed = (newMode == ExperienceMode.PRO)
         when (newMode) {
             ExperienceMode.COLOR_SWAP -> {
                 pendingProAutoSeed = false
@@ -7587,153 +7610,69 @@ fun CameraScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // 1) ÜST ARAÇ ÇUBUĞU (Mat Halide × Lightroom #000000 monokrom): Mod + Stüdyo | Hızlı Araçlar + Ayarlar
-        var showCameraModeMenu by remember { mutableStateOf(false) }
+        // 1) SLIM ÜST ÇUBUK: Sol [Auto|Pro] (yalnızca Pro modda) + Stüdyo | Sağ monokrom araç simgeleri
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(LightroomTokens.CanvasBlack)
-                .padding(horizontal = 10.dp, vertical = 4.dp),
+                .padding(horizontal = 10.dp, vertical = 3.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Sol kapsül: Sade mat monokrom seçici (aktif sekme beyaz, tek dokunuşla mod listesi)
-            Box {
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(LightroomTokens.SubtleSurface)
-                        .border(0.5.dp, LightroomTokens.Hairline, RoundedCornerShape(50))
-                        .padding(2.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    if (experienceMode == ExperienceMode.COLOR_SWAP) {
-                        ModeSegmentItem(
-                            text = "${stringResource(R.string.mode_color_swap_short)} ▾",
-                            selected = true,
-                            activeColor = Color.White,
-                            enabled = true,
-                            onClick = { showCameraModeMenu = true }
-                        )
-                        ModeSegmentItem(
-                            text = strModeStudio,
-                            selected = false,
-                            activeColor = Color.White,
-                            enabled = true,
-                            onClick = { isStudioMode = true }
-                        )
-                    } else if (experienceMode == ExperienceMode.AESTHETIC) {
-                        ModeSegmentItem(
-                            text = "$strModeCameraShort ▾",
-                            selected = true,
-                            activeColor = Color.White,
-                            enabled = true,
-                            onClick = { showCameraModeMenu = true }
-                        )
-                        ModeSegmentItem(
-                            text = strModeStudio,
-                            selected = false,
-                            activeColor = Color.White,
-                            enabled = true,
-                            onClick = { isStudioMode = true }
-                        )
-                    } else {
-                        ModeSegmentItem(
-                            text = strModeAuto,
-                            selected = isAutoMode,
-                            activeColor = Color.White,
-                            enabled = true,
-                            onClick = {
-                                if (isAutoMode) {
-                                    showCameraModeMenu = true
-                                } else {
-                                    isPickerActive = false
-                                    isColorPipetteActive = false
-                                    isExposureBoxPicking = false
-                                    pendingProAutoSeed = false
-                                    activeLookGrade = LookGradeParams()
-                                    isAutoMode = true
-                                    updatePreviewSettings()
-                                }
+            Row(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(50))
+                    .background(LightroomTokens.SubtleSurface)
+                    .border(0.5.dp, LightroomTokens.Hairline, RoundedCornerShape(50))
+                    .padding(2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (experienceMode == ExperienceMode.PRO) {
+                    ModeSegmentItem(
+                        text = strModeAuto,
+                        selected = isAutoMode,
+                        activeColor = Color.White,
+                        enabled = true,
+                        onClick = {
+                            if (!isAutoMode) {
+                                isPickerActive = false
+                                isColorPipetteActive = false
+                                isExposureBoxPicking = false
+                                pendingProAutoSeed = false
+                                activeLookGrade = LookGradeParams()
+                                isAutoMode = true
+                                isDeckCollapsed = true
+                                isColorSubPanelOpen = false
+                                updatePreviewSettings()
                             }
-                        )
-                        ModeSegmentItem(
-                            text = if (!isAutoMode) "$strModePro ▾" else strModePro,
-                            selected = !isAutoMode,
-                            activeColor = Color.White,
-                            enabled = true,
-                            onClick = {
-                                if (!isAutoMode) {
-                                    showCameraModeMenu = true
-                                } else {
-                                    isPickerActive = false
-                                    isColorPipetteActive = false
-                                    isExposureBoxPicking = false
-                                    pendingProAutoSeed = false
-                                    kelvinValue = liveAutoKelvin.coerceIn(KELVIN_MIN, KELVIN_MAX)
-                                    tintValue = liveAutoTint.coerceIn(-100f, 100f)
-                                    isAutoMode = false
-                                    updatePreviewSettings()
-                                }
+                        }
+                    )
+                    ModeSegmentItem(
+                        text = strModePro,
+                        selected = !isAutoMode,
+                        activeColor = Color.White,
+                        enabled = true,
+                        onClick = {
+                            if (isAutoMode) {
+                                isPickerActive = false
+                                isColorPipetteActive = false
+                                isExposureBoxPicking = false
+                                pendingProAutoSeed = false
+                                kelvinValue = liveAutoKelvin.coerceIn(KELVIN_MIN, KELVIN_MAX)
+                                tintValue = liveAutoTint.coerceIn(-100f, 100f)
+                                isAutoMode = false
+                                updatePreviewSettings()
                             }
-                        )
-                        ModeSegmentItem(
-                            text = strModeStudio,
-                            selected = false,
-                            activeColor = Color.White,
-                            enabled = true,
-                            onClick = { isStudioMode = true }
-                        )
-                    }
+                        }
+                    )
                 }
-
-                DropdownMenu(
-                    expanded = showCameraModeMenu,
-                    onDismissRequest = { showCameraModeMenu = false },
-                    modifier = Modifier.background(LightroomTokens.SheetSurface)
-                ) {
-                    listOf(
-                        ExperienceMode.COLOR_SWAP to (R.string.exp_color_swap_title to R.string.exp_color_swap_tags),
-                        ExperienceMode.AESTHETIC to (R.string.exp_aesthetic_title to R.string.exp_aesthetic_tags),
-                        ExperienceMode.PRO to (R.string.exp_pro_title to R.string.exp_pro_tags)
-                    ).forEach { (mode, resPair) ->
-                        val isCur = experienceMode == mode
-                        DropdownMenuItem(
-                            text = {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(6.dp)
-                                            .clip(CircleShape)
-                                            .background(if (isCur) LightroomTokens.AccentBlue else LightroomTokens.TextMuted)
-                                    )
-                                    Column {
-                                        Text(
-                                            text = stringResource(resPair.first),
-                                            color = if (isCur) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
-                                            fontSize = 13.sp,
-                                            fontWeight = if (isCur) FontWeight.SemiBold else FontWeight.Normal
-                                        )
-                                        Text(
-                                            text = stringResource(resPair.second),
-                                            color = LightroomTokens.TextSecondary,
-                                            fontSize = 10.sp
-                                        )
-                                    }
-                                }
-                            },
-                            onClick = {
-                                showCameraModeMenu = false
-                                if (experienceMode != mode) {
-                                    switchExperienceMode(mode, announce = true)
-                                }
-                            }
-                        )
-                    }
-                }
+                ModeSegmentItem(
+                    text = strModeStudio,
+                    selected = false,
+                    activeColor = Color.White,
+                    enabled = true,
+                    onClick = { isStudioMode = true }
+                )
             }
 
             // Sağ: Halide/Lightroom tarzı çerçevesiz monokrom üst simgeler
@@ -8352,18 +8291,17 @@ fun CameraScreen(
                         verticalAlignment = Alignment.Top,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        // Sol: Telemetri okuma kapsülü (dokununca ilgili sekmeye gider)
+                        // Sol: İnce çerçevesiz telemetri okuma şeridi (dokununca ilgili tek alt menüye gider)
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(IrPalette.HudScrim)
-                                .border(1.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
+                                .clip(RoundedCornerShape(8.dp))
+                                .background(Color(0x88000000))
                                 .padding(horizontal = 6.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             StatusTelemetryChip(
                                 text = "${displayKelvin.toInt()}K",
-                                accentColor = if (!isAutoMode && activeTab == ControlTab.BD && !isDeckCollapsed) IrPalette.IrAmber else IrPalette.TextPrimary,
+                                accentColor = if (!isAutoMode && activeTab == ControlTab.BD && !isDeckCollapsed) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
                                 enabled = cameraReady,
                                 onClick = {
                                     activeWbSubSlider = WbSubSlider.KELVIN
@@ -8373,12 +8311,12 @@ fun CameraScreen(
                             if (!isAutoMode) {
                                 Text(
                                     text = "·",
-                                    color = IrPalette.TextTertiary,
-                                    fontSize = 11.sp
+                                    color = LightroomTokens.TextMuted,
+                                    fontSize = 10.sp
                                 )
                                 StatusTelemetryChip(
                                     text = "$strTintShort ${formatSigned(displayTint)}",
-                                    accentColor = if (activeTab == ControlTab.BD && activeWbSubSlider == WbSubSlider.TINT && !isDeckCollapsed) IrPalette.IrAmber else IrPalette.TextPrimary,
+                                    accentColor = if (activeTab == ControlTab.BD && activeWbSubSlider == WbSubSlider.TINT && !isDeckCollapsed) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
                                     enabled = cameraReady,
                                     onClick = {
                                         activeWbSubSlider = WbSubSlider.TINT
@@ -8389,12 +8327,12 @@ fun CameraScreen(
                             if (supportsManualSensor && manualExposureActive && !isAutoMode) {
                                 Text(
                                     text = "·",
-                                    color = IrPalette.TextTertiary,
-                                    fontSize = 11.sp
+                                    color = LightroomTokens.TextMuted,
+                                    fontSize = 10.sp
                                 )
                                 StatusTelemetryChip(
                                     text = "ISO $manualIso · ${formatShutterSpeed(manualShutterNs)}",
-                                    accentColor = if (activeTab == ControlTab.POZ && !isDeckCollapsed) IrPalette.IrAmber else IrPalette.IrTeal,
+                                    accentColor = if (activeTab == ControlTab.POZ && !isDeckCollapsed) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
                                     enabled = cameraReady,
                                     onClick = {
                                         openProControl(ControlTab.POZ)
@@ -8403,13 +8341,13 @@ fun CameraScreen(
                             } else if (aeRange.upper > aeRange.lower) {
                                 Text(
                                     text = "·",
-                                    color = IrPalette.TextTertiary,
-                                    fontSize = 11.sp
+                                    color = LightroomTokens.TextMuted,
+                                    fontSize = 10.sp
                                 )
                                 val evFormatted = formatSignedDecimal(evDisplayVal, appLocale)
                                 StatusTelemetryChip(
                                     text = "$strEvShort $evFormatted",
-                                    accentColor = if ((!isAutoMode && activeTab == ControlTab.POZ && !isDeckCollapsed) || isEvModified) IrPalette.IrAmber else IrPalette.TextPrimary,
+                                    accentColor = if ((!isAutoMode && activeTab == ControlTab.POZ && !isDeckCollapsed) || isEvModified) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
                                     enabled = cameraReady,
                                     onClick = {
                                         openProControl(ControlTab.POZ)
@@ -8418,18 +8356,71 @@ fun CameraScreen(
                             }
                         }
 
-                        // Sağ üst: 5 modlu canlı histogram & spektrum (RGB Normal → RGB Geniş → Spektrum Normal → Spektrum Geniş → Simge)
+                        // Sağ üst: Histogram varsayılan kapalı (küçük grafik simgesine dokununca açılır/kapanır)
                         if (cameraReady) {
-                            LiveHistogramOverlay(
-                                data = liveHistogram,
-                                mode = histogramDisplayMode,
-                                modifier = Modifier.clickable(enabled = cameraReady) {
-                                    val nextMode = histogramDisplayMode.next()
-                                    histogramDisplayMode = nextMode
-                                    sharedPrefs.edit { putString("histogram_display_mode", nextMode.prefKey) }
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            if (showCameraHistogram) {
+                                Column(
+                                    horizontalAlignment = Alignment.End,
+                                    verticalArrangement = Arrangement.spacedBy(3.dp)
+                                ) {
+                                    LiveHistogramOverlay(
+                                        data = liveHistogram,
+                                        mode = histogramDisplayMode,
+                                        modifier = Modifier.combinedClickable(
+                                            enabled = cameraReady,
+                                            onClick = {
+                                                val nextMode = histogramDisplayMode.next()
+                                                histogramDisplayMode = nextMode
+                                                sharedPrefs.edit { putString("histogram_display_mode", nextMode.prefKey) }
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            },
+                                            onLongClick = {
+                                                showCameraHistogram = false
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            }
+                                        )
+                                    )
+                                    Box(
+                                        modifier = Modifier
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(Color(0x99000000))
+                                            .clickable { showCameraHistogram = false },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        LrCloseXIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(10.dp))
+                                    }
                                 }
-                            )
+                            } else {
+                                Box(
+                                    modifier = Modifier
+                                        .size(30.dp)
+                                        .clip(CircleShape)
+                                        .background(Color(0x88000000))
+                                        .clickable {
+                                            showCameraHistogram = true
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        },
+                                    contentAlignment = Alignment.Center
+                                ) {
+                                    Canvas(modifier = Modifier.size(14.dp)) {
+                                        val w = size.width
+                                        val h = size.height
+                                        val barW = w / 5f
+                                        val heights = floatArrayOf(0.45f, 0.85f, 0.65f, 1.0f)
+                                        heights.forEachIndexed { idx, frac ->
+                                            val x = idx * (barW * 1.25f)
+                                            val bh = h * frac
+                                            drawRoundRect(
+                                                color = LightroomTokens.TextSecondary,
+                                                topLeft = Offset(x, h - bh),
+                                                size = Size(barW * 0.9f, bh),
+                                                cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+                                            )
+                                        }
+                                    }
+                                }
+                            }
                         }
                     }
                     }
@@ -8723,7 +8714,7 @@ fun CameraScreen(
                             .padding(horizontal = 2.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        // Sol slot: PRO modda basılı tutunca OTO önizlemesi gösteren Karşılaştır düğmesi + Split Wipe
+                        // Sol slot: Kompakt 32dp dairesel Karşılaştır (👁) + Bölünmüş Karşılaştırma (◧) ikonları (metin taşması sıfır!)
                         Box(
                             modifier = Modifier.weight(1f),
                             contentAlignment = Alignment.CenterStart
@@ -8734,11 +8725,18 @@ fun CameraScreen(
                             if (canCompare) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .sizeIn(minWidth = 40.dp, minHeight = 36.dp)
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .background(if (isComparingAuto) LightroomTokens.AccentBlue else Color(0x99000000))
+                                            .border(
+                                                0.6.dp,
+                                                if (isComparingAuto) LightroomTokens.AccentBlue else LightroomTokens.ButtonBorder,
+                                                CircleShape
+                                            )
                                             .pointerInput(cameraReady, isAutoMode) {
                                                 detectTapGestures(
                                                     onPress = {
@@ -8750,53 +8748,55 @@ fun CameraScreen(
                                                     }
                                                 )
                                             },
-                                        contentAlignment = Alignment.CenterStart
+                                        contentAlignment = Alignment.Center
                                     ) {
-                                        Row(
-                                            modifier = Modifier
-                                                .clip(RoundedCornerShape(50))
-                                                .background(
-                                                    if (isComparingAuto) IrPalette.IrEmerald
-                                                    else IrPalette.HudScrim
-                                                )
-                                                .border(
-                                                    0.8.dp,
-                                                    if (isComparingAuto) IrPalette.IrEmerald else Color.White.copy(alpha = 0.20f),
-                                                    RoundedCornerShape(50)
-                                                )
-                                                .padding(horizontal = 9.dp, vertical = 5.dp),
-                                            verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                                        ) {
-                                            CompareEyeIcon(
-                                                tint = if (isComparingAuto) Color.Black else IrPalette.TextPrimary,
-                                                modifier = Modifier.size(13.dp)
+                                        CompareEyeIcon(
+                                            tint = Color.White,
+                                            modifier = Modifier.size(15.dp)
+                                        )
+                                    }
+
+                                    Box(
+                                        modifier = Modifier
+                                            .size(32.dp)
+                                            .clip(CircleShape)
+                                            .background(if (splitWipeActive) LightroomTokens.AccentBlue else Color(0x99000000))
+                                            .border(
+                                                0.6.dp,
+                                                if (splitWipeActive) LightroomTokens.AccentBlue else LightroomTokens.ButtonBorder,
+                                                CircleShape
                                             )
-                                            Text(
-                                                text = strCompare,
-                                                color = if (isComparingAuto) Color.Black else IrPalette.TextPrimary,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                maxLines = 1,
-                                                softWrap = false
+                                            .clickable { splitWipeActive = !splitWipeActive },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Canvas(modifier = Modifier.size(13.dp)) {
+                                            val w = size.width
+                                            val h = size.height
+                                            drawRoundRect(
+                                                color = Color.White,
+                                                topLeft = Offset(1f, 1f),
+                                                size = Size(w - 2f, h - 2f),
+                                                cornerRadius = CornerRadius(2.dp.toPx(), 2.dp.toPx()),
+                                                style = Stroke(1.3.dp.toPx())
+                                            )
+                                            drawRect(
+                                                color = Color.White.copy(alpha = 0.78f),
+                                                topLeft = Offset(1f, 1f),
+                                                size = Size((w - 2f) * 0.5f, h - 2f)
                                             )
                                         }
                                     }
-                                    SplitWipeTogglePill(
-                                        active = splitWipeActive,
-                                        onToggle = { splitWipeActive = !splitWipeActive }
-                                    )
                                 }
                             }
                         }
 
-                        // Orta slot: Kompakt mercek / yakınlaştırma kapsülü (0,5x · 1x · 2x)
+                        // Orta slot: Monokrom Halide/iPhone tarzı mercek seçici (0.6x · 1x · 2x)
                         if (availableZoomOptions.size > 1) {
                             Row(
                                 modifier = Modifier
                                     .clip(RoundedCornerShape(50))
-                                    .background(IrPalette.HudScrim)
-                                    .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(50))
+                                    .background(Color(0x99000000))
+                                    .border(0.6.dp, LightroomTokens.Hairline, RoundedCornerShape(50))
                                     .padding(2.dp),
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 verticalAlignment = Alignment.CenterVertically
@@ -8805,13 +8805,13 @@ fun CameraScreen(
                                     val isSelected = abs(zoomRatio - z) < 0.08f
                                     val zLabel = if (z < 0.99f) String.format(appLocale, "%.1fx", z) else "${z.toInt()}x"
                                     val chipBg by animateColorAsState(
-                                        targetValue = if (isSelected) IrPalette.IrAmber else Color.Transparent,
-                                        animationSpec = tween(160),
+                                        targetValue = if (isSelected) Color.White else Color.Transparent,
+                                        animationSpec = tween(140),
                                         label = "zoomChipBg"
                                     )
                                     Box(
                                         modifier = Modifier
-                                            .sizeIn(minWidth = 32.dp, minHeight = 28.dp)
+                                            .sizeIn(minWidth = 30.dp, minHeight = 26.dp)
                                             .clip(CircleShape)
                                             .background(chipBg)
                                             .clickable {
@@ -8823,26 +8823,26 @@ fun CameraScreen(
                                     ) {
                                         Text(
                                             text = zLabel,
-                                            color = if (isSelected) Color.Black else Color.White,
+                                            color = if (isSelected) Color.Black else LightroomTokens.TextPrimary,
                                             fontSize = 10.sp,
                                             fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.Bold
+                                            fontWeight = FontWeight.SemiBold
                                         )
                                     }
                                 }
                             }
                         }
 
-                        // Sağ slot: Yalnızca aktif özel teknik rozetler (R↔B / AE-L / ZEBRA — KUTU rozeti kaldırıldı!)
+                        // Sağ slot: Yalnızca aktif özel teknik rozetler (R↔B / AE-L / ZEBRA)
                         Box(
                             modifier = Modifier.weight(1f),
                             contentAlignment = Alignment.CenterEnd
                         ) {
                             val badgeInfo: Pair<String, Color>? = when {
                                 experienceMode == ExperienceMode.AESTHETIC || experienceMode == ExperienceMode.COLOR_SWAP -> null
-                                !isAutoMode && channelSwapEnabled -> strBadgeSwap to IrPalette.IrCyan
-                                aeLockEnabled -> strBadgeAeLock to IrPalette.IrAmber
-                                showZebra -> strBadgeZebra to IrPalette.IrCoral
+                                !isAutoMode && channelSwapEnabled -> strBadgeSwap to LightroomTokens.AccentBlue
+                                aeLockEnabled -> strBadgeAeLock to LightroomTokens.ModifiedDot
+                                showZebra -> strBadgeZebra to LightroomTokens.Destructive
                                 else -> null
                             }
                             if (badgeInfo != null) {
@@ -8850,8 +8850,8 @@ fun CameraScreen(
                                 Box(
                                     modifier = Modifier
                                         .clip(RoundedCornerShape(50))
-                                        .background(IrPalette.HudScrim)
-                                        .border(0.8.dp, color.copy(alpha = 0.65f), RoundedCornerShape(50))
+                                        .background(Color(0x99000000))
+                                        .border(0.6.dp, color.copy(alpha = 0.7f), RoundedCornerShape(50))
                                         .padding(horizontal = 8.dp, vertical = 4.dp)
                                 ) {
                                     Text(
@@ -8859,7 +8859,7 @@ fun CameraScreen(
                                         color = color,
                                         fontSize = 10.sp,
                                         fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Bold
+                                        fontWeight = FontWeight.SemiBold
                                     )
                                 }
                             }
@@ -9350,26 +9350,89 @@ fun CameraScreen(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clip(RoundedCornerShape(16.dp))
-                            .background(LightroomTokens.SheetSurface.copy(alpha = deckBgAlpha.coerceAtLeast(0.88f)))
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(LightroomTokens.SheetSurface.copy(alpha = deckBgAlpha.coerceAtLeast(0.90f)))
                             .border(
                                 0.5.dp,
                                 LightroomTokens.Hairline,
-                                RoundedCornerShape(16.dp)
+                                RoundedCornerShape(14.dp)
                             )
-                            .padding(horizontal = 10.dp, vertical = 7.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp)
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                        verticalArrangement = Arrangement.spacedBy(5.dp)
                     ) {
-                        // Seçili çipin tek/kompakt kaydırıcı alanı
-                        AnimatedVisibility(
-                            visible = !isDeckCollapsed,
-                            enter = fadeIn(tween(150)) + slideInVertically(tween(170)) { it / 4 },
-                            exit = fadeOut(tween(130)) + slideOutVertically(tween(150)) { it / 4 }
-                        ) {
+                        val inColorChooserLevel = !isDeckCollapsed && activeTab == ControlTab.RENK && !isColorSubPanelOpen
+                        val activeSubMenuTitle = when (activeTab) {
+                            ControlTab.BD -> stringResource(R.string.chip_wb)
+                            ControlTab.POZ -> stringResource(R.string.chip_exposure)
+                            ControlTab.OLCUM -> stringResource(R.string.chip_metering)
+                            ControlTab.RENK -> when (colorPanelMode) {
+                                ColorPanelMode.GENEL -> stringResource(R.string.color_mode_general)
+                                ColorPanelMode.BANTLAR -> stringResource(R.string.color_mode_bands)
+                                ColorPanelMode.PIPET -> stringResource(R.string.color_mode_pipette)
+                                ColorPanelMode.FILM_LUT -> "Film·LUT"
+                            }
+                        }
+
+                        // Tek seviye alt menü içeriği (ana menü çubuğu bu sırada tamamen gizlenir!)
+                        if (!isDeckCollapsed) {
                             Column(
                                 modifier = Modifier.fillMaxWidth(),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
+                            if (!inColorChooserLevel) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .alpha(ghostChromeAlpha),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        modifier = Modifier
+                                            .clip(RoundedCornerShape(6.dp))
+                                            .clickable {
+                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                if (activeTab == ControlTab.RENK && isColorSubPanelOpen) {
+                                                    isColorSubPanelOpen = false
+                                                    isColorPipetteActive = false
+                                                } else {
+                                                    isDeckCollapsed = true
+                                                    isPickerActive = false
+                                                    isColorPipetteActive = false
+                                                    isExposureBoxPicking = false
+                                                }
+                                            }
+                                            .padding(end = 10.dp, top = 2.dp, bottom = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        LrBackIcon(tint = LightroomTokens.TextPrimary, modifier = Modifier.size(16.dp))
+                                        Text(
+                                            text = activeSubMenuTitle,
+                                            color = LightroomTokens.TextPrimary,
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
+                                        )
+                                    }
+                                    if (activeTab == ControlTab.RENK && isColorSubPanelOpen) {
+                                        Text(
+                                            text = stringResource(R.string.lr_action_done),
+                                            color = LightroomTokens.AccentBlue,
+                                            fontSize = 11.5.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            modifier = Modifier
+                                                .clip(RoundedCornerShape(6.dp))
+                                                .clickable {
+                                                    isColorSubPanelOpen = false
+                                                    isDeckCollapsed = true
+                                                    isColorPipetteActive = false
+                                                }
+                                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                        )
+                                    }
+                                }
+                            }
                             when (activeTab) {
                                 ControlTab.BD -> {
                                     LightroomSlimSlider(
@@ -9602,40 +9665,82 @@ fun CameraScreen(
                                 }
 
                                 ControlTab.RENK -> {
-                                    // 4'lü profesyonel renk stüdyosu seçicisi: [Genel | Bantlar | Pipet | Film/LUT]
-                                    val bandsLabel = if (colorBandsConfig.hasAnyModification) {
-                                        "${stringResource(R.string.color_mode_bands)} •"
-                                    } else {
-                                        stringResource(R.string.color_mode_bands)
-                                    }
-                                    val pipetteLabel = if (targetedColorConfig.isActive) {
-                                        "${stringResource(R.string.color_mode_pipette)} •"
-                                    } else {
-                                        stringResource(R.string.color_mode_pipette)
-                                    }
-                                    val filmLutLabel = if (activeLookGrade.hasFilmFx || activeLut != null) {
-                                        "Film·LUT •"
-                                    } else {
-                                        "Film·LUT"
-                                    }
-                                    SegmentedChoiceRow(
-                                        options = listOf(
-                                            ColorPanelMode.GENEL to stringResource(R.string.color_mode_general),
-                                            ColorPanelMode.BANTLAR to bandsLabel,
-                                            ColorPanelMode.PIPET to pipetteLabel,
-                                            ColorPanelMode.FILM_LUT to filmLutLabel
-                                        ),
-                                        selected = colorPanelMode,
-                                        enabled = cameraReady,
-                                        modifier = Modifier.alpha(ghostChromeAlpha),
-                                        onSelect = { mode ->
-                                            colorPanelMode = mode
-                                            if (mode != ColorPanelMode.PIPET) {
-                                                isColorPipetteActive = false
+                                    if (!isColorSubPanelOpen) {
+                                        // Seviye 1: Sadece [←] + 4 kompakt Renk alt menü seçeneği (tek satır!)
+                                        Row(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .alpha(ghostChromeAlpha),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Box(
+                                                modifier = Modifier
+                                                    .size(32.dp)
+                                                    .clip(CircleShape)
+                                                    .background(LightroomTokens.ElevatedSurface)
+                                                    .clickable {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        isDeckCollapsed = true
+                                                        isColorPipetteActive = false
+                                                    },
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                LrBackIcon(tint = LightroomTokens.TextPrimary, modifier = Modifier.size(16.dp))
+                                            }
+
+                                            val colorEntries = listOf(
+                                                Triple(ColorPanelMode.GENEL, stringResource(R.string.color_mode_general), abs(saturationValue - DEFAULT_SATURATION) > 0.02f || abs(contrastValue - DEFAULT_CONTRAST) > 0.02f),
+                                                Triple(ColorPanelMode.BANTLAR, stringResource(R.string.color_mode_bands), colorBandsConfig.hasAnyModification),
+                                                Triple(ColorPanelMode.PIPET, stringResource(R.string.color_mode_pipette), targetedColorConfig.isActive),
+                                                Triple(ColorPanelMode.FILM_LUT, "Film·LUT", activeLookGrade.hasFilmFx || activeLut != null)
+                                            )
+                                            Row(
+                                                modifier = Modifier.weight(1f),
+                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                verticalAlignment = Alignment.CenterVertically
+                                            ) {
+                                                colorEntries.forEach { (mode, lbl, mod) ->
+                                                    Box(
+                                                        modifier = Modifier
+                                                            .weight(1f)
+                                                            .height(34.dp)
+                                                            .clip(RoundedCornerShape(8.dp))
+                                                            .background(LightroomTokens.ElevatedSurface)
+                                                            .clickable(enabled = cameraReady) {
+                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                                colorPanelMode = mode
+                                                                isColorSubPanelOpen = true
+                                                                if (mode != ColorPanelMode.PIPET) {
+                                                                    isColorPipetteActive = false
+                                                                }
+                                                            }
+                                                            .padding(horizontal = 4.dp),
+                                                        contentAlignment = Alignment.Center
+                                                    ) {
+                                                        Text(
+                                                            text = lbl,
+                                                            color = LightroomTokens.TextPrimary,
+                                                            fontSize = 10.5.sp,
+                                                            fontWeight = FontWeight.Medium,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis
+                                                        )
+                                                        if (mod) {
+                                                            Box(
+                                                                modifier = Modifier
+                                                                    .align(Alignment.TopEnd)
+                                                                    .padding(top = 4.dp, end = 4.dp)
+                                                                    .size(4.5.dp)
+                                                                    .clip(CircleShape)
+                                                                    .background(LightroomTokens.ModifiedDot)
+                                                            )
+                                                        }
+                                                    }
+                                                }
                                             }
                                         }
-                                    )
-
+                                    } else {
                                     when (colorPanelMode) {
                                         ColorPanelMode.GENEL -> {
                                             val satStr = String.format(appLocale, "%.2f", saturationValue)
@@ -10232,6 +10337,7 @@ fun CameraScreen(
                                             )
                                         }
                                     }
+                                    }
                                 }
 
                                 ControlTab.OLCUM -> {
@@ -10304,114 +10410,157 @@ fun CameraScreen(
                                 }
                             }
                         }
-                    }
-
-                    // Yatay Profesyonel Sekme Çubuğu (aşağı kaydırarak gizle, yukarı kaydırarak aç + Hayalet Modda silikleşir)
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .alpha(ghostChromeAlpha)
-                            .pointerInput(Unit) {
-                                detectVerticalDragGestures { _, dragAmount ->
-                                    if (dragAmount > 14f) {
-                                        isDeckCollapsed = true
-                                    } else if (dragAmount < -14f) {
-                                        isDeckCollapsed = false
-                                    }
-                                }
-                            },
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier
-                                .weight(1f)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color.White.copy(alpha = 0.05f))
-                                .border(0.8.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(10.dp))
-                                .padding(2.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(2.dp)
-                        ) {
-                            val chips = listOf(
-                                Triple(ControlTab.BD, stringResource(R.string.chip_wb), isWbModified),
-                                Triple(ControlTab.POZ, stringResource(R.string.chip_exposure), isEvModified),
-                                Triple(ControlTab.RENK, stringResource(R.string.chip_color), isColorModified),
-                                Triple(ControlTab.OLCUM, stringResource(R.string.chip_metering), isMeteringModified)
-                            )
-                            chips.forEach { (tab, title, modified) ->
-                                TabChip(
-                                    title = title,
-                                    selected = activeTab == tab && !isDeckCollapsed,
-                                    hasActiveIndicator = modified,
-                                    modifier = Modifier.weight(1f),
-                                    icon = { tint ->
-                                        when (tab) {
-                                            ControlTab.BD -> WhiteBalanceIcon(tint = tint, modifier = Modifier.size(13.dp))
-                                            ControlTab.POZ -> ExposureIcon(tint = tint, modifier = Modifier.size(13.dp))
-                                            ControlTab.RENK -> ColorWheelIcon(tint = tint, modifier = Modifier.size(13.dp))
-                                            ControlTab.OLCUM -> MeteringFrameIcon(tint = tint, modifier = Modifier.size(13.dp))
-                                        }
-                                    },
-                                    onClick = {
-                                        if (activeTab == tab && !isDeckCollapsed) {
-                                            isDeckCollapsed = true
-                                        } else {
+                        } else {
+                            // Ana Menü (Seviye 0): Sadece tek satır 4 kompakt araç — herhangi birine tıklanınca bu satır gizlenir ve yalnızca o alt menü açılır!
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .alpha(ghostChromeAlpha),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                val chips = listOf(
+                                    Triple(ControlTab.BD, stringResource(R.string.chip_wb), isWbModified),
+                                    Triple(ControlTab.POZ, stringResource(R.string.chip_exposure), isEvModified),
+                                    Triple(ControlTab.RENK, stringResource(R.string.chip_color), isColorModified),
+                                    Triple(ControlTab.OLCUM, stringResource(R.string.chip_metering), isMeteringModified)
+                                )
+                                chips.forEach { (tab, title, modified) ->
+                                    TabChip(
+                                        title = title,
+                                        selected = false,
+                                        hasActiveIndicator = modified,
+                                        modifier = Modifier.weight(1f),
+                                        icon = { tint ->
+                                            when (tab) {
+                                                ControlTab.BD -> WhiteBalanceIcon(tint = tint, modifier = Modifier.size(13.dp))
+                                                ControlTab.POZ -> ExposureIcon(tint = tint, modifier = Modifier.size(13.dp))
+                                                ControlTab.RENK -> ColorWheelIcon(tint = tint, modifier = Modifier.size(13.dp))
+                                                ControlTab.OLCUM -> MeteringFrameIcon(tint = tint, modifier = Modifier.size(13.dp))
+                                            }
+                                        },
+                                        onClick = {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             activeTab = tab
+                                            isColorSubPanelOpen = false
                                             isDeckCollapsed = false
                                         }
-                                    }
-                                )
+                                    )
+                                }
                             }
-                        }
-
-                        // Kompakt panel aç/kapa vektör düğmesi
-                        val chevronRotation by animateFloatAsState(
-                            targetValue = if (isDeckCollapsed) 180f else 0f,
-                            animationSpec = tween(200),
-                            label = "chevronRot"
-                        )
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .semantics { contentDescription = strPanelCd }
-                                .clip(CircleShape)
-                                .background(
-                                    if (isDeckCollapsed) LightroomTokens.AccentBlueSoft
-                                    else LightroomTokens.ElevatedSurface
-                                )
-                                .clickable { isDeckCollapsed = !isDeckCollapsed },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            ChevronIcon(
-                                tint = if (isDeckCollapsed) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
-                                modifier = Modifier
-                                    .size(14.dp)
-                                    .rotate(chevronRotation)
-                            )
                         }
                     }
                 }
             }
         }
-        }
 
-        // 3) HALIDE × LIGHTROOM ALT DEKLANŞÖR DOCK: 1-dokunuş Mod Şeridi + Foto|Video + Dengeli Deklanşör
+        // 3) ULTRA-KOMPAKT ALT DEKLANŞÖR DOCK: Tek satır [Modlar │ Video] + Kompakt Deklanşör
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(LightroomTokens.CanvasBlack)
-                .padding(top = 4.dp, bottom = 6.dp),
+                .padding(top = 2.dp, bottom = 4.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(5.dp)
+            verticalArrangement = Arrangement.spacedBy(4.dp)
         ) {
-            // Tek dokunuşlu yatay Halide Mod Seçici (Renk Değiştir · Filtreler · Pro)
+            // Video teknik micro-şeridi: YALNIZCA Video modundayken görünür (Foto modunda 0dp yer kaplar!)
+            if (isVideoMode) {
+                val is4kActive = videoQuality == VideoQualityOption.UHD_4K && supports4kVideo
+                val isHevcActive = videoCodec == VideoCodecOption.HEVC && supportsHevcVideo
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 14.dp),
+                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (is4kActive) LightroomTokens.AccentBlueSoft else LightroomTokens.SubtleSurface)
+                            .clickable(enabled = supports4kVideo && !isRecordingVideo && !isFinalizingVideo) {
+                                toggleVideoQuality()
+                            }
+                            .padding(horizontal = 7.dp, vertical = 2.5.dp)
+                    ) {
+                        Text(
+                            text = if (is4kActive) "4K" else "1080p",
+                            color = if (is4kActive) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
+                            fontSize = 9.5.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                    if (supportsHevcVideo) {
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (isHevcActive) LightroomTokens.AccentBlueSoft else LightroomTokens.SubtleSurface)
+                                .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
+                                    toggleVideoCodec()
+                                }
+                                .padding(horizontal = 7.dp, vertical = 2.5.dp)
+                        ) {
+                            Text(
+                                text = if (isHevcActive) "HEVC" else "H.264",
+                                color = if (isHevcActive) LightroomTokens.AccentBlue else LightroomTokens.TextSecondary,
+                                fontSize = 9.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    if (supportedVideoFpsOptions.size > 1) {
+                        val isNonDefaultFps = videoFps != VideoFpsOption.FPS_30
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(6.dp))
+                                .background(if (isNonDefaultFps) LightroomTokens.AccentBlueSoft else LightroomTokens.SubtleSurface)
+                                .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
+                                    toggleVideoFps()
+                                }
+                                .padding(horizontal = 7.dp, vertical = 2.5.dp)
+                        ) {
+                            Text(
+                                text = videoFps.label,
+                                color = if (isNonDefaultFps) LightroomTokens.AccentBlue else LightroomTokens.TextSecondary,
+                                fontSize = 9.5.sp,
+                                fontFamily = FontFamily.Monospace,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                        }
+                    }
+                    Box(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(6.dp))
+                            .background(if (videoMicEnabled) LightroomTokens.AccentBlueSoft else LightroomTokens.SubtleSurface)
+                            .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
+                                videoMicEnabled = !videoMicEnabled
+                                showStatus(
+                                    context.getString(
+                                        if (videoMicEnabled) R.string.status_video_mic_on else R.string.status_video_mic_off
+                                    )
+                                )
+                            }
+                            .padding(horizontal = 7.dp, vertical = 2.5.dp)
+                    ) {
+                        Text(
+                            text = stringResource(if (videoMicEnabled) R.string.video_mic_on else R.string.video_mic_off),
+                            color = if (videoMicEnabled) LightroomTokens.AccentBlue else LightroomTokens.TextSecondary,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
+                }
+            }
+
+            // TEK SATIRLI KOMPAKT MOD + FOTO/VİDEO ŞERİDİ (ayrı Foto/Video satırı tamamen kaldırıldı!)
             if (!isRecordingVideo && !isFinalizingVideo) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 16.dp),
-                    horizontalArrangement = Arrangement.spacedBy(20.dp, Alignment.CenterHorizontally),
+                        .padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     listOf(
@@ -10428,173 +10577,64 @@ fun CameraScreen(
                                 .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
                                     if (experienceMode != mode) {
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                        isDeckCollapsed = true
+                                        isColorSubPanelOpen = false
                                         switchExperienceMode(mode, announce = true)
                                     }
                                 }
-                                .padding(horizontal = 6.dp, vertical = 2.dp)
+                                .padding(horizontal = 5.dp, vertical = 1.dp)
                         ) {
                             Text(
                                 text = label.uppercase(appLocale),
                                 color = if (isSel) Color.White else LightroomTokens.TextMuted,
-                                fontSize = 10.5.sp,
+                                fontSize = 10.sp,
                                 fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                                letterSpacing = 0.6.sp,
+                                letterSpacing = 0.5.sp,
                                 maxLines = 1
                             )
                             Box(
                                 modifier = Modifier
-                                    .width(if (isSel) 18.dp else 0.dp)
-                                    .height(2.dp)
+                                    .width(if (isSel) 16.dp else 0.dp)
+                                    .height(1.8.dp)
                                     .clip(RoundedCornerShape(1.dp))
                                     .background(if (isSel) LightroomTokens.AccentBlue else Color.Transparent)
                             )
                         }
                     }
-                }
-            }
 
-            // İnce Foto | Video geçiş çubuğu (+ Video modunda 1080p/4K, H.264/HEVC ve ses açık/kapalı düğmeleri)
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(horizontal = 12.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                if (isVideoMode) {
-                    val is4kActive = videoQuality == VideoQualityOption.UHD_4K && supports4kVideo
-                    val isHevcActive = videoCodec == VideoCodecOption.HEVC && supportsHevcVideo
+                    // İnce dikey ayırıcı
+                    Box(
+                        modifier = Modifier
+                            .width(0.8.dp)
+                            .height(12.dp)
+                            .background(LightroomTokens.Hairline)
+                    )
+
+                    // Kompakt tek tuş Video / Foto geçişi
                     Row(
-                        modifier = Modifier.align(Alignment.CenterStart),
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(if (isVideoMode) LightroomTokens.Destructive else LightroomTokens.SubtleSurface)
+                            .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
+                                switchCaptureMode(wantVideo = !isVideoMode)
+                            }
+                            .padding(horizontal = 9.dp, vertical = 3.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Box(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (is4kActive) LightroomTokens.AccentBlueSoft else LightroomTokens.SubtleSurface)
-                                .clickable(enabled = supports4kVideo && !isRecordingVideo && !isFinalizingVideo) {
-                                    toggleVideoQuality()
-                                }
-                                .padding(horizontal = 7.dp, vertical = 3.5.dp)
-                        ) {
-                            Text(
-                                text = if (is4kActive) "4K" else "1080p",
-                                color = if (is4kActive) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
-                                fontSize = 9.5.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                        if (supportsHevcVideo) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(if (isHevcActive) LightroomTokens.AccentBlueSoft else LightroomTokens.SubtleSurface)
-                                    .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
-                                        toggleVideoCodec()
-                                    }
-                                    .padding(horizontal = 7.dp, vertical = 3.5.dp)
-                            ) {
-                                Text(
-                                    text = if (isHevcActive) "HEVC" else "H.264",
-                                    color = if (isHevcActive) LightroomTokens.AccentBlue else LightroomTokens.TextSecondary,
-                                    fontSize = 9.5.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                        if (supportedVideoFpsOptions.size > 1) {
-                            val isNonDefaultFps = videoFps != VideoFpsOption.FPS_30
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .background(if (isNonDefaultFps) LightroomTokens.AccentBlueSoft else LightroomTokens.SubtleSurface)
-                                    .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
-                                        toggleVideoFps()
-                                    }
-                                    .padding(horizontal = 7.dp, vertical = 3.5.dp)
-                            ) {
-                                Text(
-                                    text = videoFps.label,
-                                    color = if (isNonDefaultFps) LightroomTokens.AccentBlue else LightroomTokens.TextSecondary,
-                                    fontSize = 9.5.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(LightroomTokens.SubtleSurface)
-                        .border(0.5.dp, LightroomTokens.Hairline, RoundedCornerShape(50))
-                        .padding(2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    val photoSel = !isVideoMode
-                    val videoSel = isVideoMode
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (photoSel) Color.White else Color.Transparent)
-                            .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
-                                switchCaptureMode(wantVideo = false)
-                            }
-                            .padding(horizontal = 13.dp, vertical = 3.5.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = stringResource(R.string.capture_mode_photo),
-                            color = if (photoSel) Color.Black else LightroomTokens.TextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
+                                .size(5.dp)
+                                .clip(CircleShape)
+                                .background(if (isVideoMode) Color.White else LightroomTokens.Destructive)
                         )
-                    }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (videoSel) LightroomTokens.Destructive else Color.Transparent)
-                            .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
-                                switchCaptureMode(wantVideo = true)
-                            }
-                            .padding(horizontal = 13.dp, vertical = 3.5.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
                         Text(
-                            text = stringResource(R.string.capture_mode_video),
-                            color = if (videoSel) Color.White else LightroomTokens.TextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                }
-
-                if (isVideoMode) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.CenterEnd)
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(if (videoMicEnabled) LightroomTokens.AccentBlueSoft else LightroomTokens.SubtleSurface)
-                            .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
-                                videoMicEnabled = !videoMicEnabled
-                                showStatus(
-                                    context.getString(
-                                        if (videoMicEnabled) R.string.status_video_mic_on else R.string.status_video_mic_off
-                                    )
-                                )
-                            }
-                            .padding(horizontal = 8.dp, vertical = 3.5.dp)
-                    ) {
-                        Text(
-                            text = stringResource(if (videoMicEnabled) R.string.video_mic_on else R.string.video_mic_off),
-                            color = if (videoMicEnabled) LightroomTokens.AccentBlue else LightroomTokens.TextSecondary,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.Medium
+                            text = stringResource(R.string.capture_mode_video).uppercase(appLocale),
+                            color = if (isVideoMode) Color.White else LightroomTokens.TextSecondary,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            letterSpacing = 0.4.sp,
+                            maxLines = 1
                         )
                     }
                 }
@@ -10724,18 +10764,18 @@ fun CameraScreen(
                     }
                 }
 
-                // Orta: Profesyonel çift halkalı deklanşör / Kırmızı Video Kayıt düğmesi (68dp)
+                // Orta: Kompakt profesyonel çift halkalı deklanşör / Kırmızı Video Kayıt düğmesi (60dp)
                 val innerSize by animateDpAsState(
                     targetValue = when {
-                        isRecordingVideo -> 26.dp
-                        isShutterPressed -> 46.dp
-                        else -> 54.dp
+                        isRecordingVideo -> 24.dp
+                        isShutterPressed -> 40.dp
+                        else -> 46.dp
                     },
                     animationSpec = tween(140),
                     label = "shutterSize"
                 )
                 val innerCorner by animateDpAsState(
-                    targetValue = if (isRecordingVideo) 7.dp else 28.dp,
+                    targetValue = if (isRecordingVideo) 6.dp else 24.dp,
                     animationSpec = tween(140),
                     label = "shutterCorner"
                 )
@@ -10757,7 +10797,7 @@ fun CameraScreen(
                 }
                 Box(
                     modifier = Modifier
-                        .size(68.dp)
+                        .size(60.dp)
                         .semantics { contentDescription = strShutterCd }
                         .clip(CircleShape)
                         .border(2.5.dp, shutterBorderColor, CircleShape)
@@ -12973,9 +13013,8 @@ internal fun <T> SegmentedChoiceRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(9.dp))
-            .background(Color.White.copy(alpha = 0.05f))
-            .border(0.8.dp, IrPalette.BorderSubtle, RoundedCornerShape(9.dp))
+            .clip(RoundedCornerShape(8.dp))
+            .background(LightroomTokens.SubtleSurface)
             .padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -12985,23 +13024,18 @@ internal fun <T> SegmentedChoiceRow(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .sizeIn(minHeight = 30.dp)
-                    .clip(RoundedCornerShape(7.dp))
-                    .background(if (isSel) IrPalette.IrAmber.copy(alpha = 0.20f) else Color.Transparent)
-                    .border(
-                        0.8.dp,
-                        if (isSel) IrPalette.IrAmber.copy(alpha = 0.85f) else Color.Transparent,
-                        RoundedCornerShape(7.dp)
-                    )
+                    .sizeIn(minHeight = 28.dp)
+                    .clip(RoundedCornerShape(6.dp))
+                    .background(if (isSel) LightroomTokens.ElevatedSurface else Color.Transparent)
                     .clickable(enabled = enabled) { onSelect(item) }
-                    .padding(horizontal = 4.dp, vertical = 4.dp),
+                    .padding(horizontal = 4.dp, vertical = 3.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = label,
-                    color = if (isSel) IrPalette.IrAmber else IrPalette.TextSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                    color = if (isSel) LightroomTokens.TextPrimary else LightroomTokens.TextSecondary,
+                    fontSize = 10.5.sp,
+                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )

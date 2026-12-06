@@ -149,21 +149,25 @@ internal fun LightroomColorSwapWorkbench(
     }
 
     if (!targetedColor.isActive) {
-        // EMPTY STATE: Clean, calm Lightroom layout — never auto-opens giant curve box!
+        // ULTRA-COMPACT EMPTY STATE: Clean single-screen Pick Color controls
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Text(
-                text = emptyPromptText ?: stringResource(R.string.color_swap_pick_prompt),
-                color = LightroomTokens.TextSecondary,
-                fontSize = 12.sp,
-                lineHeight = 16.sp
-            )
+            if (!emptyPromptText.isNullOrBlank()) {
+                Text(
+                    text = emptyPromptText,
+                    color = LightroomTokens.TextSecondary,
+                    fontSize = 11.sp,
+                    lineHeight = 14.sp,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 LightroomActionButton(
@@ -175,7 +179,7 @@ internal fun LightroomColorSwapWorkbench(
                     selected = isPipetteActive,
                     enabled = enabled,
                     modifier = Modifier.weight(1f),
-                    leadingIcon = { tint -> PipetteIcon(tint = tint, modifier = Modifier.size(15.dp)) },
+                    leadingIcon = { tint -> PipetteIcon(tint = tint, modifier = Modifier.size(14.dp)) },
                     onClick = onActivatePipette
                 )
 
@@ -198,10 +202,10 @@ internal fun LightroomColorSwapWorkbench(
                 )
             }
 
-            // Lightroom-style circular color ring quick sources
+            // Compact Lightroom-style circular color ring quick sources
             LazyRow(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.spacedBy(2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 items(QUICK_SOURCE_COLORS, key = { "lr_ring_${it.hue}" }) { src ->
@@ -213,18 +217,18 @@ internal fun LightroomColorSwapWorkbench(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onQuickSelectSource(src)
                             }
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                            .padding(horizontal = 4.dp, vertical = 1.dp)
                     ) {
                         LightroomColorRingSwatch(
                             color = Color(src.previewColorInt),
                             selected = false,
-                            size = 24.dp,
+                            size = 22.dp,
                             onClick = { onQuickSelectSource(src) }
                         )
                         Text(
                             text = stringResource(src.labelRes),
                             color = LightroomTokens.TextSecondary,
-                            fontSize = 10.sp,
+                            fontSize = 9.5.sp,
                             maxLines = 1
                         )
                     }

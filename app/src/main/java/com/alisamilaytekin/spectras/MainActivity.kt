@@ -583,6 +583,20 @@ internal fun targetedColorToJson(tc: TargetedColorConfig): JSONObject = JSONObje
     put("dl", ((tc.deltaLum * 100f).roundToInt()) / 100.0)
     put("hw", tc.hueWidth.roundToInt())
     put("hf", tc.hueFeather.roundToInt())
+    if (tc.hueWidthLow >= 0f) put("hwl", tc.hueWidthLow.roundToInt())
+    if (tc.hueWidthHigh >= 0f) put("hwh", tc.hueWidthHigh.roundToInt())
+    if (tc.hueFeatherLow >= 0f) put("hfl", tc.hueFeatherLow.roundToInt())
+    if (tc.hueFeatherHigh >= 0f) put("hfh", tc.hueFeatherHigh.roundToInt())
+    if (tc.hasCustomSatGate) {
+        put("smin", ((tc.satMin * 100f).roundToInt()) / 100.0)
+        put("smax", ((tc.satMax * 100f).roundToInt()) / 100.0)
+        put("sf", ((tc.satFeather * 100f).roundToInt()) / 100.0)
+    }
+    if (tc.hasCustomLumGate) {
+        put("lmin", ((tc.lumMin * 100f).roundToInt()) / 100.0)
+        put("lmax", ((tc.lumMax * 100f).roundToInt()) / 100.0)
+        put("lf", ((tc.lumFeather * 100f).roundToInt()) / 100.0)
+    }
     if (tc.colorPop) put("pop", true)
     put("col", tc.previewColorInt)
 }
@@ -591,6 +605,8 @@ internal fun jsonToTargetedColor(obj: JSONObject?): TargetedColorConfig {
     if (obj == null) return TargetedColorConfig()
     val th = obj.optDouble("th", 0.0).toFloat().coerceIn(0f, 360f)
     val preview = if (obj.has("col")) obj.optInt("col") else AndroidColor.HSVToColor(floatArrayOf(th, 0.85f, 0.9f))
+    val hw = obj.optDouble("hw", 22.0).toFloat().coerceIn(2f, 90f)
+    val hf = obj.optDouble("hf", 18.0).toFloat().coerceIn(1f, 90f)
     return TargetedColorConfig(
         targetHue = th,
         targetSat = obj.optDouble("ts", 0.85).toFloat().coerceIn(0f, 1f),
@@ -598,8 +614,18 @@ internal fun jsonToTargetedColor(obj: JSONObject?): TargetedColorConfig {
         deltaHue = obj.optDouble("dh", 0.0).toFloat().coerceIn(-180f, 180f),
         deltaSat = obj.optDouble("ds", 0.0).toFloat().coerceIn(-1f, 1f),
         deltaLum = obj.optDouble("dl", 0.0).toFloat().coerceIn(-1f, 1f),
-        hueWidth = obj.optDouble("hw", 22.0).toFloat().coerceIn(4f, 90f),
-        hueFeather = obj.optDouble("hf", 18.0).toFloat().coerceIn(4f, 90f),
+        hueWidth = hw,
+        hueFeather = hf,
+        hueWidthLow = if (obj.has("hwl")) obj.optDouble("hwl", hw.toDouble()).toFloat().coerceIn(2f, 90f) else -1f,
+        hueWidthHigh = if (obj.has("hwh")) obj.optDouble("hwh", hw.toDouble()).toFloat().coerceIn(2f, 90f) else -1f,
+        hueFeatherLow = if (obj.has("hfl")) obj.optDouble("hfl", hf.toDouble()).toFloat().coerceIn(1f, 90f) else -1f,
+        hueFeatherHigh = if (obj.has("hfh")) obj.optDouble("hfh", hf.toDouble()).toFloat().coerceIn(1f, 90f) else -1f,
+        satMin = obj.optDouble("smin", 0.06).toFloat().coerceIn(0f, 0.96f),
+        satMax = obj.optDouble("smax", 1.00).toFloat().coerceIn(0.04f, 1f),
+        satFeather = obj.optDouble("sf", 0.14).toFloat().coerceIn(0.02f, 0.40f),
+        lumMin = obj.optDouble("lmin", 0.04).toFloat().coerceIn(0f, 0.96f),
+        lumMax = obj.optDouble("lmax", 0.99).toFloat().coerceIn(0.04f, 1f),
+        lumFeather = obj.optDouble("lf", 0.10).toFloat().coerceIn(0.02f, 0.40f),
         isActive = true,
         previewColorInt = preview,
         colorPop = obj.optBoolean("pop", false)
@@ -2080,10 +2106,70 @@ data class TargetedColorConfig(
     val deltaLum: Float = 0f,
     val hueWidth: Float = 22f,
     val hueFeather: Float = 24f,
+    val hueWidthLow: Float = -1f,
+    val hueWidthHigh: Float = -1f,
+    val hueFeatherLow: Float = -1f,
+    val hueFeatherHigh: Float = -1f,
+    val satMin: Float = 0.06f,
+    val satMax: Float = 1.00f,
+    val satFeather: Float = 0.14f,
+    val lumMin: Float = 0.04f,
+    val lumMax: Float = 0.99f,
+    val lumFeather: Float = 0.10f,
     val isActive: Boolean = false,
     val previewColorInt: Int = 0,
     val colorPop: Boolean = false
 ) {
+    val effectiveHueWidthLow: Float
+        get() = (if (hueWidthLow >= 0f) hueWidthLow else hueWidth).coerceIn(2f, 90f)
+
+    val effectiveHueWidthHigh: Float
+        get() = (if (hueWidthHigh >= 0f) hueWidthHigh else hueWidth).coerceIn(2f, 90f)
+
+    val effectiveHueFeatherLow: Float
+        get() = (if (hueFeatherLow >= 0f) hueFeatherLow else hueFeather).coerceIn(1f, 90f)
+
+    val effectiveHueFeatherHigh: Float
+        get() = (if (hueFeatherHigh >= 0f) hueFeatherHigh else hueFeather).coerceIn(1f, 90f)
+
+    val hasCustomSatGate: Boolean
+        get() = abs(satMin - 0.06f) > 0.01f || abs(satMax - 1.00f) > 0.01f || abs(satFeather - 0.14f) > 0.01f
+
+    val hasCustomLumGate: Boolean
+        get() = abs(lumMin - 0.04f) > 0.01f || abs(lumMax - 0.99f) > 0.01f || abs(lumFeather - 0.10f) > 0.01f
+
+    val hasCustomHueTrapezoid: Boolean
+        get() = abs(effectiveHueWidthLow - effectiveHueWidthHigh) > 0.5f ||
+            abs(effectiveHueFeatherLow - effectiveHueFeatherHigh) > 0.5f ||
+            (abs(hueWidth - 14f) > 0.5f && abs(hueWidth - 22f) > 0.5f && abs(hueWidth - 36f) > 0.5f)
+
+    val hasCustomMask: Boolean
+        get() = hasCustomHueTrapezoid || hasCustomSatGate || hasCustomLumGate
+
+    fun withSymmetricHuePreset(width: Float, feather: Float): TargetedColorConfig = copy(
+        hueWidth = width,
+        hueFeather = feather,
+        hueWidthLow = -1f,
+        hueWidthHigh = -1f,
+        hueFeatherLow = -1f,
+        hueFeatherHigh = -1f
+    )
+
+    fun withDefaultMask(): TargetedColorConfig = copy(
+        hueWidth = 22f,
+        hueFeather = 18f,
+        hueWidthLow = -1f,
+        hueWidthHigh = -1f,
+        hueFeatherLow = -1f,
+        hueFeatherHigh = -1f,
+        satMin = 0.06f,
+        satMax = 1.00f,
+        satFeather = 0.14f,
+        lumMin = 0.04f,
+        lumMax = 0.99f,
+        lumFeather = 0.10f
+    )
+
     val hasEffect: Boolean
         get() = isActive && (
             colorPop ||
@@ -2175,9 +2261,10 @@ internal fun applyTargetedHslToBitmap(
     lookGrade: LookGradeParams = LookGradeParams(),
     activeLut: CubeLutData? = null,
     lutIntensity: Float = 1f,
-    bakeDateStamp: Boolean = false
+    bakeDateStamp: Boolean = false,
+    maskPreview: Boolean = false
 ): Bitmap {
-    val hasPoint = config.hasEffect
+    val hasPoint = config.hasEffect || (config.isActive && maskPreview)
     val isColorPop = config.colorPop
     val hasBands = colorBands.hasAnyModification
     val hasLook = lookGrade.isActive
@@ -2229,9 +2316,6 @@ internal fun applyTargetedHslToBitmap(
     val bwG = lookGrade.bwWeightG
     val bwB = lookGrade.bwWeightB
 
-    val targetHue = config.targetHue
-    val hueWidth = config.hueWidth.coerceAtLeast(4f)
-    val hueFeather = config.hueFeather.coerceAtLeast(4f)
     val dH = config.deltaHue
     val dS = config.deltaSat
     val dL = config.deltaLum
@@ -2485,38 +2569,28 @@ internal fun applyTargetedHslToBitmap(
                     }
                 }
 
-                // 2) Noktasal Renk Pipeti (isteğe bağlı ek katman + Color Pop Tek Renk modu)
+                // 2) Noktasal Renk Pipeti (4-noktalı asimetrik Hue + S/L parametrik maske + Color Pop)
                 if (hasPoint) {
                     rgbToHsl01(rf, gf, bf, hsl)
                     val hVal = hsl[0]
                     val sVal = hsl[1]
                     val lVal = hsl[2]
 
-                    var diffH = abs(hVal - targetHue)
-                    if (diffH > 180f) diffH = 360f - diffH
-
-                    val wH = when {
-                        diffH <= hueWidth -> 1.0f
-                        diffH <= hueWidth + hueFeather -> {
-                            val t = (diffH - hueWidth) / hueFeather
-                            1.0f - t * t * (3.0f - 2.0f * t)
-                        }
-                        else -> 0.0f
-                    }
-
                     val origR = rf
                     val origG = gf
                     val origB = bf
-                    var weight = 0.0f
+                    val weight = ParametricMaskMath.computeMaskWeight(hVal, sVal, lVal, config)
 
-                    if (wH > 0.001f) {
-                        val satWeight = ((sVal - 0.06f) / 0.14f).coerceIn(0f, 1f)
-                        val wS = satWeight * satWeight * (3f - 2f * satWeight)
-                        val lumLow = ((lVal - 0.04f) / 0.10f).coerceIn(0f, 1f)
-                        val lumHigh = 1.0f - ((lVal - 0.92f) / 0.07f).coerceIn(0f, 1f)
-                        val wL = lumLow * lumHigh
-
-                        weight = wH * wS * wL
+                    if (maskPreview) {
+                        val mLuma = (0.2126f * origR + 0.7152f * origG + 0.0722f * origB).coerceIn(0f, 1f)
+                        val bg = mLuma * 0.32f
+                        val fgR = origR + (0.18f - origR) * 0.18f
+                        val fgG = origG + (0.92f - origG) * 0.18f
+                        val fgB = origB + (0.82f - origB) * 0.18f
+                        rf = (bg + (fgR - bg) * weight).coerceIn(0f, 1f)
+                        gf = (bg + (fgG - bg) * weight).coerceIn(0f, 1f)
+                        bf = (bg + (fgB - bg) * weight).coerceIn(0f, 1f)
+                    } else {
                         if (weight > 0.001f && (dH != 0f || dS != 0f || dL != 0f)) {
                             var newH = (hVal + dH) % 360f
                             if (newH < 0f) newH += 360f
@@ -2528,13 +2602,12 @@ internal fun applyTargetedHslToBitmap(
                             gf = (gf + (rgbTmp[1] - gf) * weight).coerceIn(0f, 1f)
                             bf = (bf + (rgbTmp[2] - bf) * weight).coerceIn(0f, 1f)
                         }
-                    }
-
-                    if (isColorPop) {
-                        val popLuma = (0.2126f * origR + 0.7152f * origG + 0.0722f * origB).coerceIn(0f, 1f)
-                        rf = (popLuma + (rf - popLuma) * weight).coerceIn(0f, 1f)
-                        gf = (popLuma + (gf - popLuma) * weight).coerceIn(0f, 1f)
-                        bf = (popLuma + (bf - popLuma) * weight).coerceIn(0f, 1f)
+                        if (isColorPop) {
+                            val popLuma = (0.2126f * origR + 0.7152f * origG + 0.0722f * origB).coerceIn(0f, 1f)
+                            rf = (popLuma + (rf - popLuma) * weight).coerceIn(0f, 1f)
+                            gf = (popLuma + (gf - popLuma) * weight).coerceIn(0f, 1f)
+                            bf = (popLuma + (bf - popLuma) * weight).coerceIn(0f, 1f)
+                        }
                     }
                 }
 
@@ -2705,12 +2778,14 @@ private const val HSL_SKSL = """
     uniform float uSplitWipePos;
     uniform float uChannelSwap;
     uniform float uTargetHue;
-    uniform float uHueWidth;
-    uniform float uHueFeather;
+    uniform vec4 uHueBounds;
+    uniform vec4 uSatLumMask;
+    uniform vec2 uSatLumFeather;
     uniform float uDeltaHue;
     uniform float uDeltaSat;
     uniform float uDeltaLum;
     uniform float uColorPop;
+    uniform float uMaskPreview;
     uniform float uActive;
     uniform float uBandsActive;
     uniform vec4 uBandHueA;
@@ -2951,39 +3026,56 @@ private const val HSL_SKSL = """
             }
         }
 
-        // 2) Noktasal Renk Pipeti katmanı
+        // 2) Noktasal Renk Pipeti katmanı (4-noktalı asimetrik Hue + S/L parametrik maske + Canlı Maske Önizleme)
         if (uActive > 0.5) {
             vec3 hsl = rgb2hsl(rgb);
-            float dH = abs(hsl.x - uTargetHue);
-            dH = min(dH, 360.0 - dH);
+            float sdh = mod(hsl.x - uTargetHue + 540.0, 360.0) - 180.0;
+            float distH = abs(sdh);
+            float hW = (sdh >= 0.0) ? uHueBounds.y : uHueBounds.x;
+            float hF = max((sdh >= 0.0) ? uHueBounds.w : uHueBounds.z, 0.5);
 
             float wH = 0.0;
-            if (dH <= uHueWidth) {
+            if (distH <= hW) {
                 wH = 1.0;
-            } else if (dH <= uHueWidth + uHueFeather) {
-                float t = (dH - uHueWidth) / uHueFeather;
+            } else if (distH <= hW + hF) {
+                float t = (distH - hW) / hF;
                 wH = 1.0 - t * t * (3.0 - 2.0 * t);
             }
 
-            float satClamp = clamp((hsl.y - 0.06) / 0.14, 0.0, 1.0);
-            float wS = satClamp * satClamp * (3.0 - 2.0 * satClamp);
-            float lumLow = clamp((hsl.z - 0.04) / 0.10, 0.0, 1.0);
-            float lumHigh = 1.0 - clamp((hsl.z - 0.92) / 0.07, 0.0, 1.0);
-            float wL = lumLow * lumHigh;
+            float sF = max(uSatLumFeather.x, 0.01);
+            float sLowT = clamp((hsl.y - uSatLumMask.x) / sF, 0.0, 1.0);
+            float wSLow = (uSatLumMask.x <= 0.001) ? 1.0 : (sLowT * sLowT * (3.0 - 2.0 * sLowT));
+            float sHighT = clamp((uSatLumMask.y - hsl.y) / sF, 0.0, 1.0);
+            float wSHigh = (uSatLumMask.y >= 0.999) ? 1.0 : (sHighT * sHighT * (3.0 - 2.0 * sHighT));
+            float wS = wSLow * wSHigh;
+
+            float lF = max(uSatLumFeather.y, 0.01);
+            float lLowT = clamp((hsl.z - uSatLumMask.z) / lF, 0.0, 1.0);
+            float wLLow = (uSatLumMask.z <= 0.001) ? 1.0 : (lLowT * lLowT * (3.0 - 2.0 * lLowT));
+            float lHighT = clamp((uSatLumMask.w - hsl.z) / lF, 0.0, 1.0);
+            float wLHigh = (uSatLumMask.w >= 0.999) ? 1.0 : (lHighT * lHighT * (3.0 - 2.0 * lHighT));
+            float wL = wLLow * wLHigh;
 
             float weight = wH * wS * wL;
             vec3 origRgb = rgb;
-            if (weight > 0.001) {
-                float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
-                vec3 shifted = hsl;
-                shifted.x = mod(hsl.x + uDeltaHue + 360.0, 360.0);
-                shifted.y = clamp(hsl.y * (1.0 + uDeltaSat), 0.0, 1.0);
-                shifted.z = clamp(hsl.z + uDeltaLum * 0.42 * lumBell, 0.0, 1.0);
-                rgb = mix(rgb, hsl2rgb(shifted), weight);
-            }
-            if (uColorPop > 0.5) {
-                float popLuma = dot(origRgb, vec3(0.2126, 0.7152, 0.0722));
-                rgb = mix(vec3(popLuma), rgb, weight);
+            if (uMaskPreview > 0.5) {
+                float mLuma = dot(origRgb, vec3(0.2126, 0.7152, 0.0722));
+                vec3 bg = vec3(mLuma * 0.32);
+                vec3 fg = mix(origRgb, vec3(0.18, 0.92, 0.82), 0.18);
+                rgb = mix(bg, fg, weight);
+            } else {
+                if (weight > 0.001) {
+                    float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
+                    vec3 shifted = hsl;
+                    shifted.x = mod(hsl.x + uDeltaHue + 360.0, 360.0);
+                    shifted.y = clamp(hsl.y * (1.0 + uDeltaSat), 0.0, 1.0);
+                    shifted.z = clamp(hsl.z + uDeltaLum * 0.42 * lumBell, 0.0, 1.0);
+                    rgb = mix(rgb, hsl2rgb(shifted), weight);
+                }
+                if (uColorPop > 0.5) {
+                    float popLuma = dot(origRgb, vec3(0.2126, 0.7152, 0.0722));
+                    rgb = mix(vec3(popLuma), rgb, weight);
+                }
             }
         }
 
@@ -3079,12 +3171,14 @@ private fun updateTextureViewShader(
     forceGlPipeline: Boolean = false,
     activeLut: CubeLutData? = null,
     lutIntensity: Float = 1f,
-    splitWipePos: Float = -1f
+    splitWipePos: Float = -1f,
+    maskPreview: Boolean = false
 ) {
     if (view == null) return
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !forceGlPipeline) {
         try {
-            val hasPoint = !bypass && config.hasEffect
+            val activeMaskPreview = !bypass && config.isActive && maskPreview
+            val hasPoint = !bypass && (config.hasEffect || activeMaskPreview)
             val hasBands = !bypass && colorBands.hasAnyModification
             val hasLook = !bypass && lookGrade.isActive
             val activeSwap = !bypass && channelSwap
@@ -3140,12 +3234,20 @@ private fun updateTextureViewShader(
 
             shader.setFloatUniform("uChannelSwap", if (activeSwap) 1.0f else 0.0f)
             shader.setFloatUniform("uTargetHue", config.targetHue)
-            shader.setFloatUniform("uHueWidth", config.hueWidth)
-            shader.setFloatUniform("uHueFeather", config.hueFeather)
+            shader.setFloatUniform(
+                "uHueBounds",
+                config.effectiveHueWidthLow,
+                config.effectiveHueWidthHigh,
+                config.effectiveHueFeatherLow,
+                config.effectiveHueFeatherHigh
+            )
+            shader.setFloatUniform("uSatLumMask", config.satMin, config.satMax, config.lumMin, config.lumMax)
+            shader.setFloatUniform("uSatLumFeather", config.satFeather, config.lumFeather)
             shader.setFloatUniform("uDeltaHue", config.deltaHue)
             shader.setFloatUniform("uDeltaSat", config.deltaSat)
             shader.setFloatUniform("uDeltaLum", config.deltaLum)
             shader.setFloatUniform("uColorPop", if (config.colorPop) 1.0f else 0.0f)
+            shader.setFloatUniform("uMaskPreview", if (activeMaskPreview) 1.0f else 0.0f)
             shader.setFloatUniform("uActive", if (hasPoint) 1.0f else 0.0f)
             shader.setFloatUniform("uBandsActive", if (hasBands) 1.0f else 0.0f)
             val b = colorBands.bands
@@ -3178,7 +3280,8 @@ private fun updateTextureViewShader(
             focusPeaking = focusPeaking,
             activeLut = activeLut,
             lutIntensity = lutIntensity,
-            splitWipePos = splitWipePos
+            splitWipePos = splitWipePos,
+            maskPreview = maskPreview
         )
     }
 }
@@ -4363,6 +4466,16 @@ fun CameraScreen(
         }
     }
 
+    var isMaskPreviewActive by remember { mutableStateOf(false) }
+    var isProFineRangeExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(targetedColorConfig.isActive, isStudioMode) {
+        if (!targetedColorConfig.isActive || isStudioMode) {
+            isMaskPreviewActive = false
+            isProFineRangeExpanded = false
+        }
+    }
+
     LaunchedEffect(
         targetedColorConfig,
         colorBandsConfig,
@@ -4385,7 +4498,8 @@ fun CameraScreen(
         videoCodec,
         videoFps,
         stabilizationEnabled,
-        processZeroEnabled
+        processZeroEnabled,
+        isMaskPreviewActive
     ) {
         val effectiveLookGrade = ProcessZeroEngine.resolveEffectiveLookGrade(activeLookGrade, processZeroEnabled)
         holder.currentTargetedColor = targetedColorConfig
@@ -4418,7 +4532,8 @@ fun CameraScreen(
             forceGlPipeline = isVideoMode,
             activeLut = activeLut,
             lutIntensity = lutIntensity,
-            splitWipePos = if (splitWipeActive) splitWipePos else -1f
+            splitWipePos = if (splitWipeActive) splitWipePos else -1f,
+            maskPreview = isMaskPreviewActive
         )
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && preTiramisuGlRenderer.isFailed && !shownPreTiramisuHslNotice && (!isAutoMode || applyShaderInAuto)) {
             val hasGrading = effectiveLookGrade.isActive || channelSwapEnabled || colorBandsConfig.hasAnyModification ||
@@ -8464,7 +8579,9 @@ fun CameraScreen(
                 ) {
                     ColorSwapCameraDeck(
                         targetedColor = targetedColorConfig,
+                        hueBins = liveHistogram.hueBins,
                         isColorPipetteActive = isColorPipetteActive,
+                        isMaskPreviewActive = isMaskPreviewActive,
                         isDeckCollapsed = isDeckCollapsed,
                         deckBgAlpha = deckBgAlpha,
                         ghostChromeAlpha = ghostChromeAlpha,
@@ -8498,6 +8615,7 @@ fun CameraScreen(
                         onUpdateTargetedColor = { updated ->
                             targetedColorConfig = updated
                         },
+                        onMaskPreviewChange = { isMaskPreviewActive = it },
                         onDraggingChange = { isAnySliderDragging = it }
                     )
                 }
@@ -9646,32 +9764,18 @@ fun CameraScreen(
                                                         verticalAlignment = Alignment.CenterVertically,
                                                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                                                     ) {
-                                                        listOf(
-                                                            stringResource(R.string.range_narrow) to 14f,
-                                                            stringResource(R.string.range_balanced) to 22f,
-                                                            stringResource(R.string.range_wide) to 36f
-                                                        ).forEach { (lbl, w) ->
-                                                            val isSel = targetedColorConfig.hueWidth == w
-                                                            Box(
-                                                                modifier = Modifier
-                                                                    .clip(RoundedCornerShape(6.dp))
-                                                                    .background(if (isSel) IrPalette.IrAmber else IrPalette.SurfaceSubtle)
-                                                                    .clickable {
-                                                                        targetedColorConfig = targetedColorConfig.copy(
-                                                                            hueWidth = w,
-                                                                            hueFeather = if (w == 14f) 12f else if (w == 22f) 18f else 26f
-                                                                        )
-                                                                    }
-                                                                    .padding(horizontal = 6.dp, vertical = 3.dp)
-                                                            ) {
-                                                                Text(
-                                                                    text = lbl,
-                                                                    color = if (isSel) Color.Black else IrPalette.TextSecondary,
-                                                                    fontSize = 10.sp,
-                                                                    fontWeight = FontWeight.SemiBold
-                                                                )
+                                                        ParametricMaskPresetChips(
+                                                            targetedColor = targetedColorConfig,
+                                                            isFineExpanded = isProFineRangeExpanded,
+                                                            accentColor = IrPalette.IrAmber,
+                                                            onSelectPreset = { w, f ->
+                                                                targetedColorConfig = targetedColorConfig.withSymmetricHuePreset(w, f)
+                                                            },
+                                                            onToggleFine = {
+                                                                isProFineRangeExpanded = !isProFineRangeExpanded
+                                                                if (!isProFineRangeExpanded) isMaskPreviewActive = false
                                                             }
-                                                        }
+                                                        )
                                                         // Tek dokunuşla yeniden pipetle seç (panel otomatik gizlenip tam ekran açılır!)
                                                         Box(
                                                             modifier = Modifier
@@ -9696,11 +9800,25 @@ fun CameraScreen(
                                                             modifier = Modifier
                                                                 .clip(RoundedCornerShape(6.dp))
                                                                 .clickable {
+                                                                    isProFineRangeExpanded = false
+                                                                    isMaskPreviewActive = false
                                                                     targetedColorConfig = TargetedColorConfig()
                                                                 }
                                                                 .padding(horizontal = 5.dp, vertical = 3.dp)
                                                         )
                                                     }
+                                                }
+
+                                                AnimatedVisibility(visible = isProFineRangeExpanded) {
+                                                    ParametricMaskEditor(
+                                                        targetedColor = targetedColorConfig,
+                                                        hueBins = liveHistogram.hueBins,
+                                                        enabled = cameraReady,
+                                                        isMaskPreviewActive = isMaskPreviewActive,
+                                                        onMaskPreviewChange = { isMaskPreviewActive = it },
+                                                        onUpdateTargetedColor = { targetedColorConfig = it },
+                                                        onDraggingChange = { isAnySliderDragging = it }
+                                                    )
                                                 }
 
                                                 SegmentedChoiceRow(

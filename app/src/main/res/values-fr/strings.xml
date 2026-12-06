@@ -430,4 +430,12 @@
     <string name="status_focus_loupe_on">Loupe de mise au point activée</string>
     <string name="status_focus_loupe_off">Loupe de mise au point désactivée</string>
     <string name="status_focus_loupe_zoom_fmt">Loupe de mise au point : %1$d×</string>
+    <string name="range_fine">Fin</string>
+    <string name="mask_preview_label">Masque</string>
+    <string name="mask_tab_hue">Teinte (H)</string>
+    <string name="mask_tab_sat">Sat. (S)</string>
+    <string name="mask_tab_lum">Lum. (L)</string>
+    <string name="mask_hue_left_readout">G: -%1$d° (doux %2$d°)</string>
+    <string name="mask_hue_right_readout">D: +%1$d° (doux %2$d°)</string>
+    <string name="mask_feather_label">Doux %1$d%%</string>
 </resources>

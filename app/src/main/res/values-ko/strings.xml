@@ -430,4 +430,12 @@
     <string name="status_focus_loupe_on">초점 확대경 켜짐</string>
     <string name="status_focus_loupe_off">초점 확대경 꺼짐</string>
     <string name="status_focus_loupe_zoom_fmt">초점 확대경: %1$d×</string>
+    <string name="range_fine">미세</string>
+    <string name="mask_preview_label">마스크</string>
+    <string name="mask_tab_hue">색조 (H)</string>
+    <string name="mask_tab_sat">채도 (S)</string>
+    <string name="mask_tab_lum">명도 (L)</string>
+    <string name="mask_hue_left_readout">좌: -%1$d° (페더 %2$d°)</string>
+    <string name="mask_hue_right_readout">우: +%1$d° (페더 %2$d°)</string>
+    <string name="mask_feather_label">페더 %1$d%%</string>
 </resources>

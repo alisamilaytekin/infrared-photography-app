@@ -430,4 +430,12 @@
     <string name="status_focus_loupe_on">تم تفعيل عدسة التركيز</string>
     <string name="status_focus_loupe_off">تم إيقاف عدسة التركيز</string>
     <string name="status_focus_loupe_zoom_fmt">عدسة التركيز: %1$d×</string>
+    <string name="range_fine">دقيق</string>
+    <string name="mask_preview_label">القناع</string>
+    <string name="mask_tab_hue">الصبغة (H)</string>
+    <string name="mask_tab_sat">التشبع (S)</string>
+    <string name="mask_tab_lum">السطوع (L)</string>
+    <string name="mask_hue_left_readout">يسار: -%1$d° (تدرج %2$d°)</string>
+    <string name="mask_hue_right_readout">يمين: +%1$d° (تدرج %2$d°)</string>
+    <string name="mask_feather_label">تدرج %1$d%%</string>
 </resources>

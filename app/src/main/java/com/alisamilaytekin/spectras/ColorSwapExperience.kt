@@ -466,7 +466,9 @@ internal fun ContinuousColorTablePad(
 @Composable
 internal fun ColorSwapCameraDeck(
     targetedColor: TargetedColorConfig,
+    hueBins: FloatArray = FloatArray(0),
     isColorPipetteActive: Boolean,
+    isMaskPreviewActive: Boolean = false,
     isDeckCollapsed: Boolean,
     deckBgAlpha: Float,
     ghostChromeAlpha: Float,
@@ -475,12 +477,21 @@ internal fun ColorSwapCameraDeck(
     onActivatePipette: () -> Unit,
     onQuickSelectSource: (QuickSourceColor) -> Unit,
     onUpdateTargetedColor: (TargetedColorConfig) -> Unit,
+    onMaskPreviewChange: (Boolean) -> Unit = {},
     onDraggingChange: (Boolean) -> Unit
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     var controlStyle by remember { mutableStateOf(PipetteControlStyle.TABLE) }
     var activeSubSlider by remember { mutableStateOf(PointColorSubSlider.TON) }
+    var isFineRangeExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(targetedColor.isActive) {
+        if (!targetedColor.isActive) {
+            isFineRangeExpanded = false
+            onMaskPreviewChange(false)
+        }
+    }
 
     Column(
         modifier = Modifier
@@ -634,34 +645,18 @@ internal fun ColorSwapCameraDeck(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                 ) {
-                    listOf(
-                        stringResource(R.string.range_narrow) to 14f,
-                        stringResource(R.string.range_balanced) to 22f,
-                        stringResource(R.string.range_wide) to 36f
-                    ).forEach { (lbl, w) ->
-                        val sel = targetedColor.hueWidth == w
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .background(if (sel) IrPalette.IrTeal else IrPalette.SurfaceSubtle)
-                                .clickable {
-                                    onUpdateTargetedColor(
-                                        targetedColor.copy(
-                                            hueWidth = w,
-                                            hueFeather = if (w == 14f) 12f else if (w == 22f) 18f else 26f
-                                        )
-                                    )
-                                }
-                                .padding(horizontal = 6.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = lbl,
-                                color = if (sel) Color.Black else IrPalette.TextSecondary,
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold
-                            )
+                    ParametricMaskPresetChips(
+                        targetedColor = targetedColor,
+                        isFineExpanded = isFineRangeExpanded,
+                        accentColor = IrPalette.IrTeal,
+                        onSelectPreset = { w, f ->
+                            onUpdateTargetedColor(targetedColor.withSymmetricHuePreset(w, f))
+                        },
+                        onToggleFine = {
+                            isFineRangeExpanded = !isFineRangeExpanded
+                            if (!isFineRangeExpanded) onMaskPreviewChange(false)
                         }
-                    }
+                    )
 
                     Box(
                         modifier = Modifier
@@ -681,7 +676,11 @@ internal fun ColorSwapCameraDeck(
                         fontWeight = FontWeight.Bold,
                         modifier = Modifier
                             .clip(RoundedCornerShape(6.dp))
-                            .clickable { onUpdateTargetedColor(TargetedColorConfig()) }
+                            .clickable {
+                                isFineRangeExpanded = false
+                                onMaskPreviewChange(false)
+                                onUpdateTargetedColor(TargetedColorConfig())
+                            }
                             .padding(horizontal = 4.dp, vertical = 3.dp)
                     )
 
@@ -708,6 +707,18 @@ internal fun ColorSwapCameraDeck(
 
             AnimatedVisibility(visible = !isDeckCollapsed) {
                 Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    AnimatedVisibility(visible = isFineRangeExpanded) {
+                        ParametricMaskEditor(
+                            targetedColor = targetedColor,
+                            hueBins = hueBins,
+                            enabled = cameraReady,
+                            isMaskPreviewActive = isMaskPreviewActive,
+                            onMaskPreviewChange = onMaskPreviewChange,
+                            onUpdateTargetedColor = onUpdateTargetedColor,
+                            onDraggingChange = onDraggingChange
+                        )
+                    }
+
                     SegmentedChoiceRow(
                         options = listOf(
                             PipetteControlStyle.TABLE to stringResource(R.string.color_table_mode_pad),

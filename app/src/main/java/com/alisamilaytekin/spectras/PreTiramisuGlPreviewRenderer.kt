@@ -73,12 +73,21 @@ internal data class GlesUniformSnapshot(
     val channelSwap: Boolean = false,
     val hasPoint: Boolean = false,
     val targetHue: Float = 0f,
-    val hueWidth: Float = 0f,
-    val hueFeather: Float = 1f,
+    val hueWidthLow: Float = 22f,
+    val hueWidthHigh: Float = 22f,
+    val hueFeatherLow: Float = 18f,
+    val hueFeatherHigh: Float = 18f,
+    val satMin: Float = 0.06f,
+    val satMax: Float = 1.00f,
+    val satFeather: Float = 0.14f,
+    val lumMin: Float = 0.04f,
+    val lumMax: Float = 0.99f,
+    val lumFeather: Float = 0.10f,
     val deltaHue: Float = 0f,
     val deltaSat: Float = 0f,
     val deltaLum: Float = 0f,
     val colorPop: Boolean = false,
+    val maskPreview: Boolean = false,
     val hasBands: Boolean = false,
     val bandHue: FloatArray = FloatArray(12),
     val bandSat: FloatArray = FloatArray(12),
@@ -99,9 +108,11 @@ internal data class GlesUniformSnapshot(
             focusPeaking: Boolean = false,
             activeLut: CubeLutData? = null,
             lutIntensity: Float = 1f,
-            splitWipePos: Float = -1f
+            splitWipePos: Float = -1f,
+            maskPreview: Boolean = false
         ): GlesUniformSnapshot {
-            val hasPoint = config.hasEffect
+            val activeMaskPreview = !bypass && config.isActive && maskPreview
+            val hasPoint = config.hasEffect || activeMaskPreview
             val hasBands = colorBands.hasAnyModification
             val hasLook = lookGrade.isActive
             val (wbR, wbG, wbB) = if (hasLook) computeLookWbGains(lookGrade.tempShift, lookGrade.tintShift) else Triple(1f, 1f, 1f)
@@ -161,12 +172,21 @@ internal data class GlesUniformSnapshot(
                 channelSwap = channelSwap,
                 hasPoint = hasPoint,
                 targetHue = config.targetHue,
-                hueWidth = config.hueWidth,
-                hueFeather = config.hueFeather.coerceAtLeast(0.001f),
+                hueWidthLow = config.effectiveHueWidthLow,
+                hueWidthHigh = config.effectiveHueWidthHigh,
+                hueFeatherLow = config.effectiveHueFeatherLow,
+                hueFeatherHigh = config.effectiveHueFeatherHigh,
+                satMin = config.satMin,
+                satMax = config.satMax,
+                satFeather = config.satFeather,
+                lumMin = config.lumMin,
+                lumMax = config.lumMax,
+                lumFeather = config.lumFeather,
                 deltaHue = config.deltaHue,
                 deltaSat = config.deltaSat,
                 deltaLum = config.deltaLum,
                 colorPop = config.colorPop,
+                maskPreview = activeMaskPreview,
                 hasBands = hasBands,
                 bandHue = bh,
                 bandSat = bs,
@@ -184,7 +204,8 @@ internal data class GlesUniformSnapshot(
             bypass: Boolean = false,
             activeLut: CubeLutData? = null,
             lutIntensity: Float = 1f,
-            splitWipePos: Float = -1f
+            splitWipePos: Float = -1f,
+            maskPreview: Boolean = false
         ): GlesUniformSnapshot {
             val base = fromCameraParams(
                 config = config.targetedColor,
@@ -195,7 +216,8 @@ internal data class GlesUniformSnapshot(
                 focusPeaking = false,
                 activeLut = activeLut,
                 lutIntensity = lutIntensity,
-                splitWipePos = splitWipePos
+                splitWipePos = splitWipePos,
+                maskPreview = maskPreview
             )
             val temp = ((config.kelvin - 5500f) / 4500f).coerceIn(-0.95f, 1.0f)
             val tintN = (config.tint / 100f).coerceIn(-1.0f, 1.0f)
@@ -321,12 +343,14 @@ internal class GlesGradingShaderProgram {
 
     private var uChannelSwapLoc = -1
     private var uTargetHueLoc = -1
-    private var uHueWidthLoc = -1
-    private var uHueFeatherLoc = -1
+    private var uHueBoundsLoc = -1
+    private var uSatLumMaskLoc = -1
+    private var uSatLumFeatherLoc = -1
     private var uDeltaHueLoc = -1
     private var uDeltaSatLoc = -1
     private var uDeltaLumLoc = -1
     private var uColorPopLoc = -1
+    private var uMaskPreviewLoc = -1
     private var uActiveLoc = -1
     private var uBandsActiveLoc = -1
     private var uBandHueALoc = -1
@@ -407,12 +431,14 @@ internal class GlesGradingShaderProgram {
 
         uChannelSwapLoc = GLES20.glGetUniformLocation(prog, "uChannelSwap")
         uTargetHueLoc = GLES20.glGetUniformLocation(prog, "uTargetHue")
-        uHueWidthLoc = GLES20.glGetUniformLocation(prog, "uHueWidth")
-        uHueFeatherLoc = GLES20.glGetUniformLocation(prog, "uHueFeather")
+        uHueBoundsLoc = GLES20.glGetUniformLocation(prog, "uHueBounds")
+        uSatLumMaskLoc = GLES20.glGetUniformLocation(prog, "uSatLumMask")
+        uSatLumFeatherLoc = GLES20.glGetUniformLocation(prog, "uSatLumFeather")
         uDeltaHueLoc = GLES20.glGetUniformLocation(prog, "uDeltaHue")
         uDeltaSatLoc = GLES20.glGetUniformLocation(prog, "uDeltaSat")
         uDeltaLumLoc = GLES20.glGetUniformLocation(prog, "uDeltaLum")
         uColorPopLoc = GLES20.glGetUniformLocation(prog, "uColorPop")
+        uMaskPreviewLoc = GLES20.glGetUniformLocation(prog, "uMaskPreview")
         uActiveLoc = GLES20.glGetUniformLocation(prog, "uActive")
         uBandsActiveLoc = GLES20.glGetUniformLocation(prog, "uBandsActive")
         uBandHueALoc = GLES20.glGetUniformLocation(prog, "uBandHueA")
@@ -659,12 +685,14 @@ internal class GlesGradingShaderProgram {
 
             GLES20.glUniform1f(uChannelSwapLoc, if (activeSwap) 1f else 0f)
             GLES20.glUniform1f(uTargetHueLoc, s.targetHue)
-            GLES20.glUniform1f(uHueWidthLoc, s.hueWidth)
-            GLES20.glUniform1f(uHueFeatherLoc, s.hueFeather)
+            GLES20.glUniform4f(uHueBoundsLoc, s.hueWidthLow, s.hueWidthHigh, s.hueFeatherLow, s.hueFeatherHigh)
+            GLES20.glUniform4f(uSatLumMaskLoc, s.satMin, s.satMax, s.lumMin, s.lumMax)
+            GLES20.glUniform2f(uSatLumFeatherLoc, s.satFeather, s.lumFeather)
             GLES20.glUniform1f(uDeltaHueLoc, s.deltaHue)
             GLES20.glUniform1f(uDeltaSatLoc, s.deltaSat)
             GLES20.glUniform1f(uDeltaLumLoc, s.deltaLum)
             GLES20.glUniform1f(uColorPopLoc, if (s.colorPop) 1f else 0f)
+            GLES20.glUniform1f(uMaskPreviewLoc, if (s.maskPreview) 1f else 0f)
             GLES20.glUniform1f(uActiveLoc, if (activePoint) 1f else 0f)
             GLES20.glUniform1f(uBandsActiveLoc, if (activeBands) 1f else 0f)
 
@@ -781,12 +809,14 @@ internal class GlesGradingShaderProgram {
 
             uniform float uChannelSwap;
             uniform float uTargetHue;
-            uniform float uHueWidth;
-            uniform float uHueFeather;
+            uniform vec4 uHueBounds;
+            uniform vec4 uSatLumMask;
+            uniform vec2 uSatLumFeather;
             uniform float uDeltaHue;
             uniform float uDeltaSat;
             uniform float uDeltaLum;
             uniform float uColorPop;
+            uniform float uMaskPreview;
             uniform float uActive;
             uniform float uBandsActive;
             uniform vec4 uBandHueA;
@@ -1049,36 +1079,53 @@ internal class GlesGradingShaderProgram {
 
                 if (uActive > 0.5) {
                     vec3 hsl = rgb2hsl(rgb);
-                    float dH = abs(hsl.x - uTargetHue);
-                    dH = min(dH, 360.0 - dH);
+                    float sdh = mod(hsl.x - uTargetHue + 540.0, 360.0) - 180.0;
+                    float distH = abs(sdh);
+                    float hW = (sdh >= 0.0) ? uHueBounds.y : uHueBounds.x;
+                    float hF = max((sdh >= 0.0) ? uHueBounds.w : uHueBounds.z, 0.5);
 
                     float wH = 0.0;
-                    if (dH <= uHueWidth) {
+                    if (distH <= hW) {
                         wH = 1.0;
-                    } else if (dH <= uHueWidth + uHueFeather) {
-                        float t = (dH - uHueWidth) / uHueFeather;
+                    } else if (distH <= hW + hF) {
+                        float t = (distH - hW) / hF;
                         wH = 1.0 - t * t * (3.0 - 2.0 * t);
                     }
 
-                    float satClamp = clamp((hsl.y - 0.06) / 0.14, 0.0, 1.0);
-                    float wS = satClamp * satClamp * (3.0 - 2.0 * satClamp);
-                    float lumLow = clamp((hsl.z - 0.04) / 0.10, 0.0, 1.0);
-                    float lumHigh = 1.0 - clamp((hsl.z - 0.92) / 0.07, 0.0, 1.0);
-                    float wL = lumLow * lumHigh;
+                    float sF = max(uSatLumFeather.x, 0.01);
+                    float sLowT = clamp((hsl.y - uSatLumMask.x) / sF, 0.0, 1.0);
+                    float wSLow = (uSatLumMask.x <= 0.001) ? 1.0 : (sLowT * sLowT * (3.0 - 2.0 * sLowT));
+                    float sHighT = clamp((uSatLumMask.y - hsl.y) / sF, 0.0, 1.0);
+                    float wSHigh = (uSatLumMask.y >= 0.999) ? 1.0 : (sHighT * sHighT * (3.0 - 2.0 * sHighT));
+                    float wS = wSLow * wSHigh;
+
+                    float lF = max(uSatLumFeather.y, 0.01);
+                    float lLowT = clamp((hsl.z - uSatLumMask.z) / lF, 0.0, 1.0);
+                    float wLLow = (uSatLumMask.z <= 0.001) ? 1.0 : (lLowT * lLowT * (3.0 - 2.0 * lLowT));
+                    float lHighT = clamp((uSatLumMask.w - hsl.z) / lF, 0.0, 1.0);
+                    float wLHigh = (uSatLumMask.w >= 0.999) ? 1.0 : (lHighT * lHighT * (3.0 - 2.0 * lHighT));
+                    float wL = wLLow * wLHigh;
 
                     float weight = wH * wS * wL;
                     vec3 origRgb = rgb;
-                    if (weight > 0.001) {
-                        float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
-                        vec3 shifted = hsl;
-                        shifted.x = mod(hsl.x + uDeltaHue + 360.0, 360.0);
-                        shifted.y = clamp(hsl.y * (1.0 + uDeltaSat), 0.0, 1.0);
-                        shifted.z = clamp(hsl.z + uDeltaLum * 0.42 * lumBell, 0.0, 1.0);
-                        rgb = mix(rgb, hsl2rgb(shifted), weight);
-                    }
-                    if (uColorPop > 0.5) {
-                        float popLuma = dot(origRgb, vec3(0.2126, 0.7152, 0.0722));
-                        rgb = mix(vec3(popLuma), rgb, weight);
+                    if (uMaskPreview > 0.5) {
+                        float mLuma = dot(origRgb, vec3(0.2126, 0.7152, 0.0722));
+                        vec3 bg = vec3(mLuma * 0.32);
+                        vec3 fg = mix(origRgb, vec3(0.18, 0.92, 0.82), 0.18);
+                        rgb = mix(bg, fg, weight);
+                    } else {
+                        if (weight > 0.001) {
+                            float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
+                            vec3 shifted = hsl;
+                            shifted.x = mod(hsl.x + uDeltaHue + 360.0, 360.0);
+                            shifted.y = clamp(hsl.y * (1.0 + uDeltaSat), 0.0, 1.0);
+                            shifted.z = clamp(hsl.z + uDeltaLum * 0.42 * lumBell, 0.0, 1.0);
+                            rgb = mix(rgb, hsl2rgb(shifted), weight);
+                        }
+                        if (uColorPop > 0.5) {
+                            float popLuma = dot(origRgb, vec3(0.2126, 0.7152, 0.0722));
+                            rgb = mix(vec3(popLuma), rgb, weight);
+                        }
                     }
                 }
 
@@ -1226,7 +1273,8 @@ internal class PreTiramisuGlPreviewRenderer {
         focusPeaking: Boolean = false,
         activeLut: CubeLutData? = null,
         lutIntensity: Float = 1f,
-        splitWipePos: Float = -1f
+        splitWipePos: Float = -1f,
+        maskPreview: Boolean = false
     ) {
         if (isReleased || isFailed) return
         snapshot = GlesUniformSnapshot.fromCameraParams(
@@ -1238,7 +1286,8 @@ internal class PreTiramisuGlPreviewRenderer {
             focusPeaking = focusPeaking,
             activeLut = activeLut,
             lutIntensity = lutIntensity,
-            splitWipePos = splitWipePos
+            splitWipePos = splitWipePos,
+            maskPreview = maskPreview
         )
         glHandler.removeCallbacks(redrawRunnable)
         glHandler.post(redrawRunnable)
@@ -1249,7 +1298,8 @@ internal class PreTiramisuGlPreviewRenderer {
         bypass: Boolean,
         activeLut: CubeLutData? = null,
         lutIntensity: Float = 1f,
-        splitWipePos: Float = -1f
+        splitWipePos: Float = -1f,
+        maskPreview: Boolean = false
     ) {
         if (isReleased || isFailed) return
         snapshot = GlesUniformSnapshot.fromPhotoEditConfig(
@@ -1257,7 +1307,8 @@ internal class PreTiramisuGlPreviewRenderer {
             bypass = bypass,
             activeLut = activeLut,
             lutIntensity = lutIntensity,
-            splitWipePos = splitWipePos
+            splitWipePos = splitWipePos,
+            maskPreview = maskPreview
         )
         glHandler.removeCallbacks(redrawRunnable)
         glHandler.post(redrawRunnable)

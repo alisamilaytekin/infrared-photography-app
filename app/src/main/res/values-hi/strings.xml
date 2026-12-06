@@ -430,4 +430,12 @@
     <string name="status_focus_loupe_on">फ़ोकस लूप चालू</string>
     <string name="status_focus_loupe_off">फ़ोकस लूप बंद</string>
     <string name="status_focus_loupe_zoom_fmt">फ़ोकस लूप: %1$d×</string>
+    <string name="range_fine">सूक्ष्म</string>
+    <string name="mask_preview_label">मास्क</string>
+    <string name="mask_tab_hue">ह्यू (H)</string>
+    <string name="mask_tab_sat">सैच. (S)</string>
+    <string name="mask_tab_lum">ल्यूम. (L)</string>
+    <string name="mask_hue_left_readout">बायां: -%1$d° (मुलायम %2$d°)</string>
+    <string name="mask_hue_right_readout">दायां: +%1$d° (मुलायम %2$d°)</string>
+    <string name="mask_feather_label">मुलायम %1$d%%</string>
 </resources>

@@ -430,4 +430,12 @@
     <string name="status_focus_loupe_on">Лупа фокусировки включена</string>
     <string name="status_focus_loupe_off">Лупа фокусировки выключена</string>
     <string name="status_focus_loupe_zoom_fmt">Лупа фокусировки: %1$d×</string>
+    <string name="range_fine">Точно</string>
+    <string name="mask_preview_label">Маска</string>
+    <string name="mask_tab_hue">Тон (H)</string>
+    <string name="mask_tab_sat">Насыщ. (S)</string>
+    <string name="mask_tab_lum">Ярк. (L)</string>
+    <string name="mask_hue_left_readout">Лев: -%1$d° (мягк. %2$d°)</string>
+    <string name="mask_hue_right_readout">Прав: +%1$d° (мягк. %2$d°)</string>
+    <string name="mask_feather_label">Мягк. %1$d%%</string>
 </resources>

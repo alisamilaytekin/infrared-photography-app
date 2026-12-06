@@ -436,4 +436,74 @@ class SpectraSEngineUnitTest {
         assertEquals(0f, flatScore, 1e-4f)
         assertTrue("Sharp checkerboard should score much higher than flat ($sharpScore)", sharpScore > 60f)
     }
+
+    @Test
+    fun parametricMaskAsymmetricHueTrapezoidHandlesWrapAroundAndMidpoints() {
+        // Target red near 356°: narrow on orange/skin side (+8° / feather 10°), wide on magenta side (-30° / feather 20°)
+        val targetHue = 356f
+        val wLow = 30f
+        val wHigh = 8f
+        val fLow = 20f
+        val fHigh = 10f
+
+        // Inside core on left (330° -> delta = -26°) => 1.0
+        assertEquals(1f, ParametricMaskMath.computeHueTrapezoidWeight(330f, targetHue, wLow, wHigh, fLow, fHigh), 1e-4f)
+        // Inside core wrapping across 360° (2° -> delta = +6°) => 1.0
+        assertEquals(1f, ParametricMaskMath.computeHueTrapezoidWeight(2f, targetHue, wLow, wHigh, fLow, fHigh), 1e-4f)
+        // Exact midpoint of right feather (9° -> delta = +13° = 8 + 5) => 0.5
+        assertEquals(0.5f, ParametricMaskMath.computeHueTrapezoidWeight(9f, targetHue, wLow, wHigh, fLow, fHigh), 1e-4f)
+        // Outside right feather (20° -> delta = +24° > 18°) => 0.0
+        assertEquals(0f, ParametricMaskMath.computeHueTrapezoidWeight(20f, targetHue, wLow, wHigh, fLow, fHigh), 1e-4f)
+        // Exact midpoint of left feather (316° -> delta = -40° = -(30 + 10)) => 0.5
+        assertEquals(0.5f, ParametricMaskMath.computeHueTrapezoidWeight(316f, targetHue, wLow, wHigh, fLow, fHigh), 1e-4f)
+        // Outside left feather (300° -> delta = -56° < -50°) => 0.0
+        assertEquals(0f, ParametricMaskMath.computeHueTrapezoidWeight(300f, targetHue, wLow, wHigh, fLow, fHigh), 1e-4f)
+    }
+
+    @Test
+    fun parametricMaskSatLumGatesFilterLowSatAndHighlights() {
+        val cfg = TargetedColorConfig(
+            targetHue = 120f,
+            hueWidth = 20f,
+            hueFeather = 10f,
+            satMin = 0.35f,
+            satMax = 0.90f,
+            satFeather = 0.10f,
+            lumMin = 0.20f,
+            lumMax = 0.80f,
+            lumFeather = 0.10f,
+            isActive = true
+        )
+        // Mid-range vivid green => full weight 1.0
+        assertEquals(1f, ParametricMaskMath.computeMaskWeight(120f, 0.65f, 0.50f, cfg), 1e-4f)
+        // Desaturated green (S = 0.25 < satMin 0.35) => 0.0
+        assertEquals(0f, ParametricMaskMath.computeMaskWeight(120f, 0.25f, 0.50f, cfg), 1e-4f)
+        // Near-white highlight (L = 0.85 > lumMax 0.80) => 0.0
+        assertEquals(0f, ParametricMaskMath.computeMaskWeight(120f, 0.65f, 0.85f, cfg), 1e-4f)
+        // Open upper bound (satMax = 1.0) always keeps S = 1.0 at full weight
+        assertEquals(1f, ParametricMaskMath.computeRangeGateWeight(1.0f, 0.06f, 1.0f, 0.14f), 1e-4f)
+    }
+
+    @Test
+    fun targetedColorConfigPresetAndCustomMaskHelpersWork() {
+        val base = TargetedColorConfig(targetHue = 210f, hueWidth = 22f, hueFeather = 18f, isActive = true)
+        assertFalse(base.hasCustomMask)
+        assertEquals(22f, base.effectiveHueWidthLow, 1e-4f)
+        assertEquals(22f, base.effectiveHueWidthHigh, 1e-4f)
+
+        val asym = base.copy(hueWidthLow = 12f, hueWidthHigh = 34f)
+        assertTrue(asym.hasCustomMask)
+        assertEquals(12f, asym.effectiveHueWidthLow, 1e-4f)
+        assertEquals(34f, asym.effectiveHueWidthHigh, 1e-4f)
+
+        val reset = asym.withDefaultMask()
+        assertFalse(reset.hasCustomMask)
+        assertEquals(22f, reset.effectiveHueWidthLow, 1e-4f)
+
+        // Approximate spectral wavelengths
+        assertTrue((ParametricMaskMath.hueToApproxWavelengthNm(0f) ?: 0) in 640..660)
+        assertTrue((ParametricMaskMath.hueToApproxWavelengthNm(120f) ?: 0) in 520..555)
+        assertEquals(null, ParametricMaskMath.hueToApproxWavelengthNm(305f))
+    }
 }
+

@@ -578,9 +578,6 @@ internal object StudioReelVideoExporter {
         val monoPixels = IntArray(total)
         source.getPixels(basePixels, 0, w, 0, 0, w, h)
 
-        val targetHue = tc.targetHue
-        val hueWidth = tc.hueWidth.coerceAtLeast(4f)
-        val hueFeather = tc.hueFeather.coerceAtLeast(4f)
         val inv255 = 1f / 255f
 
         // First pass: count affected pixels & precompute mono image
@@ -611,29 +608,13 @@ internal object StudioReelVideoExporter {
                     else -> (r - g) / delta + 4.0f
                 } * 60.0f
 
-                var dH = abs(hDeg - targetHue)
-                if (dH > 180f) dH = 360f - dH
-                val wH = when {
-                    dH <= hueWidth -> 1.0f
-                    dH <= hueWidth + hueFeather -> {
-                        val t = (dH - hueWidth) / hueFeather
-                        1.0f - t * t * (3.0f - 2.0f * t)
-                    }
-                    else -> 0.0f
-                }
-                if (wH > 0.001f) {
-                    val satW = ((s - 0.06f) / 0.14f).coerceIn(0f, 1f)
-                    val wS = satW * satW * (3f - 2f * satW)
-                    val lumLow = ((l - 0.04f) / 0.10f).coerceIn(0f, 1f)
-                    val lumHigh = 1.0f - ((l - 0.92f) / 0.07f).coerceIn(0f, 1f)
-                    val weight = wH * wS * lumLow * lumHigh
-                    if (weight > 0.002f) {
-                        weights[i] = weight
-                        hs[i] = hDeg
-                        ss[i] = s
-                        ls[i] = l
-                        affectedCount++
-                    }
+                val weight = ParametricMaskMath.computeMaskWeight(hDeg, s, l, tc)
+                if (weight > 0.002f) {
+                    weights[i] = weight
+                    hs[i] = hDeg
+                    ss[i] = s
+                    ls[i] = l
+                    affectedCount++
                 }
             }
         }

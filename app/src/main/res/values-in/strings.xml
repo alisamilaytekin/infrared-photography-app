@@ -430,4 +430,12 @@
     <string name="status_focus_loupe_on">Kaca pembesar fokus aktif</string>
     <string name="status_focus_loupe_off">Kaca pembesar fokus nonaktif</string>
     <string name="status_focus_loupe_zoom_fmt">Kaca pembesar fokus: %1$d×</string>
+    <string name="range_fine">Halus</string>
+    <string name="mask_preview_label">Masker</string>
+    <string name="mask_tab_hue">Rona (H)</string>
+    <string name="mask_tab_sat">Sat. (S)</string>
+    <string name="mask_tab_lum">Terang (L)</string>
+    <string name="mask_hue_left_readout">Kiri: -%1$d° (halus %2$d°)</string>
+    <string name="mask_hue_right_readout">Kanan: +%1$d° (halus %2$d°)</string>
+    <string name="mask_feather_label">Halus %1$d%%</string>
 </resources>

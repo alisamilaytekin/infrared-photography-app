@@ -430,4 +430,12 @@
     <string name="status_focus_loupe_on">Focus loupe enabled</string>
     <string name="status_focus_loupe_off">Focus loupe disabled</string>
     <string name="status_focus_loupe_zoom_fmt">Focus loupe: %1$d×</string>
+    <string name="range_fine">Fine</string>
+    <string name="mask_preview_label">Mask</string>
+    <string name="mask_tab_hue">Hue (H)</string>
+    <string name="mask_tab_sat">Sat (S)</string>
+    <string name="mask_tab_lum">Lum (L)</string>
+    <string name="mask_hue_left_readout">L: -%1$d° (soft %2$d°)</string>
+    <string name="mask_hue_right_readout">R: +%1$d° (soft %2$d°)</string>
+    <string name="mask_feather_label">Soft %1$d%%</string>
 </resources>

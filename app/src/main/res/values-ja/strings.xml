@@ -430,4 +430,12 @@
     <string name="status_focus_loupe_on">フォーカスルーペ有効</string>
     <string name="status_focus_loupe_off">フォーカスルーペ無効</string>
     <string name="status_focus_loupe_zoom_fmt">フォーカスルーペ: %1$d×</string>
+    <string name="range_fine">詳細</string>
+    <string name="mask_preview_label">マスク</string>
+    <string name="mask_tab_hue">色相 (H)</string>
+    <string name="mask_tab_sat">彩度 (S)</string>
+    <string name="mask_tab_lum">輝度 (L)</string>
+    <string name="mask_hue_left_readout">左: -%1$d° (ぼかし %2$d°)</string>
+    <string name="mask_hue_right_readout">右: +%1$d° (ぼかし %2$d°)</string>
+    <string name="mask_feather_label">ぼかし %1$d%%</string>
 </resources>

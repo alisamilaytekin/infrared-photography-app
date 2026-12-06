@@ -185,12 +185,14 @@ private const val EDITOR_FULL_SKSL = """
     uniform float uSplitWipePos;
     uniform float uChannelSwap;
     uniform float uTargetHue;
-    uniform float uHueWidth;
-    uniform float uHueFeather;
+    uniform vec4 uHueBounds;
+    uniform vec4 uSatLumMask;
+    uniform vec2 uSatLumFeather;
     uniform float uDeltaHue;
     uniform float uDeltaSat;
     uniform float uDeltaLum;
     uniform float uColorPop;
+    uniform float uMaskPreview;
     uniform float uPointActive;
     uniform float uBandsActive;
     uniform vec4 uBandHueA;
@@ -457,39 +459,56 @@ private const val EDITOR_FULL_SKSL = """
             }
         }
 
-        // 6) 360-degree Point Color Pipette
+        // 6) 360-degree Point Color Pipette (4-point asymmetric Hue + S/L parametric mask + live mask preview)
         if (uPointActive > 0.5) {
             vec3 hsl = rgb2hsl(rgb);
-            float dH = abs(hsl.x - uTargetHue);
-            dH = min(dH, 360.0 - dH);
+            float sdh = mod(hsl.x - uTargetHue + 540.0, 360.0) - 180.0;
+            float distH = abs(sdh);
+            float hW = (sdh >= 0.0) ? uHueBounds.y : uHueBounds.x;
+            float hF = max((sdh >= 0.0) ? uHueBounds.w : uHueBounds.z, 0.5);
 
             float wH = 0.0;
-            if (dH <= uHueWidth) {
+            if (distH <= hW) {
                 wH = 1.0;
-            } else if (dH <= uHueWidth + uHueFeather) {
-                float t = (dH - uHueWidth) / uHueFeather;
+            } else if (distH <= hW + hF) {
+                float t = (distH - hW) / hF;
                 wH = 1.0 - t * t * (3.0 - 2.0 * t);
             }
 
-            float satClamp = clamp((hsl.y - 0.06) / 0.14, 0.0, 1.0);
-            float wS = satClamp * satClamp * (3.0 - 2.0 * satClamp);
-            float lumLow = clamp((hsl.z - 0.04) / 0.10, 0.0, 1.0);
-            float lumHigh = 1.0 - clamp((hsl.z - 0.92) / 0.07, 0.0, 1.0);
-            float wL = lumLow * lumHigh;
+            float sF = max(uSatLumFeather.x, 0.01);
+            float sLowT = clamp((hsl.y - uSatLumMask.x) / sF, 0.0, 1.0);
+            float wSLow = (uSatLumMask.x <= 0.001) ? 1.0 : (sLowT * sLowT * (3.0 - 2.0 * sLowT));
+            float sHighT = clamp((uSatLumMask.y - hsl.y) / sF, 0.0, 1.0);
+            float wSHigh = (uSatLumMask.y >= 0.999) ? 1.0 : (sHighT * sHighT * (3.0 - 2.0 * sHighT));
+            float wS = wSLow * wSHigh;
+
+            float lF = max(uSatLumFeather.y, 0.01);
+            float lLowT = clamp((hsl.z - uSatLumMask.z) / lF, 0.0, 1.0);
+            float wLLow = (uSatLumMask.z <= 0.001) ? 1.0 : (lLowT * lLowT * (3.0 - 2.0 * lLowT));
+            float lHighT = clamp((uSatLumMask.w - hsl.z) / lF, 0.0, 1.0);
+            float wLHigh = (uSatLumMask.w >= 0.999) ? 1.0 : (lHighT * lHighT * (3.0 - 2.0 * lHighT));
+            float wL = wLLow * wLHigh;
 
             float weight = wH * wS * wL;
             vec3 origRgb = rgb;
-            if (weight > 0.001) {
-                float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
-                vec3 shifted = hsl;
-                shifted.x = mod(hsl.x + uDeltaHue + 360.0, 360.0);
-                shifted.y = clamp(hsl.y * (1.0 + uDeltaSat), 0.0, 1.0);
-                shifted.z = clamp(hsl.z + uDeltaLum * 0.42 * lumBell, 0.0, 1.0);
-                rgb = mix(rgb, hsl2rgb(shifted), weight);
-            }
-            if (uColorPop > 0.5) {
-                float popLuma = dot(origRgb, vec3(0.2126, 0.7152, 0.0722));
-                rgb = mix(vec3(popLuma), rgb, weight);
+            if (uMaskPreview > 0.5) {
+                float mLuma = dot(origRgb, vec3(0.2126, 0.7152, 0.0722));
+                vec3 bg = vec3(mLuma * 0.32);
+                vec3 fg = mix(origRgb, vec3(0.18, 0.92, 0.82), 0.18);
+                rgb = mix(bg, fg, weight);
+            } else {
+                if (weight > 0.001) {
+                    float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
+                    vec3 shifted = hsl;
+                    shifted.x = mod(hsl.x + uDeltaHue + 360.0, 360.0);
+                    shifted.y = clamp(hsl.y * (1.0 + uDeltaSat), 0.0, 1.0);
+                    shifted.z = clamp(hsl.z + uDeltaLum * 0.42 * lumBell, 0.0, 1.0);
+                    rgb = mix(rgb, hsl2rgb(shifted), weight);
+                }
+                if (uColorPop > 0.5) {
+                    float popLuma = dot(origRgb, vec3(0.2126, 0.7152, 0.0722));
+                    rgb = mix(vec3(popLuma), rgb, weight);
+                }
             }
         }
 
@@ -569,14 +588,16 @@ internal fun updateEditorImageViewShader(
     bypass: Boolean,
     activeLut: CubeLutData? = null,
     lutIntensity: Float = 1f,
-    splitWipePos: Float = -1f
+    splitWipePos: Float = -1f,
+    maskPreview: Boolean = false
 ) {
     if (view == null) return
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         try {
             val hasLut = activeLut != null && lutIntensity > 0.004f
             val hasWipe = splitWipePos in 0.01f..0.99f
-            if (bypass || (!config.hasAnyEdit && !hasLut && !hasWipe)) {
+            val activeMaskPreview = !bypass && config.targetedColor.isActive && maskPreview
+            if (bypass || (!config.hasAnyEdit && !hasLut && !hasWipe && !activeMaskPreview)) {
                 view.setRenderEffect(null)
                 return
             }
@@ -598,7 +619,7 @@ internal fun updateEditorImageViewShader(
             val (rG, gG, bG) = computeEditorWbGains(config.kelvin, config.tint)
             val evScale = 2.0f.pow(config.exposureEv)
             val pt = config.targetedColor
-            val hasPoint = pt.hasEffect
+            val hasPoint = pt.hasEffect || activeMaskPreview
             val hasBands = config.colorBands.hasAnyModification
             val (lWbR, lWbG, lWbB) = if (hasLook) computeLookWbGains(lg.tempShift, lg.tintShift) else Triple(1f, 1f, 1f)
             val hasSplit = hasLook && lg.hasSplitToning
@@ -637,12 +658,20 @@ internal fun updateEditorImageViewShader(
             shader.setFloatUniform("uSplitWipePos", splitWipePos)
             shader.setFloatUniform("uChannelSwap", if (config.channelSwap) 1.0f else 0.0f)
             shader.setFloatUniform("uTargetHue", pt.targetHue)
-            shader.setFloatUniform("uHueWidth", pt.hueWidth)
-            shader.setFloatUniform("uHueFeather", pt.hueFeather)
+            shader.setFloatUniform(
+                "uHueBounds",
+                pt.effectiveHueWidthLow,
+                pt.effectiveHueWidthHigh,
+                pt.effectiveHueFeatherLow,
+                pt.effectiveHueFeatherHigh
+            )
+            shader.setFloatUniform("uSatLumMask", pt.satMin, pt.satMax, pt.lumMin, pt.lumMax)
+            shader.setFloatUniform("uSatLumFeather", pt.satFeather, pt.lumFeather)
             shader.setFloatUniform("uDeltaHue", pt.deltaHue)
             shader.setFloatUniform("uDeltaSat", pt.deltaSat)
             shader.setFloatUniform("uDeltaLum", pt.deltaLum)
             shader.setFloatUniform("uColorPop", if (pt.colorPop) 1.0f else 0.0f)
+            shader.setFloatUniform("uMaskPreview", if (activeMaskPreview) 1.0f else 0.0f)
             shader.setFloatUniform("uPointActive", if (hasPoint) 1.0f else 0.0f)
             shader.setFloatUniform("uBandsActive", if (hasBands) 1.0f else 0.0f)
 
@@ -670,11 +699,13 @@ internal fun applyFullPhotoEditToBitmap(
     config: PhotoEditConfig,
     activeLut: CubeLutData? = null,
     lutIntensity: Float = 1f,
-    bakeDateStamp: Boolean = true
+    bakeDateStamp: Boolean = true,
+    maskPreview: Boolean = false
 ): Bitmap {
     val work = source.copy(Bitmap.Config.ARGB_8888, true)
     val hasLut = activeLut != null && lutIntensity > 0.004f
-    if (!config.hasAnyEdit && !hasLut && !config.lookGrade.dateStampEnabled) return work
+    val activeMaskPreview = config.targetedColor.isActive && maskPreview
+    if (!config.hasAnyEdit && !hasLut && !config.lookGrade.dateStampEnabled && !activeMaskPreview) return work
 
     val (rG, gG, bG) = computeEditorWbGains(config.kelvin, config.tint)
     val evScale = 2.0f.pow(config.exposureEv)
@@ -747,7 +778,8 @@ internal fun applyFullPhotoEditToBitmap(
         lookGrade = config.lookGrade,
         activeLut = activeLut,
         lutIntensity = lutIntensity,
-        bakeDateStamp = bakeDateStamp
+        bakeDateStamp = bakeDateStamp,
+        maskPreview = activeMaskPreview
     )
 }
 
@@ -2028,8 +2060,18 @@ internal fun PhotoEditorScreen(
         fallbackRenderedBitmap = null
     }
 
+    var isMaskPreviewActive by remember { mutableStateOf(false) }
+    var isFineRangeExpanded by remember { mutableStateOf(false) }
+
+    LaunchedEffect(editConfig.targetedColor.isActive) {
+        if (!editConfig.targetedColor.isActive) {
+            isMaskPreviewActive = false
+            isFineRangeExpanded = false
+        }
+    }
+
     // Real-time GPU shader on Android 13+ (API 33+)
-    LaunchedEffect(editConfig, isComparingOriginal, imageViewRef, sourcePreviewBitmap, activeLut, lutIntensity, splitWipeActive, splitWipePos, isVideoMedia) {
+    LaunchedEffect(editConfig, isComparingOriginal, imageViewRef, sourcePreviewBitmap, activeLut, lutIntensity, splitWipeActive, splitWipePos, isVideoMedia, isMaskPreviewActive) {
         if (!isVideoMedia && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             updateEditorImageViewShader(
                 view = imageViewRef,
@@ -2037,30 +2079,33 @@ internal fun PhotoEditorScreen(
                 bypass = isComparingOriginal,
                 activeLut = activeLut,
                 lutIntensity = lutIntensity,
-                splitWipePos = if (splitWipeActive) splitWipePos else -1f
+                splitWipePos = if (splitWipeActive) splitWipePos else -1f,
+                maskPreview = isMaskPreviewActive
             )
         }
     }
 
     // Live Video Studio GLES shader updates across all Android versions
-    LaunchedEffect(editConfig, isComparingOriginal, activeLut, lutIntensity, splitWipeActive, splitWipePos, isVideoMedia) {
+    LaunchedEffect(editConfig, isComparingOriginal, activeLut, lutIntensity, splitWipeActive, splitWipePos, isVideoMedia, isMaskPreviewActive) {
         if (isVideoMedia) {
             videoGlRenderer.updateEditorUniforms(
                 config = editConfig,
                 bypass = isComparingOriginal,
                 activeLut = activeLut,
                 lutIntensity = lutIntensity,
-                splitWipePos = if (splitWipeActive) splitWipePos else -1f
+                splitWipePos = if (splitWipeActive) splitWipePos else -1f,
+                maskPreview = isMaskPreviewActive
             )
         }
     }
 
     // Live CPU preview fallback for Android 5–12 (API 21–32) so EVERY phone sees live edits!
-    LaunchedEffect(editConfig, isComparingOriginal, sourcePreviewBitmap, activeLut, lutIntensity, isVideoMedia) {
+    LaunchedEffect(editConfig, isComparingOriginal, sourcePreviewBitmap, activeLut, lutIntensity, isVideoMedia, isMaskPreviewActive) {
         if (!isVideoMedia && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) {
             val src = sourcePreviewBitmap ?: return@LaunchedEffect
             val hasLut = activeLut != null && lutIntensity > 0.004f
-            if (isComparingOriginal || (!editConfig.hasAnyEdit && !hasLut)) {
+            val activeMask = editConfig.targetedColor.isActive && isMaskPreviewActive
+            if (isComparingOriginal || (!editConfig.hasAnyEdit && !hasLut && !activeMask)) {
                 fallbackRenderedBitmap = null
                 return@LaunchedEffect
             }
@@ -2085,7 +2130,8 @@ internal fun PhotoEditorScreen(
                         config = editConfig,
                         activeLut = activeLut,
                         lutIntensity = lutIntensity,
-                        bakeDateStamp = true
+                        bakeDateStamp = true,
+                        maskPreview = activeMask
                     )
                     if (working !== src && working !== out) working.recycle()
                     out
@@ -2933,7 +2979,8 @@ internal fun PhotoEditorScreen(
                                             bypass = isComparingOriginal,
                                             activeLut = activeLut,
                                             lutIntensity = lutIntensity,
-                                            splitWipePos = if (splitWipeActive) splitWipePos else -1f
+                                            splitWipePos = if (splitWipeActive) splitWipePos else -1f,
+                                            maskPreview = isMaskPreviewActive
                                         )
                                     }
                                 },
@@ -4053,29 +4100,20 @@ internal fun PhotoEditorScreen(
                                                                     verticalAlignment = Alignment.CenterVertically,
                                                                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                                                                 ) {
-                                                                    listOf(
-                                                                        stringResource(R.string.range_narrow) to 14f,
-                                                                        stringResource(R.string.range_balanced) to 22f,
-                                                                        stringResource(R.string.range_wide) to 36f
-                                                                    ).forEach { (lbl, w) ->
-                                                                        val sel = tc.hueWidth == w
-                                                                        Box(
-                                                                            modifier = Modifier
-                                                                                .clip(RoundedCornerShape(6.dp))
-                                                                                .background(if (sel) IrPalette.IrAmber else IrPalette.SurfaceSubtle)
-                                                                                .clickable {
-                                                                                    editConfig = editConfig.copy(
-                                                                                        targetedColor = tc.copy(
-                                                                                            hueWidth = w,
-                                                                                            hueFeather = if (w == 14f) 12f else if (w == 22f) 18f else 26f
-                                                                                        )
-                                                                                    )
-                                                                                }
-                                                                                .padding(horizontal = 6.dp, vertical = 3.dp)
-                                                                        ) {
-                                                                            Text(lbl, color = if (sel) Color.Black else IrPalette.TextSecondary, fontSize = 10.sp, fontWeight = FontWeight.SemiBold)
+                                                                    ParametricMaskPresetChips(
+                                                                        targetedColor = tc,
+                                                                        isFineExpanded = isFineRangeExpanded,
+                                                                        accentColor = IrPalette.IrAmber,
+                                                                        onSelectPreset = { w, f ->
+                                                                            editConfig = editConfig.copy(
+                                                                                targetedColor = tc.withSymmetricHuePreset(w, f)
+                                                                            )
+                                                                        },
+                                                                        onToggleFine = {
+                                                                            isFineRangeExpanded = !isFineRangeExpanded
+                                                                            if (!isFineRangeExpanded) isMaskPreviewActive = false
                                                                         }
-                                                                    }
+                                                                    )
                                                                     Box(
                                                                         modifier = Modifier
                                                                             .clip(RoundedCornerShape(6.dp))
@@ -4095,10 +4133,28 @@ internal fun PhotoEditorScreen(
                                                                         fontWeight = FontWeight.Bold,
                                                                         modifier = Modifier
                                                                             .clip(RoundedCornerShape(6.dp))
-                                                                            .clickable { editConfig = editConfig.copy(targetedColor = TargetedColorConfig()) }
+                                                                            .clickable {
+                                                                                isFineRangeExpanded = false
+                                                                                isMaskPreviewActive = false
+                                                                                editConfig = editConfig.copy(targetedColor = TargetedColorConfig())
+                                                                            }
                                                                             .padding(horizontal = 5.dp, vertical = 3.dp)
                                                                     )
                                                                 }
+                                                            }
+
+                                                            AnimatedVisibility(visible = isFineRangeExpanded) {
+                                                                ParametricMaskEditor(
+                                                                    targetedColor = tc,
+                                                                    hueBins = liveHistogram.hueBins,
+                                                                    enabled = true,
+                                                                    isMaskPreviewActive = isMaskPreviewActive,
+                                                                    onMaskPreviewChange = { isMaskPreviewActive = it },
+                                                                    onUpdateTargetedColor = { updated ->
+                                                                        editConfig = editConfig.copy(targetedColor = updated)
+                                                                    },
+                                                                    onDraggingChange = { isAnySliderDragging = it }
+                                                                )
                                                             }
 
                                                             SegmentedChoiceRow(

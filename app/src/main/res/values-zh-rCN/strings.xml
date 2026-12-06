@@ -430,4 +430,12 @@
     <string name="status_focus_loupe_on">对焦放大镜已开启</string>
     <string name="status_focus_loupe_off">对焦放大镜已关闭</string>
     <string name="status_focus_loupe_zoom_fmt">对焦放大镜：%1$d×</string>
+    <string name="range_fine">精细</string>
+    <string name="mask_preview_label">蒙版</string>
+    <string name="mask_tab_hue">色相 (H)</string>
+    <string name="mask_tab_sat">饱和 (S)</string>
+    <string name="mask_tab_lum">亮度 (L)</string>
+    <string name="mask_hue_left_readout">左: -%1$d° (羽化 %2$d°)</string>
+    <string name="mask_hue_right_readout">右: +%1$d° (羽化 %2$d°)</string>
+    <string name="mask_feather_label">羽化 %1$d%%</string>
 </resources>

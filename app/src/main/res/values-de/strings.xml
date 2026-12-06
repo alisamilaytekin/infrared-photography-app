@@ -430,4 +430,12 @@
     <string name="status_focus_loupe_on">Fokuslupe aktiviert</string>
     <string name="status_focus_loupe_off">Fokuslupe deaktiviert</string>
     <string name="status_focus_loupe_zoom_fmt">Fokuslupe: %1$d×</string>
+    <string name="range_fine">Fein</string>
+    <string name="mask_preview_label">Maske</string>
+    <string name="mask_tab_hue">Farbton (H)</string>
+    <string name="mask_tab_sat">Sätt. (S)</string>
+    <string name="mask_tab_lum">Hell. (L)</string>
+    <string name="mask_hue_left_readout">L: -%1$d° (Überg. %2$d°)</string>
+    <string name="mask_hue_right_readout">R: +%1$d° (Überg. %2$d°)</string>
+    <string name="mask_feather_label">Weich %1$d%%</string>
 </resources>

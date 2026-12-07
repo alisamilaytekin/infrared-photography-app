@@ -8584,7 +8584,7 @@ fun CameraScreen(
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Box(contentAlignment = Alignment.TopStart) {
-                                AnimatedVisibility(
+                                androidx.compose.animation.AnimatedVisibility(
                                     visible = showContextualTelemetry,
                                     enter = fadeIn(tween(170)),
                                     exit = fadeOut(tween(130))
@@ -9012,7 +9012,7 @@ fun CameraScreen(
                             modifier = Modifier.weight(1f),
                             contentAlignment = Alignment.CenterStart
                         ) {
-                            AnimatedVisibility(
+                            androidx.compose.animation.AnimatedVisibility(
                                 visible = hasVisibleLookChange,
                                 enter = fadeIn(tween(160)),
                                 exit = fadeOut(tween(120))
@@ -9173,10 +9173,11 @@ fun CameraScreen(
                             // Pro / Color Swap paneli açıkken 1 dokunuş ★ Filtreler damlası (Estetik modda zaten filtre paneli açılır)
                             if (showBottomToolsDeck && experienceMode != ExperienceMode.AESTHETIC) {
                                 val presetDropInteraction = rememberLiquidInteractionSource()
+                                val strPresetsDropCd = stringResource(R.string.action_presets)
                                 Box(
                                     modifier = Modifier
                                         .size(34.dp)
-                                        .semantics { contentDescription = stringResource(R.string.action_presets) }
+                                        .semantics { contentDescription = strPresetsDropCd }
                                         .liquidGlassButton(
                                             cornerRadius = 50.dp,
                                             selected = showPresetsListDialog,
@@ -9231,11 +9232,12 @@ fun CameraScreen(
 
                             // Ana Mod Araçları Su Damlası (PRO: 🎚 · CAMERA: ★ · COLOR SWAP: 🎨)
                             val modeToolsInteraction = rememberLiquidInteractionSource()
+                            val strModeToolsCd = stringResource(R.string.settings_tools_section)
                             Box(contentAlignment = Alignment.Center) {
                                 Box(
                                     modifier = Modifier
                                         .size(36.dp)
-                                        .semantics { contentDescription = stringResource(R.string.settings_tools_section) }
+                                        .semantics { contentDescription = strModeToolsCd }
                                         .liquidGlassButton(
                                             cornerRadius = 50.dp,
                                             selected = showBottomToolsDeck,

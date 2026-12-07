@@ -501,6 +501,14 @@ internal class StudioUndoStack(private val maxDepth: Int = 40) {
         cursor++
         return entries[cursor]
     }
+
+    fun snapshotState(): Pair<List<StudioHistorySnapshot>, Int> = entries.toList() to cursor
+
+    fun restoreState(restoredEntries: List<StudioHistorySnapshot>, restoredCursor: Int) {
+        entries.clear()
+        entries.addAll(restoredEntries.takeLast(maxDepth))
+        cursor = if (entries.isEmpty()) -1 else restoredCursor.coerceIn(0, entries.lastIndex)
+    }
 }
 
 /**

@@ -344,6 +344,36 @@ internal fun jsonToTargetedColor(obj: JSONObject?): TargetedColorConfig {
     )
 }
 
+internal fun colorBandsToJsonArray(colorBands: ColorBandsConfig): JSONArray {
+    val arr = JSONArray()
+    colorBands.bands.forEach { b ->
+        arr.put(JSONObject().apply {
+            if (abs(b.deltaHue) > 0.4f) put("h", b.deltaHue.roundToInt())
+            if (abs(b.deltaSat) > 0.008f) put("s", ((b.deltaSat * 100f).roundToInt()) / 100.0)
+            if (abs(b.deltaLum) > 0.008f) put("l", ((b.deltaLum * 100f).roundToInt()) / 100.0)
+        })
+    }
+    return arr
+}
+
+internal fun jsonArrayToColorBands(bandsArr: JSONArray?, cz: ColorZonesConfig): ColorBandsConfig {
+    return if (bandsArr != null && bandsArr.length() == 12) {
+        ColorBandsConfig(
+            bands = List(12) { idx ->
+                val bObj = bandsArr.optJSONObject(idx)
+                BandHslAdjustment(
+                    deltaHue = (bObj?.optDouble("h", 0.0) ?: 0.0).toFloat().coerceIn(-180f, 180f),
+                    deltaSat = (bObj?.optDouble("s", 0.0) ?: 0.0).toFloat().coerceIn(-1f, 1f),
+                    deltaLum = (bObj?.optDouble("l", 0.0) ?: 0.0).toFloat().coerceIn(-1f, 1f)
+                )
+            },
+            colorZones = cz
+        )
+    } else {
+        ColorBandsConfig(colorZones = cz)
+    }
+}
+
 internal fun encodePresetShareCode(preset: CameraPreset): String {
     val obj = JSONObject().apply {
         put("n", preset.name.take(24))
@@ -353,15 +383,7 @@ internal fun encodePresetShareCode(preset: CameraPreset): String {
         if (abs(preset.saturation - DEFAULT_SATURATION) >= 0.005f) put("s", ((preset.saturation * 100f).roundToInt()) / 100.0)
         if (preset.channelSwap) put("sw", true)
         if (preset.colorBands.hasBandModification) {
-            val arr = JSONArray()
-            preset.colorBands.bands.forEach { b ->
-                arr.put(JSONObject().apply {
-                    if (abs(b.deltaHue) > 0.4f) put("h", b.deltaHue.roundToInt())
-                    if (abs(b.deltaSat) > 0.008f) put("s", ((b.deltaSat * 100f).roundToInt()) / 100.0)
-                    if (abs(b.deltaLum) > 0.008f) put("l", ((b.deltaLum * 100f).roundToInt()) / 100.0)
-                })
-            }
-            put("b", arr)
+            put("b", colorBandsToJsonArray(preset.colorBands))
         }
         if (preset.colorBands.colorZones.isModified) {
             put("cz", colorZonesToJson(preset.colorBands.colorZones))
@@ -400,21 +422,7 @@ internal fun decodePresetShareCode(raw: String): CameraPreset? {
         val swap = if (obj.has("sw")) obj.optBoolean("sw", false) else obj.optBoolean("channelSwap", false)
         val bandsArr = obj.optJSONArray("b") ?: obj.optJSONArray("colorBands")
         val cz = jsonToColorZones(obj.optJSONObject("cz"))
-        val bands = if (bandsArr != null && bandsArr.length() == 12) {
-            ColorBandsConfig(
-                bands = List(12) { idx ->
-                    val bObj = bandsArr.optJSONObject(idx)
-                    BandHslAdjustment(
-                        deltaHue = (bObj?.optDouble("h", 0.0) ?: 0.0).toFloat().coerceIn(-180f, 180f),
-                        deltaSat = (bObj?.optDouble("s", 0.0) ?: 0.0).toFloat().coerceIn(-1f, 1f),
-                        deltaLum = (bObj?.optDouble("l", 0.0) ?: 0.0).toFloat().coerceIn(-1f, 1f)
-                    )
-                },
-                colorZones = cz
-            )
-        } else {
-            ColorBandsConfig(colorZones = cz)
-        }
+        val bands = jsonArrayToColorBands(bandsArr, cz)
         val lg = jsonToLookGrade(obj.optJSONObject("lg"))
         val tc = jsonToTargetedColor(obj.optJSONObject("tc"))
         CameraPreset(

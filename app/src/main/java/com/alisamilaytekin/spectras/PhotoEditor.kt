@@ -87,6 +87,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import java.io.File
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
@@ -1803,39 +1804,64 @@ internal fun PhotoEditorScreen(
     onDeleteCustomPreset: (CameraPreset) -> Unit,
     onSwitchToCamera: (wantPro: Boolean) -> Unit,
     onPhotoSaved: (Uri) -> Unit,
-    onVideoSaved: (Uri) -> Unit = {}
+    onVideoSaved: (Uri) -> Unit = {},
+    sessionViewModel: StudioSessionViewModel? = null
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val appLocale = remember { Locale.getDefault() }
 
-    var currentUri by remember { mutableStateOf(initialUri) }
-    var usingSamplePhoto by remember { mutableStateOf(false) }
+    val restoredSession = remember {
+        if (initialUri == null) sessionViewModel?.session?.takeIf { it.isActive } else null
+    }
+    var skipNextUriReset by remember {
+        mutableStateOf(
+            restoredSession != null &&
+                !restoredSession.isDemoSample &&
+                (!restoredSession.sourceUri.isNullOrBlank() || !restoredSession.cachedPhotoPath.isNullOrBlank())
+        )
+    }
+    var restoredCachedPath by remember { mutableStateOf(restoredSession?.cachedPhotoPath) }
+    var hasUnsavedChanges by remember { mutableStateOf(restoredSession?.hasUnsavedChanges ?: false) }
+
+    var currentUri by remember {
+        mutableStateOf(
+            initialUri ?: restoredSession?.let { s ->
+                s.sourceUri?.let { runCatching { Uri.parse(it) }.getOrNull() }
+                    ?: s.cachedPhotoPath?.let { path -> File(path).takeIf { it.exists() }?.let { Uri.fromFile(it) } }
+            }
+        )
+    }
+    var usingSamplePhoto by remember { mutableStateOf(restoredSession?.isDemoSample ?: false) }
     var rawSourcePreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var sourcePreviewBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var smallSourceBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var fallbackRenderedBitmap by remember { mutableStateOf<Bitmap?>(null) }
     var imageViewRef by remember { mutableStateOf<ImageView?>(null) }
 
-    var cropConfig by remember { mutableStateOf(StudioCropConfig()) }
+    var cropConfig by remember { mutableStateOf(restoredSession?.cropConfig ?: StudioCropConfig()) }
     var showCropDialog by remember { mutableStateOf(false) }
-    var activeLut by remember { mutableStateOf<CubeLutData?>(null) }
-    var lutIntensity by remember { mutableFloatStateOf(1f) }
+    var activeLut by remember {
+        mutableStateOf(
+            restoredSession?.activeLutId?.let { id -> savedLuts.firstOrNull { it.id == id } }
+        )
+    }
+    var lutIntensity by remember { mutableFloatStateOf(restoredSession?.lutIntensity ?: 1f) }
     var splitWipeActive by remember { mutableStateOf(false) }
     var splitWipePos by remember { mutableFloatStateOf(0.50f) }
 
-    var isVideoMedia by remember { mutableStateOf(false) }
+    var isVideoMedia by remember { mutableStateOf(restoredSession?.isVideoMedia ?: false) }
     var studioVideoMeta by remember { mutableStateOf<StudioVideoMeta?>(null) }
     val videoGlRenderer = remember { PreTiramisuGlPreviewRenderer() }
     var videoMediaPlayer by remember { mutableStateOf<MediaPlayer?>(null) }
     var isVideoPlaying by remember { mutableStateOf(true) }
-    var isVideoMuted by remember { mutableStateOf(false) }
+    var isVideoMuted by remember { mutableStateOf(restoredSession?.videoMuted ?: false) }
     var isExportingVideo by remember { mutableStateOf(false) }
     var videoExportProgress by remember { mutableFloatStateOf(0f) }
     var videoCurrentMs by remember { mutableLongStateOf(0L) }
-    var videoTrimStartMs by remember { mutableLongStateOf(0L) }
-    var videoTrimEndMs by remember { mutableLongStateOf(0L) }
+    var videoTrimStartMs by remember { mutableLongStateOf(restoredSession?.videoTrimStartMs ?: 0L) }
+    var videoTrimEndMs by remember { mutableLongStateOf(restoredSession?.videoTrimEndMs ?: 0L) }
     var videoExportCancelFlag by remember { mutableStateOf<AtomicBoolean?>(null) }
     var isCancellingVideoExport by remember { mutableStateOf(false) }
 
@@ -1849,7 +1875,7 @@ internal fun PhotoEditorScreen(
     var isLoadingPhoto by remember { mutableStateOf(false) }
     var isSavingPhoto by remember { mutableStateOf(false) }
     var isExportingLut by remember { mutableStateOf(false) }
-    var editConfig by remember { mutableStateOf(PhotoEditConfig()) }
+    var editConfig by remember { mutableStateOf(restoredSession?.editConfig ?: PhotoEditConfig()) }
     var studioPrimaryMode by remember {
         mutableStateOf(if (experienceMode == ExperienceMode.COLOR_SWAP) StudioPrimaryMode.COLOR_SWAP else StudioPrimaryMode.NONE)
     }
@@ -1874,7 +1900,7 @@ internal fun PhotoEditorScreen(
     var selectedReelStyle by remember { mutableStateOf(StudioReelStyle.WIPE_REVEAL) }
     var isExportingReel by remember { mutableStateOf(false) }
     var reelExportProgress by remember { mutableFloatStateOf(0f) }
-    var activePresetName by remember { mutableStateOf<String?>(null) }
+    var activePresetName by remember { mutableStateOf(restoredSession?.activePresetName) }
     var statusText by remember { mutableStateOf<String?>(null) }
     var statusNonce by remember { mutableIntStateOf(0) }
     var lastExportedUri by remember { mutableStateOf<Uri?>(null) }
@@ -1884,6 +1910,13 @@ internal fun PhotoEditorScreen(
     val undoStack = remember { StudioUndoStack(maxDepth = 40) }
     var historyVersion by remember { mutableIntStateOf(0) }
     var isApplyingHistory by remember { mutableStateOf(false) }
+
+    LaunchedEffect(savedLuts) {
+        val restoredLutId = restoredSession?.activeLutId
+        if (restoredLutId != null && activeLut == null) {
+            activeLut = savedLuts.firstOrNull { it.id == restoredLutId }
+        }
+    }
 
     fun buildHistorySnapshot(cfg: PhotoEditConfig = editConfig): StudioHistorySnapshot =
         StudioHistorySnapshot(
@@ -2005,10 +2038,51 @@ internal fun PhotoEditorScreen(
             if (undoStack.size == 0) {
                 undoStack.reset(snap)
                 historyVersion++
+                sessionViewModel?.persistUndoStack(context.filesDir, undoStack)
             } else if (undoStack.pushIfChanged(snap)) {
                 historyVersion++
+                hasUnsavedChanges = editConfig.hasAnyEdit ||
+                    cropConfig.isModified ||
+                    (activeLut != null && lutIntensity > 0.004f)
+                sessionViewModel?.persistUndoStack(context.filesDir, undoStack)
             }
         }
+    }
+
+    LaunchedEffect(
+        currentUri,
+        restoredCachedPath,
+        usingSamplePhoto,
+        isVideoMedia,
+        editConfig,
+        activePresetName,
+        activeLut?.id,
+        lutIntensity,
+        cropConfig,
+        videoTrimStartMs,
+        videoTrimEndMs,
+        isVideoMuted,
+        hasUnsavedChanges
+    ) {
+        delay(200L)
+        sessionViewModel?.updateSession(
+            StudioSession(
+                isActive = true,
+                sourceUri = currentUri?.toString(),
+                cachedPhotoPath = restoredCachedPath,
+                isDemoSample = usingSamplePhoto,
+                isVideoMedia = isVideoMedia,
+                editConfig = editConfig,
+                activePresetName = activePresetName,
+                activeLutId = activeLut?.id,
+                lutIntensity = lutIntensity,
+                cropConfig = cropConfig,
+                videoTrimStartMs = videoTrimStartMs,
+                videoTrimEndMs = videoTrimEndMs,
+                videoMuted = isVideoMuted,
+                hasUnsavedChanges = hasUnsavedChanges
+            )
+        )
     }
 
     LaunchedEffect(statusNonce) {
@@ -2135,7 +2209,7 @@ internal fun PhotoEditorScreen(
         }
     }
 
-    fun loadSampleDemoPhoto() {
+    fun loadSampleDemoPhoto(preserveConfig: Boolean = false) {
         coroutineScope.launch {
             isLoadingPhoto = true
             val loaded = withContext(Dispatchers.IO) {
@@ -2145,7 +2219,9 @@ internal fun PhotoEditorScreen(
                 usingSamplePhoto = true
                 isVideoMedia = false
                 studioVideoMeta = null
-                cropConfig = StudioCropConfig()
+                if (!preserveConfig) {
+                    cropConfig = StudioCropConfig()
+                }
                 canvasZoom = 1f
                 canvasPan = Offset.Zero
                 currentUri = null
@@ -2155,37 +2231,53 @@ internal fun PhotoEditorScreen(
                 val smallH = (loaded.height * smallW / loaded.width.coerceAtLeast(1)).coerceIn(60, 260)
                 smallSourceBitmap = Bitmap.createScaledBitmap(loaded, smallW, smallH, true)
                 fallbackRenderedBitmap = null
-                val demoCfg = PhotoEditConfig(
-                    targetedColor = TargetedColorConfig(
-                        targetHue = 354f,
-                        targetSat = 0.88f,
-                        targetLum = 0.42f,
-                        deltaHue = -74f,
-                        deltaSat = 0.10f,
-                        deltaLum = 0.02f,
-                        hueWidth = 14f,
-                        hueFeather = 12f,
-                        isActive = true,
-                        previewColorInt = 0xFFD90429.toInt()
+                if (!preserveConfig) {
+                    val demoCfg = PhotoEditConfig(
+                        targetedColor = TargetedColorConfig(
+                            targetHue = 354f,
+                            targetSat = 0.88f,
+                            targetLum = 0.42f,
+                            deltaHue = -74f,
+                            deltaSat = 0.10f,
+                            deltaLum = 0.02f,
+                            hueWidth = 14f,
+                            hueFeather = 12f,
+                            isActive = true,
+                            previewColorInt = 0xFFD90429.toInt()
+                        )
                     )
-                )
-                editConfig = demoCfg
-                undoStack.reset(
-                    StudioHistorySnapshot(
-                        editConfig = demoCfg,
-                        activePresetName = null,
-                        activeLutId = null,
-                        lutIntensity = lutIntensity,
-                        cropConfig = StudioCropConfig()
+                    editConfig = demoCfg
+                    hasUnsavedChanges = false
+                    undoStack.reset(
+                        StudioHistorySnapshot(
+                            editConfig = demoCfg,
+                            activePresetName = null,
+                            activeLutId = null,
+                            lutIntensity = lutIntensity,
+                            cropConfig = StudioCropConfig()
+                        )
                     )
-                )
-                historyVersion++
+                    historyVersion++
+                }
                 studioPrimaryMode = StudioPrimaryMode.COLOR_SWAP
                 studioFocusedSubSheet = StudioFocusedSubSheet.NONE
                 isSpotWbActive = false
                 isPipetteActive = false
             }
             isLoadingPhoto = false
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        val restored = restoredSession ?: return@LaunchedEffect
+        val ok = withContext(Dispatchers.IO) {
+            sessionViewModel?.restoreUndoStack(context.filesDir, undoStack) == true
+        }
+        if (ok) {
+            historyVersion++
+        }
+        if (restored.isDemoSample && sourcePreviewBitmap == null) {
+            loadSampleDemoPhoto(preserveConfig = true)
         }
     }
 
@@ -2216,19 +2308,32 @@ internal fun PhotoEditorScreen(
             }
             return@LaunchedEffect
         }
+        val preserveRestored = skipNextUriReset
+        if (preserveRestored) {
+            skipNextUriReset = false
+        }
         isLoadingPhoto = true
         val looksLikeVideo = isVideoContentUri(uri)
         if (looksLikeVideo) {
             isVideoMedia = true
-            cropConfig = StudioCropConfig()
+            if (!preserveRestored) {
+                cropConfig = StudioCropConfig()
+            }
             val meta = withContext(Dispatchers.IO) {
                 VideoStudioExporter.inspectVideoUri(context, uri)
             }
             if (meta != null) {
                 studioVideoMeta = meta
                 videoCurrentMs = 0L
-                videoTrimStartMs = 0L
-                videoTrimEndMs = meta.durationMs
+                if (!preserveRestored) {
+                    videoTrimStartMs = 0L
+                    videoTrimEndMs = meta.durationMs
+                } else {
+                    if (videoTrimEndMs <= 0L || videoTrimEndMs > meta.durationMs) {
+                        videoTrimEndMs = meta.durationMs
+                    }
+                    videoTrimStartMs = videoTrimStartMs.coerceIn(0L, videoTrimEndMs)
+                }
                 val thumb = meta.firstFrameBitmap
                 rawSourcePreviewBitmap = thumb
                 sourcePreviewBitmap = thumb
@@ -2240,21 +2345,27 @@ internal fun PhotoEditorScreen(
                     smallSourceBitmap = null
                 }
                 fallbackRenderedBitmap = null
-                val initCfg = PhotoEditConfig()
-                editConfig = initCfg
-                undoStack.reset(
-                    StudioHistorySnapshot(
-                        editConfig = initCfg,
-                        activePresetName = null,
-                        activeLutId = null,
-                        lutIntensity = lutIntensity,
-                        cropConfig = StudioCropConfig()
+                if (!preserveRestored) {
+                    val initCfg = PhotoEditConfig()
+                    editConfig = initCfg
+                    hasUnsavedChanges = false
+                    undoStack.reset(
+                        StudioHistorySnapshot(
+                            editConfig = initCfg,
+                            activePresetName = null,
+                            activeLutId = null,
+                            lutIntensity = lutIntensity,
+                            cropConfig = StudioCropConfig()
+                        )
                     )
-                )
-                historyVersion++
+                    historyVersion++
+                }
                 isSpotWbActive = false
                 isPipetteActive = false
                 isVideoPlaying = true
+                withContext(Dispatchers.IO) {
+                    sessionViewModel?.persistMediaUriForProcessDeath(context, uri, isVideo = true)
+                }
             } else {
                 showEditorStatus(context.getString(R.string.editor_load_failed))
             }
@@ -2264,9 +2375,16 @@ internal fun PhotoEditorScreen(
             videoCurrentMs = 0L
             videoTrimStartMs = 0L
             videoTrimEndMs = 0L
-            cropConfig = StudioCropConfig()
+            if (!preserveRestored) {
+                cropConfig = StudioCropConfig()
+            }
             val loaded = withContext(Dispatchers.IO) {
                 decodeUprightBitmapFromUri(context, uri, maxEdge = 1500)
+                    ?: restoredCachedPath?.let { path ->
+                        File(path).takeIf { it.exists() }?.let { file ->
+                            decodeUprightBitmapFromUri(context, Uri.fromFile(file), maxEdge = 1500)
+                        }
+                    }
             }
             if (loaded != null) {
                 rawSourcePreviewBitmap = loaded
@@ -2275,20 +2393,29 @@ internal fun PhotoEditorScreen(
                 val smallH = (loaded.height * smallW / loaded.width.coerceAtLeast(1)).coerceIn(60, 260)
                 smallSourceBitmap = Bitmap.createScaledBitmap(loaded, smallW, smallH, true)
                 fallbackRenderedBitmap = null
-                val initCfg = PhotoEditConfig()
-                editConfig = initCfg
-                undoStack.reset(
-                    StudioHistorySnapshot(
-                        editConfig = initCfg,
-                        activePresetName = null,
-                        activeLutId = null,
-                        lutIntensity = lutIntensity,
-                        cropConfig = StudioCropConfig()
+                if (!preserveRestored) {
+                    val initCfg = PhotoEditConfig()
+                    editConfig = initCfg
+                    hasUnsavedChanges = false
+                    undoStack.reset(
+                        StudioHistorySnapshot(
+                            editConfig = initCfg,
+                            activePresetName = null,
+                            activeLutId = null,
+                            lutIntensity = lutIntensity,
+                            cropConfig = StudioCropConfig()
+                        )
                     )
-                )
-                historyVersion++
+                    historyVersion++
+                }
                 isSpotWbActive = false
                 isPipetteActive = false
+                val cached = withContext(Dispatchers.IO) {
+                    sessionViewModel?.persistMediaUriForProcessDeath(context, uri, isVideo = false)
+                }
+                if (!cached.isNullOrBlank()) {
+                    restoredCachedPath = cached
+                }
             } else {
                 showEditorStatus(context.getString(R.string.editor_load_failed))
             }
@@ -2575,6 +2702,7 @@ internal fun PhotoEditorScreen(
             }
             isSavingPhoto = false
             if (ok) {
+                hasUnsavedChanges = false
                 val saved = exportedUri
                 if (saved != null) {
                     lastExportedUri = saved
@@ -2741,6 +2869,7 @@ internal fun PhotoEditorScreen(
                 } catch (_: Throwable) {}
             }
             if (savedVideoUri != null) {
+                hasUnsavedChanges = false
                 lastExportedUri = savedVideoUri
                 onVideoSaved(savedVideoUri)
                 showEditorStatus(context.getString(R.string.status_video_saved))
@@ -3104,6 +3233,7 @@ internal fun PhotoEditorScreen(
                                         activePresetName = null
                                         isSpotWbActive = false
                                         isPipetteActive = false
+                                        hasUnsavedChanges = false
                                         showEditorStatus(context.getString(R.string.editor_reset_done))
                                     }
                                 )

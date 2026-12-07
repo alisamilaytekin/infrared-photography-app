@@ -150,6 +150,7 @@ import androidx.core.graphics.get
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -236,30 +237,46 @@ fun CameraScreen(
     }
 
     val sharedPrefs = remember { context.getSharedPreferences("CameraPresetsPrefs", Context.MODE_PRIVATE) }
+    val studioSessionVm: StudioSessionViewModel = viewModel()
+    val hasSavedCameraState = remember { sharedPrefs.getBoolean("camera_manual_state_saved_v1", false) }
     var experienceMode by remember {
         mutableStateOf(ExperienceMode.fromKey(sharedPrefs.getString("experience_mode", null)))
     }
     var cameraReady by remember { mutableStateOf(false) }
-    var isStudioMode by remember { mutableStateOf(incomingEditUri != null) }
+    var isStudioMode by remember { mutableStateOf(incomingEditUri != null || studioSessionVm.session.isActive) }
     val currentIsStudioMode by rememberUpdatedState(isStudioMode)
     var studioPhotoUri by remember { mutableStateOf<Uri?>(incomingEditUri) }
     var studioPhotoNonce by remember { mutableIntStateOf(incomingEditNonce) }
     var studioOpenPickerOnStart by remember { mutableStateOf(false) }
-    var isAutoMode by remember { mutableStateOf(true) }
-    var pendingProAutoSeed by remember { mutableStateOf(experienceMode == ExperienceMode.PRO) }
+    var isAutoMode by remember {
+        mutableStateOf(if (hasSavedCameraState) sharedPrefs.getBoolean("cam_is_auto_mode", true) else true)
+    }
+    var pendingProAutoSeed by remember { mutableStateOf(experienceMode == ExperienceMode.PRO && !hasSavedCameraState) }
     var useFrontCamera by remember { mutableStateOf(false) }
     var mirrorFrontCamera by remember {
         mutableStateOf(sharedPrefs.getBoolean("mirror_front_camera", false))
     }
     var hasFlash by remember { mutableStateOf(false) }
     var flashMode by remember { mutableStateOf(FlashMode.OFF) }
-    var channelSwapEnabled by remember { mutableStateOf(false) }
+    var channelSwapEnabled by remember {
+        mutableStateOf(sharedPrefs.getBoolean("cam_channel_swap", false))
+    }
     var aeLockEnabled by remember { mutableStateOf(false) }
-    var kelvinValue by remember { mutableFloatStateOf(5500f) }
-    var tintValue by remember { mutableFloatStateOf(0f) }
-    var contrastValue by remember { mutableFloatStateOf(DEFAULT_CONTRAST) }
-    var saturationValue by remember { mutableFloatStateOf(DEFAULT_SATURATION) }
-    var exposureEvIndex by remember { mutableIntStateOf(0) }
+    var kelvinValue by remember {
+        mutableFloatStateOf(sharedPrefs.getFloat("cam_kelvin", 5500f).coerceIn(KELVIN_MIN, KELVIN_MAX))
+    }
+    var tintValue by remember {
+        mutableFloatStateOf(sharedPrefs.getFloat("cam_tint", 0f).coerceIn(-100f, 100f))
+    }
+    var contrastValue by remember {
+        mutableFloatStateOf(sharedPrefs.getFloat("cam_contrast", DEFAULT_CONTRAST).coerceIn(0.5f, 2.0f))
+    }
+    var saturationValue by remember {
+        mutableFloatStateOf(sharedPrefs.getFloat("cam_saturation", DEFAULT_SATURATION).coerceIn(0f, 2.2f))
+    }
+    var exposureEvIndex by remember {
+        mutableIntStateOf(sharedPrefs.getInt("cam_ev_index", 0))
+    }
     var aeRange by remember { mutableStateOf(Range(0, 0)) }
     var aeStep by remember { mutableFloatStateOf(0.5f) }
 
@@ -275,7 +292,17 @@ fun CameraScreen(
     var selectedColorBands by remember { mutableStateOf(setOf(ColorBand.RED)) }
     var isMultiBandMode by remember { mutableStateOf(false) }
     var activeBandSubSlider by remember { mutableStateOf(PointColorSubSlider.TON) }
-    var colorBandsConfig by remember { mutableStateOf(ColorBandsConfig()) }
+    var colorBandsConfig by remember {
+        val raw = sharedPrefs.getString("cam_color_bands_json", null)
+        val restored = if (!raw.isNullOrBlank()) {
+            runCatching {
+                val obj = JSONObject(raw)
+                val cz = jsonToColorZones(obj.optJSONObject("cz"))
+                jsonArrayToColorBands(obj.optJSONArray("b"), cz)
+            }.getOrNull()
+        } else null
+        mutableStateOf(restored ?: ColorBandsConfig())
+    }
     var isDeckCollapsed by remember { mutableStateOf(true) }
     var isColorSubPanelOpen by remember { mutableStateOf(false) }
     var showCameraHistogram by remember { mutableStateOf(false) }
@@ -345,11 +372,21 @@ fun CameraScreen(
 
     var isPickerActive by remember { mutableStateOf(false) }
     var isColorPipetteActive by remember { mutableStateOf(false) }
-    var targetedColorConfig by remember { mutableStateOf(TargetedColorConfig()) }
+    var targetedColorConfig by remember {
+        val raw = sharedPrefs.getString("cam_targeted_color_json", null)
+        val restored = if (!raw.isNullOrBlank()) {
+            runCatching { jsonToTargetedColor(JSONObject(raw)) }.getOrNull()
+        } else null
+        mutableStateOf(restored ?: TargetedColorConfig())
+    }
     var pickedMarkerPos by remember { mutableStateOf<Offset?>(null) }
 
     var showColorSwapShowcase by remember {
-        mutableStateOf(incomingEditUri == null && !sharedPrefs.getBoolean("color_showcase_seen_v2", false))
+        mutableStateOf(
+            incomingEditUri == null &&
+                !studioSessionVm.session.isActive &&
+                !sharedPrefs.getBoolean("color_showcase_seen_v2", false)
+        )
     }
     var showExperienceWelcome by remember {
         mutableStateOf(false)
@@ -357,12 +394,64 @@ fun CameraScreen(
     var showSettingsDialog by remember { mutableStateOf(false) }
     var showLanguageDialog by remember { mutableStateOf(false) }
     val activeLanguage = remember { getSavedAppLanguage(context) }
-    var selectedAestheticPreset by remember { mutableStateOf(AESTHETIC_PRESETS.first()) }
-    var activeLookGrade by remember { mutableStateOf(LookGradeParams()) }
-    var aestheticFilterStrength by remember { mutableFloatStateOf(1.0f) }
+    var selectedAestheticPreset by remember {
+        val savedName = sharedPrefs.getString("cam_aesthetic_preset_name", null)
+        val matched = if (!savedName.isNullOrBlank()) {
+            AESTHETIC_PRESETS.firstOrNull { it.name == savedName }
+        } else null
+        mutableStateOf(matched ?: AESTHETIC_PRESETS.first())
+    }
+    var activeLookGrade by remember {
+        val raw = sharedPrefs.getString("cam_look_grade_json", null)
+        val restored = if (!raw.isNullOrBlank()) {
+            runCatching { jsonToLookGrade(JSONObject(raw)) }.getOrNull()
+        } else null
+        mutableStateOf(restored ?: LookGradeParams())
+    }
+    var aestheticFilterStrength by remember {
+        mutableFloatStateOf(sharedPrefs.getFloat("cam_aesthetic_strength", 1.0f).coerceIn(0f, 1.5f))
+    }
     var aestheticSubSlider by remember { mutableStateOf(AestheticSubSlider.STRENGTH) }
     var focusBoxVisible by remember { mutableStateOf(false) }
     var focusBoxTriggerNonce by remember { mutableIntStateOf(0) }
+
+    LaunchedEffect(
+        isAutoMode,
+        channelSwapEnabled,
+        kelvinValue,
+        tintValue,
+        contrastValue,
+        saturationValue,
+        exposureEvIndex,
+        colorBandsConfig,
+        targetedColorConfig,
+        selectedAestheticPreset,
+        activeLookGrade,
+        aestheticFilterStrength
+    ) {
+        delay(350L)
+        sharedPrefs.edit {
+            putBoolean("camera_manual_state_saved_v1", true)
+            putBoolean("cam_is_auto_mode", isAutoMode)
+            putBoolean("cam_channel_swap", channelSwapEnabled)
+            putFloat("cam_kelvin", kelvinValue)
+            putFloat("cam_tint", tintValue)
+            putFloat("cam_contrast", contrastValue)
+            putFloat("cam_saturation", saturationValue)
+            putInt("cam_ev_index", exposureEvIndex)
+            putFloat("cam_aesthetic_strength", aestheticFilterStrength)
+            putString("cam_aesthetic_preset_name", selectedAestheticPreset.name)
+            val bandsObj = JSONObject().apply {
+                put("b", colorBandsToJsonArray(colorBandsConfig))
+                if (colorBandsConfig.colorZones.isModified) {
+                    put("cz", colorZonesToJson(colorBandsConfig.colorZones))
+                }
+            }
+            putString("cam_color_bands_json", bandsObj.toString())
+            putString("cam_targeted_color_json", targetedColorToJson(targetedColorConfig).toString())
+            putString("cam_look_grade_json", lookGradeToJson(activeLookGrade).toString())
+        }
+    }
 
     // Su terazisi açıkken cihazın eğimini ivmeölçerden düşük güçle okur
     DisposableEffect(showLevel) {
@@ -3366,6 +3455,21 @@ fun CameraScreen(
         exposureBoxNorm = Offset(0.5f, 0.5f)
         exposureBoxSizeNorm = MeteringBoxSize.ORTA.norm
         meteringMode = ExposureMeteringMode.FULL_SCREEN
+        sharedPrefs.edit {
+            remove("camera_manual_state_saved_v1")
+            remove("cam_is_auto_mode")
+            remove("cam_channel_swap")
+            remove("cam_kelvin")
+            remove("cam_tint")
+            remove("cam_contrast")
+            remove("cam_saturation")
+            remove("cam_ev_index")
+            remove("cam_aesthetic_strength")
+            remove("cam_aesthetic_preset_name")
+            remove("cam_color_bands_json")
+            remove("cam_targeted_color_json")
+            remove("cam_look_grade_json")
+        }
         updatePreviewSettings()
         showStatus(strAllReset)
     }
@@ -3483,6 +3587,7 @@ fun CameraScreen(
                 if (experienceMode != ExperienceMode.AESTHETIC && experienceMode != ExperienceMode.COLOR_SWAP) {
                     isAutoMode = !wantPro
                 }
+                studioSessionVm.clearSession(context.filesDir)
                 studioOpenPickerOnStart = false
                 isStudioMode = false
             },
@@ -3493,7 +3598,8 @@ fun CameraScreen(
             onVideoSaved = { savedUri ->
                 lastCapturedIsVideo = true
                 lastCapturedUri = savedUri
-            }
+            },
+            sessionViewModel = studioSessionVm
         )
         return
     }
@@ -7391,33 +7497,8 @@ fun CameraScreen(
         visible = showResetAllDialog,
         onDismiss = { showResetAllDialog = false },
         onConfirmReset = {
-            kelvinValue = liveAutoKelvin.coerceIn(KELVIN_MIN, KELVIN_MAX)
-            tintValue = liveAutoTint.coerceIn(-100f, 100f)
-            exposureEvIndex = 0
-            saturationValue = DEFAULT_SATURATION
-            contrastValue = DEFAULT_CONTRAST
-            channelSwapEnabled = false
-            aeLockEnabled = false
-            selectedAestheticPreset = AESTHETIC_PRESETS.first()
-            activeLookGrade = LookGradeParams()
-            aestheticFilterStrength = 1.0f
-            targetedColorConfig = TargetedColorConfig()
-            colorBandsConfig = ColorBandsConfig()
-            activeLut = null
-            lutIntensity = 1f
-            splitWipeActive = false
-            splitWipePos = 0.50f
-            manualExposureActive = false
-            exposureSubMode = ExposureControlSubMode.AUTO_EV
-            aestheticSubSlider = AestheticSubSlider.STRENGTH
-            isPickerActive = false
-            isColorPipetteActive = false
-            exposureBoxNorm = Offset(0.5f, 0.5f)
-            exposureBoxSizeNorm = MeteringBoxSize.ORTA.norm
-            meteringMode = ExposureMeteringMode.FULL_SCREEN
-            updatePreviewSettings()
+            performCameraResetAll()
             showResetAllDialog = false
-            showStatus(strAllReset)
         }
     )
 

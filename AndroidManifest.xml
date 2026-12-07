@@ -1,5 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
     android:installLocation="auto">
 
     <uses-permission android:name="android.permission.CAMERA" />
@@ -14,7 +15,7 @@
     <uses-feature android:name="android.hardware.camera.autofocus" android:required="false" />
     <uses-feature android:name="android.hardware.microphone" android:required="false" />
 
-    <!-- Android 11+ (API 30+) package visibility for gallery viewing, photo/video picking, and sharing -->
+    <!-- Android 11+ (API 30+) package visibility for gallery viewing, LUT/document picking, and sharing -->
     <queries>
         <intent>
             <action android:name="android.intent.action.VIEW" />
@@ -34,14 +35,6 @@
         </intent>
         <intent>
             <action android:name="android.intent.action.GET_CONTENT" />
-            <data android:mimeType="video/*" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.PICK" />
-            <data android:mimeType="image/*" />
-        </intent>
-        <intent>
-            <action android:name="android.intent.action.PICK" />
             <data android:mimeType="video/*" />
         </intent>
         <intent>
@@ -104,6 +97,21 @@
                 android:name="android.support.FILE_PROVIDER_PATHS"
                 android:resource="@xml/file_paths" />
         </provider>
+
+        <!-- Trigger Google Play Services Photo Picker backport on Android 7.0–12 (API 24–32) -->
+        <!--suppress AndroidDomInspection -->
+        <service
+            android:name="com.google.android.gms.metadata.ModuleDependencies"
+            android:enabled="false"
+            android:exported="false"
+            tools:ignore="MissingClass">
+            <intent-filter>
+                <action android:name="com.google.android.gms.metadata.ModuleDependencies" />
+            </intent-filter>
+            <meta-data
+                android:name="photopicker_activity:0:required"
+                android:value="" />
+        </service>
     </application>
 
 </manifest>

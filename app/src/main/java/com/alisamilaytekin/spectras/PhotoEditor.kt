@@ -25,6 +25,7 @@ import android.view.Surface
 import android.view.TextureView
 import android.widget.ImageView
 import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
@@ -1825,6 +1826,7 @@ internal fun PhotoEditorScreen(
 
     var isLoadingPhoto by remember { mutableStateOf(false) }
     var isSavingPhoto by remember { mutableStateOf(false) }
+    var isExportingLut by remember { mutableStateOf(false) }
     var editConfig by remember { mutableStateOf(PhotoEditConfig()) }
     var studioPrimaryMode by remember {
         mutableStateOf(if (experienceMode == ExperienceMode.COLOR_SWAP) StudioPrimaryMode.COLOR_SWAP else StudioPrimaryMode.NONE)
@@ -2002,7 +2004,7 @@ internal fun PhotoEditorScreen(
     }
 
     val photoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.PickVisualMedia()
     ) { pickedUri: Uri? ->
         if (pickedUri != null) {
             usingSamplePhoto = false
@@ -2015,7 +2017,7 @@ internal fun PhotoEditorScreen(
     }
 
     val videoPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.PickVisualMedia()
     ) { pickedUri: Uri? ->
         if (pickedUri != null) {
             usingSamplePhoto = false
@@ -2047,7 +2049,7 @@ internal fun PhotoEditorScreen(
     }
 
     val qrScanLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
             coroutineScope.launch {
@@ -2066,7 +2068,7 @@ internal fun PhotoEditorScreen(
     }
 
     val batchPickerLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetMultipleContents()
+        contract = ActivityResultContracts.PickMultipleVisualMedia()
     ) { uris: List<Uri> ->
         if (uris.isNotEmpty() && !isBatchExporting) {
             isBatchExporting = true
@@ -2098,7 +2100,7 @@ internal fun PhotoEditorScreen(
             onPickerStartConsumed()
             studioPrimaryMode = StudioPrimaryMode.COLOR_SWAP
             studioFocusedSubSheet = StudioFocusedSubSheet.NONE
-            photoPickerLauncher.launch("image/*")
+            photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
         }
     }
 
@@ -2740,6 +2742,10 @@ internal fun PhotoEditorScreen(
     val strCancelPick = stringResource(R.string.action_cancel_pick)
     val strCompareBanner = stringResource(R.string.editor_compare_banner)
 
+    KeepScreenOn(
+        enabled = isSavingPhoto || isExportingVideo || isExportingReel || isBatchExporting || isExportingLut || (isVideoMedia && isVideoPlaying)
+    )
+
     CompositionLocalProvider(
         LocalSliderScrubController provides studioScrubController,
         LocalLiveGlassBackdrop provides studioBackdropState
@@ -2903,7 +2909,7 @@ internal fun PhotoEditorScreen(
                             },
                             onClick = {
                                 showStudioMoreMenu = false
-                                photoPickerLauncher.launch("image/*")
+                                photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             }
                         )
                         DropdownMenuItem(
@@ -2916,7 +2922,7 @@ internal fun PhotoEditorScreen(
                             },
                             onClick = {
                                 showStudioMoreMenu = false
-                                videoPickerLauncher.launch("video/*")
+                                videoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                             }
                         )
                         if (hasMedia) {
@@ -2972,7 +2978,7 @@ internal fun PhotoEditorScreen(
                                     },
                                     onClick = {
                                         showStudioMoreMenu = false
-                                        batchPickerLauncher.launch("image/*")
+                                        batchPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                     }
                                 )
                             }
@@ -3098,7 +3104,7 @@ internal fun PhotoEditorScreen(
                     )
                     Spacer(modifier = Modifier.height(4.dp))
                     Button(
-                        onClick = { photoPickerLauncher.launch("image/*") },
+                        onClick = { photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                         colors = ButtonDefaults.buttonColors(containerColor = LightroomTokens.AccentBlue),
                         shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.fillMaxWidth().height(44.dp)
@@ -3111,7 +3117,7 @@ internal fun PhotoEditorScreen(
                         )
                     }
                     OutlinedButton(
-                        onClick = { videoPickerLauncher.launch("video/*") },
+                        onClick = { videoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
                         shape = RoundedCornerShape(10.dp),
                         border = androidx.compose.foundation.BorderStroke(0.8.dp, LightroomTokens.ButtonBorder),
                         modifier = Modifier.fillMaxWidth().height(42.dp)
@@ -3819,7 +3825,7 @@ internal fun PhotoEditorScreen(
                 onEditConfigChange = { editConfig = it },
                 onApplyPreset = { preset -> applyPresetToEditor(preset) },
                 onSavePresetClick = { showSavePresetDialog = true },
-                onScanQrClick = { qrScanLauncher.launch("image/*") },
+                onScanQrClick = { qrScanLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                 onDeleteCustomPreset = { preset ->
                     onDeleteCustomPreset(preset)
                     showEditorStatus(context.getString(R.string.status_preset_deleted, preset.name))
@@ -3828,15 +3834,24 @@ internal fun PhotoEditorScreen(
                 onLutIntensityChange = { lutIntensity = it },
                 onImportCubeClick = { cubePickerLauncher.launch("*/*") },
                 onExportCubeClick = {
-                    coroutineScope.launch(Dispatchers.IO) {
-                        CubeLutEngine.exportGradeAsCube(
-                            context = context,
-                            title = "SpectraS_${activePresetName ?: "Studio"}_${System.currentTimeMillis() / 1000L}",
-                            config = editConfig,
-                            activeLut = activeLut,
-                            lutIntensity = lutIntensity,
-                            shareAfterSave = true
-                        )
+                    if (!isExportingLut) {
+                        isExportingLut = true
+                        coroutineScope.launch {
+                            try {
+                                withContext(Dispatchers.IO) {
+                                    CubeLutEngine.exportGradeAsCube(
+                                        context = context,
+                                        title = "SpectraS_${activePresetName ?: "Studio"}_${System.currentTimeMillis() / 1000L}",
+                                        config = editConfig,
+                                        activeLut = activeLut,
+                                        lutIntensity = lutIntensity,
+                                        shareAfterSave = true
+                                    )
+                                }
+                            } finally {
+                                isExportingLut = false
+                            }
+                        }
                     }
                 },
                 onDeleteLut = onLutDeleted,

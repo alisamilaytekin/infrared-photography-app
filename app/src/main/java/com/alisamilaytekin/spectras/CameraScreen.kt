@@ -60,6 +60,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -476,7 +477,7 @@ fun CameraScreen(
     }
 
     val qrScanImageLauncher = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.GetContent()
+        contract = ActivityResultContracts.PickVisualMedia()
     ) { uri: Uri? ->
         if (uri != null) {
             coroutineScope.launch {
@@ -636,6 +637,11 @@ fun CameraScreen(
             }
         }
     }
+
+    KeepScreenOn(
+        enabled = isRecordingVideo ||
+            (hasCameraPermission && !isStudioMode && !showColorSwapShowcase && !showExperienceWelcome && !showSettingsDialog)
+    )
 
     val liveFocusLoupeVisible = manualFocusUiEnabled &&
         supportsManualFocus &&
@@ -7413,7 +7419,9 @@ fun CameraScreen(
             applyPresetDirect(preset, announce = true)
             showPresetsListDialog = false
         },
-        onScanQrClick = { qrScanImageLauncher.launch("image/*") },
+        onScanQrClick = {
+            qrScanImageLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        },
         onNewPresetClick = {
             showPresetsListDialog = false
             showSaveDialog = true

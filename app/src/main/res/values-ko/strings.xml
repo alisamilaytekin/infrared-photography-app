@@ -470,4 +470,12 @@
     <string name="lr_menu_histogram">히스토그램</string>
     <string name="lr_tab_effects">효과</string>
     <string name="pro_mod_uniformity_label">균일도</string>
+    <string name="settings_mirror_front_camera">전면 카메라 좌우 반전</string>
+    <string name="settings_camera_hal_info">카메라 HAL 정보 (탭하여 복사)</string>
+    <string name="status_copied_fmt">복사됨: %1$s</string>
+    <string name="settings_share_diagnostics">진단 보고서 공유</string>
+    <string name="settings_share_diagnostics_chooser">진단 보고서 공유</string>
+    <string name="status_diagnostics_share_failed">진단 보고서를 공유할 수 없습니다</string>
+    <string name="status_camera_error">카메라 오류, 미리보기를 다시 시도 중…</string>
+    <string name="status_out_of_memory">메모리 부족 — 더 낮은 해상도를 사용해 보세요</string>
 </resources>

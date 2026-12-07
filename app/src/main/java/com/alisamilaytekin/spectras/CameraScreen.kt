@@ -1262,7 +1262,7 @@ fun CameraScreen(
             session.setRepeatingRequest(builder.build(), captureCallback, cameraHandler)
             true
         } catch (e: Exception) {
-            Log.w("CameraScreen", "Primary repeating request failed, trying compatibility fallback", e)
+            SpectraLog.w("CameraScreen", "Primary repeating request failed, trying compatibility fallback", e)
             if (!holder.currentAutoMode) {
                 try {
                     applyCamera2Settings(
@@ -1282,7 +1282,7 @@ fun CameraScreen(
                     session.setRepeatingRequest(builder.build(), captureCallback, cameraHandler)
                     return true
                 } catch (e2: Exception) {
-                    Log.e("CameraScreen", "Compatibility repeating request failed", e2)
+                    SpectraLog.e("CameraScreen", "Compatibility repeating request failed", e2)
                 }
             }
             false
@@ -1997,22 +1997,24 @@ fun CameraScreen(
                             cameraHandler
                         )
                     } catch (e: Exception) {
-                        Log.e("CameraScreen", "Failed to create capture session", e)
+                        SpectraLog.e("CameraScreen", "Failed to create capture session", e)
                         closeCameraInternal(releaseReader = true)
                     }
                 }
 
                 override fun onDisconnected(c: CameraDevice) {
+                    SpectraLog.w("CameraScreen", "CameraDevice.onDisconnected id=${c.id}")
                     closeCameraInternal(releaseReader = true)
                     try { c.close() } catch (_: Exception) {}
                 }
 
                 override fun onError(c: CameraDevice, e: Int) {
-                    Log.e("CameraScreen", "CameraDevice.onError code=$e retry=${holder.cameraErrorRetryCount}")
+                    SpectraLog.e("CameraScreen", "CameraDevice.onError code=$e retry=${holder.cameraErrorRetryCount}")
                     closeCameraInternal(releaseReader = true)
                     try { c.close() } catch (_: Exception) {}
                     if (!holder.isDisposed && !currentIsStudioMode && holder.cameraErrorRetryCount < 2) {
                         holder.cameraErrorRetryCount += 1
+                        mainHandler.post { showStatus(context.getString(R.string.status_camera_error)) }
                         cameraHandler.postDelayed({
                             if (!holder.isDisposed && !currentIsStudioMode && holder.device == null) {
                                 val tv = textureViewInstance
@@ -2028,6 +2030,8 @@ fun CameraScreen(
                                 }
                             }
                         }, 650L)
+                    } else if (!holder.isDisposed && !currentIsStudioMode) {
+                        mainHandler.post { showStatus(context.getString(R.string.status_camera_error)) }
                     }
                 }
 
@@ -2048,7 +2052,8 @@ fun CameraScreen(
                 holder.isOpening = false
                 holder.isClosingDevice = false
             }
-            Log.e("CameraScreen", "Failed to open camera", e)
+            SpectraLog.e("CameraScreen", "Failed to open camera", e)
+            mainHandler.post { showStatus(context.getString(R.string.status_camera_error)) }
         }
     }
 
@@ -2146,6 +2151,11 @@ fun CameraScreen(
             val bytes = try {
                 val buffer = image.planes[0].buffer
                 ByteArray(buffer.remaining()).also { buffer.get(it) }
+            } catch (oom: OutOfMemoryError) {
+                SpectraLog.e("CameraScreen", "JPEG buffer allocation OOM", oom)
+                holder.isTakingPhoto = false
+                mainHandler.post { showStatus(context.getString(R.string.status_out_of_memory)) }
+                return@setOnImageAvailableListener
             } finally {
                 image.close()
             }
@@ -2178,22 +2188,26 @@ fun CameraScreen(
                 }
                 val thumbBmp = decodeThumbnailFromBytes(bytes, context.cacheDir)
                 if (thumbBmp != null) {
-                    val displayThumb = if (hasSelectiveHsl) {
-                        applyTargetedHslToBitmap(
-                            bitmap = thumbBmp,
-                            config = snapTargetedColor,
-                            colorBands = snapColorBands,
-                            channelSwap = snapChannelSwap,
-                            lookGrade = snapLookGrade,
-                            activeLut = snapActiveLut,
-                            lutIntensity = snapLutIntensity,
-                            bakeDateStamp = false
-                        )
-                    } else {
-                        thumbBmp
+                    try {
+                        val displayThumb = if (hasSelectiveHsl) {
+                            applyTargetedHslToBitmap(
+                                bitmap = thumbBmp,
+                                config = snapTargetedColor,
+                                colorBands = snapColorBands,
+                                channelSwap = snapChannelSwap,
+                                lookGrade = snapLookGrade,
+                                activeLut = snapActiveLut,
+                                lutIntensity = snapLutIntensity,
+                                bakeDateStamp = false
+                            )
+                        } else {
+                            thumbBmp
+                        }
+                        val imgBmp = displayThumb.asImageBitmap()
+                        withContext(Dispatchers.Main) { lastCapturedThumb = imgBmp }
+                    } catch (oom: OutOfMemoryError) {
+                        SpectraLog.w("CameraScreen", "Thumbnail grading OOM", oom)
                     }
-                    val imgBmp = displayThumb.asImageBitmap()
-                    withContext(Dispatchers.Main) { lastCapturedThumb = imgBmp }
                 }
 
                 val snapMirrorFront = (lensFacing == CameraCharacteristics.LENS_FACING_FRONT) && holder.mirrorFrontCamera
@@ -2268,8 +2282,12 @@ fun CameraScreen(
                             } else {
                                 saveOutputToGallery(context, bytes, null, ExifInterface.ORIENTATION_NORMAL, onSavedUri = onSaved)
                             }
+                        } catch (oom: OutOfMemoryError) {
+                            SpectraLog.e("CameraScreen", "Post-processing OOM; falling back to ungraded JPEG", oom)
+                            System.gc()
+                            saveOutputToGallery(context, bytes, null, ExifInterface.ORIENTATION_NORMAL, onSavedUri = onSaved)
                         } catch (e: Throwable) {
-                            Log.e("CameraScreen", "Post-processing failed", e)
+                            SpectraLog.e("CameraScreen", "Post-processing failed", e)
                             saveOutputToGallery(context, bytes, null, ExifInterface.ORIENTATION_NORMAL, onSavedUri = onSaved)
                         } finally {
                             if (uprightStamped != null && uprightStamped !== mirrored && uprightStamped !== graded && uprightStamped !== decoded) {
@@ -2287,8 +2305,10 @@ fun CameraScreen(
                 holder.isTakingPhoto = false
                 if (ok) {
                     InAppReviewHelper.recordSuccessfulSave(context, launchedShareSheet = false)
+                } else {
+                    SpectraLog.e("CameraScreen", "Failed to save captured JPEG to gallery")
+                    mainHandler.post { showStatus(context.getString(R.string.status_capture_failed)) }
                 }
-                Log.d("CameraScreen", if (ok) "Photo saved to gallery" else "Failed to save photo")
             }
         }, cameraHandler)
 
@@ -2456,7 +2476,7 @@ fun CameraScreen(
                     cameraHandler
                 )
             } catch (e: Exception) {
-                Log.w("CameraScreen", "Primary still capture failed, trying compatibility fallback", e)
+                SpectraLog.w("CameraScreen", "Primary still capture failed, trying compatibility fallback", e)
                 try {
                     activeSess.capture(
                         buildStillCaptureRequest(includeRaw = false, fallbackMode = true),
@@ -2467,7 +2487,7 @@ fun CameraScreen(
                     shotResultDeferred.complete(null)
                     holder.isTakingPhoto = false
                     unlockAfterFlashCapture()
-                    Log.e("CameraScreen", "Failed to capture photo even with fallback", e2)
+                    SpectraLog.e("CameraScreen", "Failed to capture photo even with fallback", e2)
                     mainHandler.post { showStatus(context.getString(R.string.status_capture_failed)) }
                 }
             }

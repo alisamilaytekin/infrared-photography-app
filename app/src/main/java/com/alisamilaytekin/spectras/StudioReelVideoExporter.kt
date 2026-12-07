@@ -510,8 +510,11 @@ internal object StudioReelVideoExporter {
             try { tempFile.delete() } catch (_: Throwable) {}
             onProgress(1f)
             return savedUri
+        } catch (oom: OutOfMemoryError) {
+            SpectraLog.e(TAG, "exportReelMp4 out of memory", oom)
+            return null
         } catch (t: Throwable) {
-            Log.e(TAG, "exportReelMp4 failed", t)
+            SpectraLog.e(TAG, "exportReelMp4 failed", t)
             return null
         } finally {
             try { codec?.stop() } catch (_: Throwable) {}

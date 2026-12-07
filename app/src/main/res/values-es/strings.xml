@@ -470,4 +470,12 @@
     <string name="lr_menu_histogram">Histograma</string>
     <string name="lr_tab_effects">Efectos</string>
     <string name="pro_mod_uniformity_label">Uniformidad</string>
+    <string name="settings_mirror_front_camera">Reflejar cámara frontal</string>
+    <string name="settings_camera_hal_info">Info HAL de cámara (toca para copiar)</string>
+    <string name="status_copied_fmt">Copiado: %1$s</string>
+    <string name="settings_share_diagnostics">Compartir informe de diagnóstico</string>
+    <string name="settings_share_diagnostics_chooser">Compartir informe de diagnóstico</string>
+    <string name="status_diagnostics_share_failed">No se pudo compartir el informe de diagnóstico</string>
+    <string name="status_camera_error">Error de cámara, reintentando vista previa…</string>
+    <string name="status_out_of_memory">Sin memoria — prueba una resolución menor</string>
 </resources>

@@ -470,4 +470,12 @@
     <string name="lr_menu_histogram">Histogram</string>
     <string name="lr_tab_effects">Efektler</string>
     <string name="pro_mod_uniformity_label">Homojenlik</string>
+    <string name="settings_mirror_front_camera">Ön Kamerayı Aynala</string>
+    <string name="settings_camera_hal_info">Kamera HAL Bilgisi (kopyalamak için dokunun)</string>
+    <string name="status_copied_fmt">Kopyalandı: %1$s</string>
+    <string name="settings_share_diagnostics">Tanılama Raporunu Paylaş</string>
+    <string name="settings_share_diagnostics_chooser">Tanılama Raporunu Paylaş</string>
+    <string name="status_diagnostics_share_failed">Tanılama raporu paylaşılamadı</string>
+    <string name="status_camera_error">Kamera hatası, önizleme yeniden deneniyor…</string>
+    <string name="status_out_of_memory">Bellek yetersiz — daha düşük çözünürlük deneyin</string>
 </resources>

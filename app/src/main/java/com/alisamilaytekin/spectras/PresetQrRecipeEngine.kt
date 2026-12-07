@@ -63,8 +63,11 @@ internal object PresetQrRecipeEngine {
                 }
             }
             Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
+        } catch (oom: OutOfMemoryError) {
+            SpectraLog.e(TAG, "QR generation OOM", oom)
+            null
         } catch (t: Throwable) {
-            Log.e(TAG, "QR generation failed", t)
+            SpectraLog.e(TAG, "QR generation failed", t)
             null
         }
     }
@@ -95,8 +98,11 @@ internal object PresetQrRecipeEngine {
             }
             bmp = context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, opts) }
             if (bmp != null) decodePresetFromBitmap(bmp) else null
+        } catch (oom: OutOfMemoryError) {
+            SpectraLog.w(TAG, "QR URI decode OOM", oom)
+            null
         } catch (t: Throwable) {
-            Log.w(TAG, "Failed to scan QR recipe from URI", t)
+            SpectraLog.w(TAG, "Failed to scan QR recipe from URI", t)
             null
         } finally {
             bmp?.recycle()
@@ -453,11 +459,16 @@ internal object PresetQrRecipeEngine {
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         }
                     )
-                } catch (_: Throwable) {}
+                } catch (t: Throwable) {
+                    SpectraLog.w(TAG, "Share standalone QR card chooser failed", t)
+                }
             }
             uri
+        } catch (oom: OutOfMemoryError) {
+            SpectraLog.e(TAG, "Standalone QR card OOM", oom)
+            null
         } catch (t: Throwable) {
-            Log.e(TAG, "Failed to share standalone QR recipe card", t)
+            SpectraLog.e(TAG, "Failed to share standalone QR recipe card", t)
             null
         } finally {
             card?.recycle()

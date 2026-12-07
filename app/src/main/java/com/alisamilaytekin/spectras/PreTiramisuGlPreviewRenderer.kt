@@ -1689,11 +1689,11 @@ internal class PreTiramisuGlPreviewRenderer {
                         recordingFrameCallback = onFrameEncoded
                         attached = true
                     } else {
-                        Log.e(TAG, "Failed to create recording EGLSurface: 0x${Integer.toHexString(EGL14.eglGetError())}")
+                        SpectraLog.e(TAG, "Failed to create recording EGLSurface: 0x${Integer.toHexString(EGL14.eglGetError())}")
                     }
                 }
             } catch (t: Throwable) {
-                Log.e(TAG, "attachRecordingSurface error", t)
+                SpectraLog.e(TAG, "attachRecordingSurface error", t)
                 detachRecordingSurfaceOnGlThread()
             } finally {
                 latch.countDown()
@@ -1751,7 +1751,7 @@ internal class PreTiramisuGlPreviewRenderer {
                 cleanupSurfaceOnGlThread()
                 cleanupContextOnGlThread()
             } catch (t: Throwable) {
-                Log.w(TAG, "Error during GL release", t)
+                SpectraLog.w(TAG, "Error during GL release", t)
             } finally {
                 latch.countDown()
             }

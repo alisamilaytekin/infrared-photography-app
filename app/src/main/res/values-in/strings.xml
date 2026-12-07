@@ -470,4 +470,12 @@
     <string name="lr_menu_histogram">Histogram</string>
     <string name="lr_tab_effects">Efek</string>
     <string name="pro_mod_uniformity_label">Keseragaman</string>
+    <string name="settings_mirror_front_camera">Cerminkan Kamera Depan</string>
+    <string name="settings_camera_hal_info">Info HAL Kamera (ketuk untuk salin)</string>
+    <string name="status_copied_fmt">Disalin: %1$s</string>
+    <string name="settings_share_diagnostics">Bagikan Laporan Diagnostik</string>
+    <string name="settings_share_diagnostics_chooser">Bagikan Laporan Diagnostik</string>
+    <string name="status_diagnostics_share_failed">Gagal membagikan laporan diagnostik</string>
+    <string name="status_camera_error">Kesalahan kamera, mencoba ulang pratinjau…</string>
+    <string name="status_out_of_memory">Memori penuh — coba resolusi lebih kecil</string>
 </resources>

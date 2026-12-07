@@ -470,4 +470,12 @@
     <string name="lr_menu_histogram">直方图</string>
     <string name="lr_tab_effects">效果</string>
     <string name="pro_mod_uniformity_label">均匀度</string>
+    <string name="settings_mirror_front_camera">前置摄像头镜像</string>
+    <string name="settings_camera_hal_info">相机 HAL 信息（点击复制）</string>
+    <string name="status_copied_fmt">已复制：%1$s</string>
+    <string name="settings_share_diagnostics">分享诊断报告</string>
+    <string name="settings_share_diagnostics_chooser">分享诊断报告</string>
+    <string name="status_diagnostics_share_failed">无法分享诊断报告</string>
+    <string name="status_camera_error">相机出错，正在重试预览…</string>
+    <string name="status_out_of_memory">内存不足 — 请尝试较低分辨率</string>
 </resources>

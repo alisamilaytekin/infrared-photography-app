@@ -925,7 +925,7 @@ internal fun updateTextureViewShader(
             val effect = RenderEffect.createRuntimeShaderEffect(shader, "uContent")
             view.setRenderEffect(effect)
         } catch (e: Throwable) {
-            Log.e("CameraScreen", "RenderEffect not supported on this GPU/HAL", e)
+            SpectraLog.wThrottled("agsl_viewfinder", 10_000L, "ViewfinderShaders", "RenderEffect not supported on this GPU/HAL", e)
         }
     } else {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {

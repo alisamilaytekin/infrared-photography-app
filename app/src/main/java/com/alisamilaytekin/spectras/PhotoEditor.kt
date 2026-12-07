@@ -935,7 +935,7 @@ internal fun updateEditorImageViewShader(
 
             view.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "uContent"))
         } catch (e: Throwable) {
-            Log.e("PhotoEditor", "AGSL RenderEffect failed", e)
+            SpectraLog.wThrottled("agsl_editor", 10_000L, "PhotoEditor", "AGSL RenderEffect failed", e)
         }
     }
 }
@@ -1033,7 +1033,7 @@ internal fun applyFullPhotoEditToBitmap(
 }
 
 internal fun decodeUprightBitmapFromUri(context: Context, uri: Uri, maxEdge: Int): Bitmap? {
-    return try {
+    fun decodeAtEdge(edgeLimit: Int): Bitmap? {
         val resolver = context.contentResolver
         val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
         resolver.openInputStream(uri)?.use { stream ->
@@ -1043,7 +1043,7 @@ internal fun decodeUprightBitmapFromUri(context: Context, uri: Uri, maxEdge: Int
 
         var sample = 1
         val longEdge = maxOf(bounds.outWidth, bounds.outHeight)
-        while (longEdge / (sample * 2) >= maxEdge) {
+        while (longEdge / (sample * 2) >= edgeLimit) {
             sample *= 2
         }
 
@@ -1051,47 +1051,69 @@ internal fun decodeUprightBitmapFromUri(context: Context, uri: Uri, maxEdge: Int
             inSampleSize = sample
             inPreferredConfig = Bitmap.Config.ARGB_8888
         }
-        val decoded = resolver.openInputStream(uri)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, decodeOpts)
-        } ?: return null
+        var decoded: Bitmap? = null
+        return try {
+            decoded = resolver.openInputStream(uri)?.use { stream ->
+                BitmapFactory.decodeStream(stream, null, decodeOpts)
+            } ?: return null
 
-        val orientation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            try {
-                resolver.openInputStream(uri)?.use { stream ->
-                    ExifInterface(stream).getAttributeInt(
-                        ExifInterface.TAG_ORIENTATION,
-                        ExifInterface.ORIENTATION_NORMAL
-                    )
-                } ?: ExifInterface.ORIENTATION_NORMAL
-            } catch (_: Exception) {
+            val orientation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                try {
+                    resolver.openInputStream(uri)?.use { stream ->
+                        ExifInterface(stream).getAttributeInt(
+                            ExifInterface.TAG_ORIENTATION,
+                            ExifInterface.ORIENTATION_NORMAL
+                        )
+                    } ?: ExifInterface.ORIENTATION_NORMAL
+                } catch (_: Exception) {
+                    ExifInterface.ORIENTATION_NORMAL
+                }
+            } else {
                 ExifInterface.ORIENTATION_NORMAL
             }
-        } else {
-            ExifInterface.ORIENTATION_NORMAL
-        }
 
-        val matrix = Matrix()
-        when (orientation) {
-            ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-            ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-            ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
-            ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
-            ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
-            ExifInterface.ORIENTATION_TRANSPOSE -> {
-                matrix.postRotate(90f)
-                matrix.postScale(-1f, 1f)
+            val matrix = Matrix()
+            when (orientation) {
+                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
+                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
+                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
+                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
+                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
+                ExifInterface.ORIENTATION_TRANSPOSE -> {
+                    matrix.postRotate(90f)
+                    matrix.postScale(-1f, 1f)
+                }
+                ExifInterface.ORIENTATION_TRANSVERSE -> {
+                    matrix.postRotate(270f)
+                    matrix.postScale(-1f, 1f)
+                }
+                else -> return decoded
             }
-            ExifInterface.ORIENTATION_TRANSVERSE -> {
-                matrix.postRotate(270f)
-                matrix.postScale(-1f, 1f)
-            }
-            else -> return decoded
+            val transformed = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
+            if (transformed !== decoded) decoded.recycle()
+            transformed
+        } catch (oom: OutOfMemoryError) {
+            if (decoded != null && !decoded.isRecycled) decoded.recycle()
+            throw oom
         }
-        val transformed = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
-        if (transformed !== decoded) decoded.recycle()
-        transformed
+    }
+
+    return try {
+        decodeAtEdge(maxEdge)
+    } catch (oom: OutOfMemoryError) {
+        SpectraLog.w("PhotoEditor", "Decode OOM at maxEdge=$maxEdge for $uri, retrying at half size", oom)
+        System.gc()
+        try {
+            decodeAtEdge((maxEdge / 2).coerceAtLeast(1024))
+        } catch (oom2: OutOfMemoryError) {
+            SpectraLog.e("PhotoEditor", "Decode OOM even after half-edge retry for $uri", oom2)
+            null
+        } catch (t2: Throwable) {
+            SpectraLog.e("PhotoEditor", "Decode retry failed for $uri", t2)
+            null
+        }
     } catch (e: Throwable) {
-        Log.e("PhotoEditor", "Failed to decode URI: $uri", e)
+        SpectraLog.e("PhotoEditor", "Failed to decode URI: $uri", e)
         null
     }
 }
@@ -2441,94 +2463,114 @@ internal fun PhotoEditorScreen(
         isSavingPhoto = true
         coroutineScope.launch {
             var exportedUri: Uri? = null
+            var hitOutOfMemory = false
             val ok = withContext(Dispatchers.IO) {
-                var rawBmp: Bitmap? = null
-                var croppedBmp: Bitmap? = null
-                var gradedBmp: Bitmap? = null
-                var styledBmp: Bitmap? = null
-                try {
-                    val maxEdge = when (activeStyle) {
-                        ExportLayoutStyle.SIDE_BY_SIDE -> 2048
-                        ExportLayoutStyle.QR_RECIPE_CARD -> 2400
-                        ExportLayoutStyle.BEFORE_AFTER -> 3200
-                        ExportLayoutStyle.FILM_FRAME, ExportLayoutStyle.ORIGINAL -> 4096
-                    }
-                    rawBmp = if (uri != null) {
-                        decodeUprightBitmapFromUri(context, uri, maxEdge = maxEdge)
-                    } else {
-                        BitmapFactory.decodeResource(context.resources, R.drawable.mode_color_swap)
-                    }
-                    if (rawBmp != null) {
-                        croppedBmp = if (cropConfig.isModified) {
-                            applyStudioCropToBitmap(rawBmp, cropConfig)
+                fun runExportAttempt(maxEdgeLimit: Int): Boolean {
+                    var rawBmp: Bitmap? = null
+                    var croppedBmp: Bitmap? = null
+                    var gradedBmp: Bitmap? = null
+                    var styledBmp: Bitmap? = null
+                    return try {
+                        rawBmp = if (uri != null) {
+                            decodeUprightBitmapFromUri(context, uri, maxEdge = maxEdgeLimit)
                         } else {
-                            rawBmp
+                            BitmapFactory.decodeResource(context.resources, R.drawable.mode_color_swap)
                         }
-                        gradedBmp = applyFullPhotoEditToBitmap(
-                            source = croppedBmp,
-                            config = editConfig,
-                            activeLut = activeLut,
-                            lutIntensity = lutIntensity,
-                            bakeDateStamp = true
-                        )
-                        val outputBmp = if (activeStyle != ExportLayoutStyle.ORIGINAL) {
-                            val caption = if (uri != null) {
-                                readShortExifCaption(
-                                    context = context,
-                                    uri = uri,
-                                    peakNm = liveHistogram.peakWavelengthNm,
-                                    w = gradedBmp.width,
-                                    h = gradedBmp.height
-                                )
+                        if (rawBmp != null) {
+                            croppedBmp = if (cropConfig.isModified) {
+                                applyStudioCropToBitmap(rawBmp, cropConfig)
                             } else {
-                                "${gradedBmp.width}×${gradedBmp.height}"
+                                rawBmp
                             }
-                            styledBmp = buildExportStyleBitmap(
-                                context = context,
-                                original = croppedBmp,
-                                graded = gradedBmp,
-                                style = activeStyle,
+                            gradedBmp = applyFullPhotoEditToBitmap(
+                                source = croppedBmp,
                                 config = editConfig,
-                                activePresetName = activePresetName,
-                                metaCaption = caption
+                                activeLut = activeLut,
+                                lutIntensity = lutIntensity,
+                                bakeDateStamp = true
                             )
-                            styledBmp
+                            val outputBmp = if (activeStyle != ExportLayoutStyle.ORIGINAL) {
+                                val caption = if (uri != null) {
+                                    readShortExifCaption(
+                                        context = context,
+                                        uri = uri,
+                                        peakNm = liveHistogram.peakWavelengthNm,
+                                        w = gradedBmp.width,
+                                        h = gradedBmp.height
+                                    )
+                                } else {
+                                    "${gradedBmp.width}×${gradedBmp.height}"
+                                }
+                                styledBmp = buildExportStyleBitmap(
+                                    context = context,
+                                    original = croppedBmp,
+                                    graded = gradedBmp,
+                                    style = activeStyle,
+                                    config = editConfig,
+                                    activePresetName = activePresetName,
+                                    metaCaption = caption
+                                )
+                                styledBmp
+                            } else {
+                                gradedBmp
+                            }
+                            val recipeComment = encodePresetShareCode(
+                                CameraPreset(
+                                    name = activePresetName ?: "SpectraS",
+                                    kelvin = editConfig.kelvin,
+                                    tint = editConfig.tint,
+                                    contrast = editConfig.contrast,
+                                    saturation = editConfig.saturation,
+                                    channelSwap = editConfig.channelSwap,
+                                    colorBands = editConfig.colorBands,
+                                    lookGrade = editConfig.lookGrade,
+                                    targetedColor = editConfig.targetedColor
+                                )
+                            )
+                            saveOutputToGallery(
+                                context = context,
+                                rawBytes = null,
+                                processedBitmap = outputBmp,
+                                exifOrientation = ExifInterface.ORIENTATION_NORMAL,
+                                presetRecipeComment = recipeComment
+                            ) { saved ->
+                                exportedUri = saved
+                            }
                         } else {
-                            gradedBmp
+                            false
                         }
-                        val recipeComment = encodePresetShareCode(
-                            CameraPreset(
-                                name = activePresetName ?: "SpectraS",
-                                kelvin = editConfig.kelvin,
-                                tint = editConfig.tint,
-                                contrast = editConfig.contrast,
-                                saturation = editConfig.saturation,
-                                channelSwap = editConfig.channelSwap,
-                                colorBands = editConfig.colorBands,
-                                lookGrade = editConfig.lookGrade,
-                                targetedColor = editConfig.targetedColor
-                            )
-                        )
-                        saveOutputToGallery(
-                            context = context,
-                            rawBytes = null,
-                            processedBitmap = outputBmp,
-                            exifOrientation = ExifInterface.ORIENTATION_NORMAL,
-                            presetRecipeComment = recipeComment
-                        ) { saved ->
-                            exportedUri = saved
-                        }
-                    } else {
+                    } finally {
+                        if (styledBmp != null && styledBmp !== gradedBmp && styledBmp !== croppedBmp && styledBmp !== rawBmp) styledBmp.recycle()
+                        if (gradedBmp != null && gradedBmp !== croppedBmp && gradedBmp !== rawBmp) gradedBmp.recycle()
+                        if (croppedBmp != null && croppedBmp !== rawBmp) croppedBmp.recycle()
+                        rawBmp?.recycle()
+                    }
+                }
+
+                val maxEdge = when (activeStyle) {
+                    ExportLayoutStyle.SIDE_BY_SIDE -> 2048
+                    ExportLayoutStyle.QR_RECIPE_CARD -> 2400
+                    ExportLayoutStyle.BEFORE_AFTER -> 3200
+                    ExportLayoutStyle.FILM_FRAME, ExportLayoutStyle.ORIGINAL -> 4096
+                }
+                try {
+                    runExportAttempt(maxEdge)
+                } catch (oom: OutOfMemoryError) {
+                    SpectraLog.w("PhotoEditor", "Export OOM at edge=$maxEdge, retrying at 2048", oom)
+                    System.gc()
+                    try {
+                        runExportAttempt(maxEdge.coerceAtMost(2048))
+                    } catch (oom2: OutOfMemoryError) {
+                        hitOutOfMemory = true
+                        SpectraLog.e("PhotoEditor", "Export OOM even after 2048px retry", oom2)
+                        false
+                    } catch (e2: Throwable) {
+                        SpectraLog.e("PhotoEditor", "Export retry failed", e2)
                         false
                     }
                 } catch (e: Throwable) {
-                    Log.e("PhotoEditor", "Export failed", e)
+                    SpectraLog.e("PhotoEditor", "Export failed", e)
                     false
-                } finally {
-                    if (styledBmp != null && styledBmp !== gradedBmp && styledBmp !== croppedBmp && styledBmp !== rawBmp) styledBmp.recycle()
-                    if (gradedBmp != null && gradedBmp !== croppedBmp && gradedBmp !== rawBmp) gradedBmp.recycle()
-                    if (croppedBmp != null && croppedBmp !== rawBmp) croppedBmp.recycle()
-                    rawBmp?.recycle()
                 }
             }
             isSavingPhoto = false
@@ -2550,10 +2592,17 @@ internal fun PhotoEditorScreen(
                         context.startActivity(
                             Intent.createChooser(shareIntent, context.getString(R.string.editor_share_chooser))
                         )
-                    } catch (_: Exception) {}
+                    } catch (t: Throwable) {
+                        SpectraLog.w("PhotoEditor", "Failed to open photo share sheet", t)
+                    }
                 }
             } else {
-                showEditorStatus(context.getString(R.string.editor_save_failed))
+                showEditorStatus(
+                    context.getString(
+                        if (hitOutOfMemory) R.string.status_out_of_memory
+                        else R.string.editor_save_failed
+                    )
+                )
             }
         }
     }
@@ -2597,8 +2646,11 @@ internal fun PhotoEditorScreen(
                     } else {
                         null
                     }
+                } catch (oom: OutOfMemoryError) {
+                    SpectraLog.e("PhotoEditor", "Reel MP4 export OOM", oom)
+                    null
                 } catch (e: Throwable) {
-                    Log.e("PhotoEditor", "Reel MP4 export failed", e)
+                    SpectraLog.e("PhotoEditor", "Reel MP4 export failed", e)
                     null
                 } finally {
                     if (srcBmp != null && srcBmp !== rawBmp) srcBmp.recycle()
@@ -2621,7 +2673,9 @@ internal fun PhotoEditorScreen(
                         context.startActivity(
                             Intent.createChooser(shareIntent, context.getString(R.string.editor_share_chooser))
                         )
-                    } catch (_: Exception) {}
+                    } catch (t: Throwable) {
+                        SpectraLog.w("PhotoEditor", "Share reel MP4 chooser failed", t)
+                    }
                 }
             } else {
                 showEditorStatus(context.getString(R.string.status_reel_failed))
@@ -2670,7 +2724,7 @@ internal fun PhotoEditorScreen(
                         }
                     )
                 } catch (t: Throwable) {
-                    Log.e("PhotoEditor", "Video Studio MP4 export failed", t)
+                    SpectraLog.e("PhotoEditor", "Video Studio MP4 export failed", t)
                     null
                 }
             }
@@ -3331,12 +3385,12 @@ internal fun PhotoEditorScreen(
                                                             }
                                                         }
                                                         mp.setOnErrorListener { _, what, extra ->
-                                                            Log.w("PhotoEditor", "Video preview MediaPlayer error: $what/$extra")
+                                                            SpectraLog.w("PhotoEditor", "Video preview MediaPlayer error: $what/$extra")
                                                             true
                                                         }
                                                         mp.prepareAsync()
                                                     } catch (t: Throwable) {
-                                                        Log.e("PhotoEditor", "Failed to start Video Studio preview", t)
+                                                        SpectraLog.e("PhotoEditor", "Failed to start Video Studio preview", t)
                                                         try { mp.release() } catch (_: Throwable) {}
                                                         if (videoMediaPlayer === mp) videoMediaPlayer = null
                                                     }

@@ -84,7 +84,7 @@ internal object CubeLutEngine {
             val file = File(getLutDir(context), "$lutId.lutbin")
             if (file.exists()) file.delete()
         } catch (t: Throwable) {
-            Log.w(TAG, "Failed to delete LUT $lutId", t)
+            SpectraLog.w(TAG, "Failed to delete LUT $lutId", t)
         }
     }
 
@@ -104,7 +104,7 @@ internal object CubeLutEngine {
             writeBinaryLutFile(file, parsed)
             parsed
         } catch (t: Throwable) {
-            Log.e(TAG, "Failed to import .cube LUT", t)
+            SpectraLog.e(TAG, "Failed to import .cube LUT", t)
             null
         }
     }
@@ -530,7 +530,7 @@ internal object CubeLutEngine {
                         downloadsUri = inserted
                     }
                 } catch (t: Throwable) {
-                    Log.w(TAG, "MediaStore.Downloads write skipped, using FileProvider URI", t)
+                    SpectraLog.w(TAG, "MediaStore.Downloads write skipped, using FileProvider URI", t)
                 }
             }
 
@@ -546,12 +546,12 @@ internal object CubeLutEngine {
                         addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     })
                 } catch (t: Throwable) {
-                    Log.w(TAG, "Share .cube chooser failed", t)
+                    SpectraLog.w(TAG, "Share .cube chooser failed", t)
                 }
             }
             downloadsUri ?: providerUri
         } catch (t: Throwable) {
-            Log.e(TAG, "Failed to export .cube LUT", t)
+            SpectraLog.e(TAG, "Failed to export .cube LUT", t)
             null
         }
     }

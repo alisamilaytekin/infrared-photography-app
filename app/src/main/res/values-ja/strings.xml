@@ -470,4 +470,12 @@
     <string name="lr_menu_histogram">ヒストグラム</string>
     <string name="lr_tab_effects">効果</string>
     <string name="pro_mod_uniformity_label">均一性</string>
+    <string name="settings_mirror_front_camera">インカメラを左右反転</string>
+    <string name="settings_camera_hal_info">カメラHAL情報（タップしてコピー）</string>
+    <string name="status_copied_fmt">コピーしました: %1$s</string>
+    <string name="settings_share_diagnostics">診断レポートを共有</string>
+    <string name="settings_share_diagnostics_chooser">診断レポートを共有</string>
+    <string name="status_diagnostics_share_failed">診断レポートを共有できませんでした</string>
+    <string name="status_camera_error">カメラエラー、プレビューを再試行中…</string>
+    <string name="status_out_of_memory">メモリ不足 — 解像度を下げてお試しください</string>
 </resources>

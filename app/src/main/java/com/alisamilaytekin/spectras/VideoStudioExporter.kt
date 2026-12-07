@@ -42,6 +42,8 @@ internal object VideoStudioExporter {
 
     fun inspectVideoUri(context: Context, uri: Uri): StudioVideoMeta? {
         val retriever = MediaMetadataRetriever()
+        var rawFrame: Bitmap? = null
+        var scaledFrame: Bitmap? = null
         return try {
             retriever.setDataSource(context, uri)
             val durMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
@@ -53,9 +55,9 @@ internal object VideoStudioExporter {
             val upH = if (swapped) rawW else rawH
 
             val sampleTimeUs = if (durMs > 600L) 250_000L else 0L
-            val rawFrame = retriever.getFrameAtTime(sampleTimeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
+            rawFrame = retriever.getFrameAtTime(sampleTimeUs, MediaMetadataRetriever.OPTION_CLOSEST_SYNC)
                 ?: retriever.getFrameAtTime(0L)
-            val scaledFrame = if (rawFrame != null) {
+            scaledFrame = if (rawFrame != null) {
                 val maxSide = 1280
                 val s = (maxSide.toFloat() / max(rawFrame.width, rawFrame.height).coerceAtLeast(1)).coerceAtMost(1f)
                 if (s < 0.99f) {
@@ -73,15 +75,25 @@ internal object VideoStudioExporter {
             } else null
 
             if (upW <= 0 && scaledFrame == null) return null
-            StudioVideoMeta(
+            val meta = StudioVideoMeta(
                 durationMs = durMs.coerceAtLeast(0L),
                 uprightWidth = if (upW > 0) upW else (scaledFrame?.width ?: 1080),
                 uprightHeight = if (upH > 0) upH else (scaledFrame?.height ?: 1920),
                 rotationDegrees = rot,
                 firstFrameBitmap = scaledFrame
             )
+            rawFrame = null
+            scaledFrame = null
+            meta
+        } catch (oom: OutOfMemoryError) {
+            if (scaledFrame != null && !scaledFrame.isRecycled) scaledFrame.recycle()
+            if (rawFrame != null && rawFrame !== scaledFrame && !rawFrame.isRecycled) rawFrame.recycle()
+            SpectraLog.e(TAG, "Out of memory inspecting video URI", oom)
+            null
         } catch (t: Throwable) {
-            Log.e(TAG, "Failed to inspect video URI", t)
+            if (scaledFrame != null && !scaledFrame.isRecycled) scaledFrame.recycle()
+            if (rawFrame != null && rawFrame !== scaledFrame && !rawFrame.isRecycled) rawFrame.recycle()
+            SpectraLog.e(TAG, "Failed to inspect video URI", t)
             null
         } finally {
             try { retriever.release() } catch (_: Throwable) {}
@@ -519,7 +531,7 @@ internal object VideoStudioExporter {
             onProgress(1.0f)
             savedUri
         } catch (t: Throwable) {
-            Log.e(TAG, "Video Studio export failed", t)
+            SpectraLog.e(TAG, "Video Studio export failed", t)
             null
         } finally {
             try { decoder?.stop() } catch (_: Throwable) {}

@@ -470,4 +470,12 @@
     <string name="lr_menu_histogram">الرسم البياني</string>
     <string name="lr_tab_effects">تأثيرات</string>
     <string name="pro_mod_uniformity_label">التجانس</string>
+    <string name="settings_mirror_front_camera">عكس الكاميرا الأمامية</string>
+    <string name="settings_camera_hal_info">معلومات HAL للكاميرا (انقر للنسخ)</string>
+    <string name="status_copied_fmt">تم النسخ: %1$s</string>
+    <string name="settings_share_diagnostics">مشاركة تقرير التشخيص</string>
+    <string name="settings_share_diagnostics_chooser">مشاركة تقرير التشخيص</string>
+    <string name="status_diagnostics_share_failed">تعذر مشاركة تقرير التشخيص</string>
+    <string name="status_camera_error">خطأ في الكاميرا، جارٍ إعادة محاولة المعاينة…</string>
+    <string name="status_out_of_memory">نفدت الذاكرة — جرّب دقة أقل</string>
 </resources>

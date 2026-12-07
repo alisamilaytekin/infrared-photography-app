@@ -143,6 +143,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import androidx.core.content.getSystemService
 import androidx.core.graphics.get
@@ -875,7 +876,7 @@ internal fun CameraSettingsDialog(
                     if (hasFrontCamera) {
                         item(key = "tool_mirror_front") {
                             SettingsToggleRow(
-                                label = "Mirror Front Camera",
+                                label = stringResource(R.string.settings_mirror_front_camera),
                                 checked = mirrorFrontCamera,
                                 accentColor = IrPalette.IrCyan,
                                 onToggle = onToggleMirrorFront
@@ -1034,14 +1035,14 @@ internal fun CameraSettingsDialog(
                                         try {
                                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                             cm?.setPrimaryClip(ClipData.newPlainText("SpectraS Camera Info", fullDiag))
-                                            onShowStatus("Copied: $cameraDiagSummary")
+                                            onShowStatus(context.getString(R.string.status_copied_fmt, cameraDiagSummary))
                                         } catch (_: Exception) {}
                                     }
                                     .padding(horizontal = 12.dp, vertical = 9.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
-                                    text = "Camera HAL Info (tap to copy)",
+                                    text = stringResource(R.string.settings_camera_hal_info),
                                     color = IrPalette.TextSecondary,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.SemiBold
@@ -1053,6 +1054,54 @@ internal fun CameraSettingsDialog(
                                     fontFamily = FontFamily.Monospace
                                 )
                             }
+                        }
+                    }
+                    item(key = "tool_share_diagnostics") {
+                        val diagExtra = if (cameraDiagSummary.isNotBlank()) {
+                            "${Build.MANUFACTURER} ${Build.MODEL} | $cameraDiagSummary"
+                        } else null
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(10.dp))
+                                .background(IrPalette.IrCyan.copy(alpha = 0.10f))
+                                .border(0.8.dp, IrPalette.IrCyan.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
+                                .clickable {
+                                    try {
+                                        val reportFile = SpectraLog.createShareableDiagnosticsFile(context, diagExtra)
+                                        val reportUri = FileProvider.getUriForFile(
+                                            context,
+                                            "${context.packageName}.fileprovider",
+                                            reportFile
+                                        )
+                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                            type = "text/plain"
+                                            putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.settings_share_diagnostics_chooser))
+                                            putExtra(Intent.EXTRA_STREAM, reportUri)
+                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                        }
+                                        context.startActivity(
+                                            Intent.createChooser(
+                                                shareIntent,
+                                                context.getString(R.string.settings_share_diagnostics_chooser)
+                                            )
+                                        )
+                                    } catch (t: Throwable) {
+                                        SpectraLog.w("SettingsScreen", "Share diagnostics failed", t)
+                                        onShowStatus(context.getString(R.string.status_diagnostics_share_failed))
+                                    }
+                                }
+                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = stringResource(R.string.settings_share_diagnostics),
+                                color = IrPalette.IrCyan,
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            ShareIcon(tint = IrPalette.IrCyan, modifier = Modifier.size(16.dp))
                         }
                     }
                 }

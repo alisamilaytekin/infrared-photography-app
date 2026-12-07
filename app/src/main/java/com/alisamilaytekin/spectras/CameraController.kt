@@ -635,7 +635,7 @@ internal fun saveOutputToGalleryWithExif(
             true
         }
     } catch (e: Exception) {
-        Log.e("CameraScreen", "Failed to save image", e)
+        SpectraLog.e("CameraController", "Failed to save image to gallery", e)
         if (uri != null) {
             try { context.contentResolver.delete(uri, null, null) } catch (_: Exception) {}
         }
@@ -730,7 +730,7 @@ internal fun saveRawDngToGallery(
             true
         }
     } catch (e: Exception) {
-        Log.e("CameraScreen", "RAW/DNG kaydedilemedi", e)
+        SpectraLog.e("CameraController", "RAW/DNG save failed", e)
         if (uri != null) {
             try { context.contentResolver.delete(uri, null, null) } catch (_: Exception) {}
         }
@@ -740,9 +740,10 @@ internal fun saveRawDngToGallery(
 
 // JPEG baytlarından EXIF yönü düzeltilmiş düşük bellekli küçük önizleme resmi üretir
 internal fun decodeThumbnailFromBytes(bytes: ByteArray, cacheDir: File): Bitmap? {
+    var raw: Bitmap? = null
     return try {
         val opts = BitmapFactory.Options().apply { inSampleSize = 8 }
-        val raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
+        raw = BitmapFactory.decodeByteArray(bytes, 0, bytes.size, opts) ?: return null
         val orientation = readExifOrientation(bytes, cacheDir)
         val degrees = when (orientation) {
             ExifInterface.ORIENTATION_ROTATE_90 -> 90f
@@ -758,7 +759,13 @@ internal fun decodeThumbnailFromBytes(bytes: ByteArray, cacheDir: File): Bitmap?
             if (rotated !== raw) raw.recycle()
             rotated
         }
-    } catch (_: Exception) {
+    } catch (oom: OutOfMemoryError) {
+        if (raw != null && !raw.isRecycled) raw.recycle()
+        SpectraLog.w("CameraController", "Thumbnail decode OOM", oom)
+        null
+    } catch (t: Throwable) {
+        if (raw != null && !raw.isRecycled) raw.recycle()
+        SpectraLog.w("CameraController", "Thumbnail decode failed", t)
         null
     }
 }

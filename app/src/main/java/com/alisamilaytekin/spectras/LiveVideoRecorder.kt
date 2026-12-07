@@ -306,7 +306,7 @@ internal fun saveVideoFileToGallery(
                 resolver.update(uri, publish, null, null)
                 uri
             } catch (t: Throwable) {
-                Log.e("VideoGallery", "Failed writing MediaStore video", t)
+                SpectraLog.e("VideoGallery", "Failed writing MediaStore video", t)
                 try { resolver.delete(uri, null, null) } catch (_: Throwable) {}
                 null
             }
@@ -329,7 +329,7 @@ internal fun saveVideoFileToGallery(
             Uri.fromFile(dst)
         }
     } catch (t: Throwable) {
-        Log.e("VideoGallery", "saveVideoFileToGallery failed", t)
+        SpectraLog.e("VideoGallery", "saveVideoFileToGallery failed", t)
         null
     }
 }
@@ -438,7 +438,7 @@ internal class LiveVideoRecorder(
                 drainVideoEncoder(endOfStream = false)
             }
             if (!attached) {
-                Log.e(TAG, "Could not attach MediaCodec surface to GL renderer")
+                SpectraLog.e(TAG, "Could not attach MediaCodec surface to GL renderer")
                 abortAndCleanup()
                 return false
             }
@@ -448,7 +448,7 @@ internal class LiveVideoRecorder(
             }
             return true
         } catch (t: Throwable) {
-            Log.e(TAG, "Failed to start LiveVideoRecorder (${spec.encoderWidth}x${spec.encoderHeight})", t)
+            SpectraLog.e(TAG, "Failed to start LiveVideoRecorder (${spec.encoderWidth}x${spec.encoderHeight})", t)
             abortAndCleanup()
             return false
         }
@@ -607,7 +607,7 @@ internal class LiveVideoRecorder(
                 muxer?.start()
                 muxerStarted = true
             } catch (t: Throwable) {
-                Log.e(TAG, "MediaMuxer start failed", t)
+                SpectraLog.e(TAG, "MediaMuxer start failed", t)
             }
         }
     }

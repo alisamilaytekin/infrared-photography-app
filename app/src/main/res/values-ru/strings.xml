@@ -470,4 +470,12 @@
     <string name="lr_menu_histogram">Гистограмма</string>
     <string name="lr_tab_effects">Эффекты</string>
     <string name="pro_mod_uniformity_label">Однородность</string>
+    <string name="settings_mirror_front_camera">Отразить фронтальную камеру</string>
+    <string name="settings_camera_hal_info">Данные HAL камеры (нажмите для копирования)</string>
+    <string name="status_copied_fmt">Скопировано: %1$s</string>
+    <string name="settings_share_diagnostics">Поделиться отчётом диагностики</string>
+    <string name="settings_share_diagnostics_chooser">Поделиться отчётом диагностики</string>
+    <string name="status_diagnostics_share_failed">Не удалось поделиться отчётом диагностики</string>
+    <string name="status_camera_error">Ошибка камеры, повторный запуск…</string>
+    <string name="status_out_of_memory">Недостаточно памяти — выберите меньшее разрешение</string>
 </resources>

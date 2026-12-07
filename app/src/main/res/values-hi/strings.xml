@@ -470,4 +470,12 @@
     <string name="lr_menu_histogram">हिस्टोग्राम</string>
     <string name="lr_tab_effects">प्रभाव</string>
     <string name="pro_mod_uniformity_label">एकरूपता</string>
+    <string name="settings_mirror_front_camera">फ्रंट कैमरा मिरर करें</string>
+    <string name="settings_camera_hal_info">कैमरा HAL जानकारी (कॉपी करने के लिए टैप करें)</string>
+    <string name="status_copied_fmt">कॉपी किया गया: %1$s</string>
+    <string name="settings_share_diagnostics">निदान रिपोर्ट साझा करें</string>
+    <string name="settings_share_diagnostics_chooser">निदान रिपोर्ट साझा करें</string>
+    <string name="status_diagnostics_share_failed">निदान रिपोर्ट साझा नहीं की जा सकी</string>
+    <string name="status_camera_error">कैमरा त्रुटि, पूर्वावलोकन पुनः प्रयास हो रहा है…</string>
+    <string name="status_out_of_memory">मेमोरी कम है — कम रिज़ॉल्यूशन आज़माएं</string>
 </resources>

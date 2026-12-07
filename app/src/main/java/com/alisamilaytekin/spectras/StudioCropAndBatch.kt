@@ -667,8 +667,11 @@ internal suspend fun runStudioBatchExport(
                 ) {}
                 if (savedOk) successCount++
             }
+        } catch (oom: OutOfMemoryError) {
+            SpectraLog.e("StudioBatchExport", "Batch item OOM: $uri", oom)
+            System.gc()
         } catch (t: Throwable) {
-            Log.e("StudioBatchExport", "Batch item failed: $uri", t)
+            SpectraLog.e("StudioBatchExport", "Batch item failed: $uri", t)
         } finally {
             if (styledBmp != null && styledBmp !== gradedBmp && styledBmp !== croppedBmp && styledBmp !== rawBmp) {
                 styledBmp.recycle()

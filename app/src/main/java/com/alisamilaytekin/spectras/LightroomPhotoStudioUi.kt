@@ -22,6 +22,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
@@ -157,7 +158,8 @@ internal fun LightroomStudioBottomSheet(
     canReset: Boolean = false,
     onUndo: () -> Unit = {},
     onRedo: () -> Unit = {},
-    onResetAll: () -> Unit = {}
+    onResetAll: () -> Unit = {},
+    isSidePane: Boolean = false
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -178,8 +180,12 @@ internal fun LightroomStudioBottomSheet(
         else -> StudioSheetRoute.NONE
     }
 
-    Column(
-        modifier = Modifier
+    val outerMod = if (isSidePane) {
+        Modifier
+            .fillMaxSize()
+            .background(LightroomTokens.SheetSurface)
+    } else {
+        Modifier
             .fillMaxWidth()
             .liquidGlassPanel(
                 cornerRadius = 26.dp,
@@ -192,7 +198,18 @@ internal fun LightroomStudioBottomSheet(
                 shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
             )
             .animateContentSize(animationSpec = SpectraMotion.panelSizeSpring())
-    ) {
+    }
+    Column(modifier = outerMod) {
+        Box(
+            modifier = if (isSidePane) {
+                Modifier
+                    .weight(1f)
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+            } else {
+                Modifier.fillMaxWidth()
+            }
+        ) {
         AnimatedContent(
             targetState = sheetRoute,
             transitionSpec = {
@@ -831,6 +848,7 @@ internal fun LightroomStudioBottomSheet(
                 }
             }
             }
+        }
         }
 
         // SABİT ALT GERİ AL / SIFIRLA ŞERİDİ (Ayarlama yapılan tüm Stüdyo sekmelerinde en altta başparmak hizasında sabit!)

@@ -16,6 +16,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -26,8 +27,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LinearProgressIndicator
@@ -241,44 +244,47 @@ internal fun StudioCropDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false)
     ) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth(0.95f)
-                .clip(RoundedCornerShape(18.dp))
-                .background(LightroomTokens.SheetSurface)
-                .border(0.6.dp, LightroomTokens.Hairline, RoundedCornerShape(18.dp))
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Text(
-                    text = stringResource(R.string.crop_dialog_title),
-                    color = LightroomTokens.TextPrimary,
-                    fontSize = 16.sp,
-                    fontWeight = FontWeight.SemiBold
-                )
-                Box(
-                    modifier = Modifier
-                        .size(32.dp)
-                        .clip(CircleShape)
-                        .clickable { onDismiss() },
-                    contentAlignment = Alignment.Center
-                ) {
-                    LrCloseXIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(16.dp))
-                }
-            }
-
-            // Interactive Crop Canvas
-            val dispBmp = transformedPreview ?: rawSourceBitmap
-            Box(
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth(0.95f)) {
+            val cropPreviewHeight = (maxHeight * 0.44f).coerceIn(150.dp, 300.dp)
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(300.dp)
-                    .clip(RoundedCornerShape(12.dp))
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(LightroomTokens.SheetSurface)
+                    .border(0.6.dp, LightroomTokens.Hairline, RoundedCornerShape(18.dp))
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = stringResource(R.string.crop_dialog_title),
+                        color = LightroomTokens.TextPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                    Box(
+                        modifier = Modifier
+                            .size(32.dp)
+                            .clip(CircleShape)
+                            .clickable { onDismiss() },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        LrCloseXIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(16.dp))
+                    }
+                }
+
+                // Interactive Crop Canvas
+                val dispBmp = transformedPreview ?: rawSourceBitmap
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(cropPreviewHeight)
+                        .clip(RoundedCornerShape(12.dp))
                     .background(LightroomTokens.CanvasBlack)
                     .border(0.6.dp, LightroomTokens.Hairline, RoundedCornerShape(12.dp))
                     .pointerInput(dispBmp.width, dispBmp.height, draft.aspectPreset) {
@@ -579,6 +585,7 @@ internal fun StudioCropDialog(
                     )
                 }
             }
+        }
         }
     }
 }

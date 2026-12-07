@@ -45,8 +45,10 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -3244,14 +3246,22 @@ internal fun PhotoEditorScreen(
             }
         }
 
-        // 2) ANA TUVAL: Saf tam ekran fotoğraf / video (menüler tuvalin ALTINDA ayrı bölümde yer alır, görüntüyü ASLA kapatmaz)
-        Box(
+        // 2) ANA TUVAL VE DÜZENLEME YERLEŞİMİ (Dar ekranda üst/alt Column, >=600dp yatayda yan yana Row)
+        BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(LightroomTokens.CanvasBlack),
-            contentAlignment = Alignment.Center
         ) {
+            val isExpandedLandscape = maxWidth >= 600.dp && maxWidth > maxHeight
+            val studioCanvasArea: @Composable (Modifier) -> Unit = { areaMod ->
+                Column(modifier = areaMod) {
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .fillMaxWidth()
+                            .background(LightroomTokens.CanvasBlack),
+                        contentAlignment = Alignment.Center
+                    ) {
             if (!hasMedia && !isLoadingPhoto) {
                 // Boş Stüdyo başlangıç kartı (Mat Lightroom darkroom)
                 Column(
@@ -3929,169 +3939,202 @@ internal fun PhotoEditorScreen(
             }
         }
 
-        // 3) VİDEO ZAMAN ÇİZELGESİ & KIRPMA (Varsa tuvalin hemen altında)
-        if (hasMedia && isVideoMedia && (studioVideoMeta?.durationMs ?: 0L) > 0L) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .background(LightroomTokens.CanvasBlack)
-                    .padding(horizontal = 12.dp, vertical = 4.dp)
-            ) {
-                VideoStudioSeekAndTrimBar(
-                    totalDurationMs = studioVideoMeta?.durationMs ?: 1000L,
-                    currentMs = videoCurrentMs,
-                    trimStartMs = videoTrimStartMs,
-                    trimEndMs = videoTrimEndMs,
-                    onSeekTo = { targetMs ->
-                        videoCurrentMs = targetMs
-                        try {
-                            videoMediaPlayer?.seekTo(targetMs.toInt())
-                        } catch (_: Throwable) {}
-                    },
-                    onTrimChange = { newStart, newEnd ->
-                        videoTrimStartMs = newStart
-                        videoTrimEndMs = newEnd
-                    }
-                )
-            }
-        }
-
-        // 4) ADOBE LIGHTROOM ANDROID ALT DÜZENLEME PANELİ (Tuvalin ALTINDA ayrı bölüm — görüntüyü ASLA kapatmaz)
-        if (hasMedia && !isSpotWbActive && !isPipetteActive) {
-            LightroomStudioBottomSheet(
-                editConfig = editConfig,
-                isVideoMedia = isVideoMedia,
-                cropModified = cropConfig.isModified,
-                allLooks = allLooks,
-                savedLuts = savedLuts,
-                activeLut = activeLut,
-                lutIntensity = lutIntensity,
-                liveHistogram = liveHistogram,
-                previewHistogram = previewHistogram,
-                appLocale = appLocale,
-                primaryMode = studioPrimaryMode,
-                activeEditTool = studioEditTool,
-                focusedSubSheet = studioFocusedSubSheet,
-                selectedColorBands = selectedColorBands,
-                isMultiBandMode = isMultiBandMode,
-                activeStudioSlotIndex = activeStudioSlotIndex,
-                studioPipetteMode = studioPipetteMode,
-                isPipetteActive = isPipetteActive,
-                isSpotWbActive = isSpotWbActive,
-                isMaskPreviewActive = isMaskPreviewActive,
-                isStudioColorSwapProEnabled = isStudioColorSwapProEnabled,
-                ghostChromeAlpha = ghostChromeAlpha,
-                onPrimaryModeChange = { studioPrimaryMode = it },
-                onEditToolChange = { studioEditTool = it },
-                onFocusedSubSheetChange = { studioFocusedSubSheet = it },
-                onOpenCrop = { showCropDialog = true },
-                onRunAutoEnhance = {
-                    val bmp = previewBmp
-                    if (bmp != null && !bmp.isRecycled) {
-                        val (k, t) = computePhotoAutoWb(bmp)
-                        val recContrast = computePhotoAutoContrast(bmp)
-                        editConfig = editConfig.copy(kelvin = k, tint = t, contrast = recContrast)
-                        showEditorStatus(context.getString(R.string.editor_auto_wb_done))
-                    }
-                },
-                onRunAutoWb = {
-                    val bmp = previewBmp
-                    if (bmp != null && !bmp.isRecycled) {
-                        val (k, t) = computePhotoAutoWb(bmp)
-                        editConfig = editConfig.copy(kelvin = k, tint = t)
-                        showEditorStatus(context.getString(R.string.editor_auto_wb_done))
-                    }
-                },
-                onToggleSpotWb = {
-                    isSpotWbActive = !isSpotWbActive
-                    if (isSpotWbActive) isPipetteActive = false
-                },
-                onEditConfigChange = { editConfig = it },
-                onApplyPreset = { preset -> applyPresetToEditor(preset) },
-                onSavePresetClick = { showSavePresetDialog = true },
-                onScanQrClick = { qrScanLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                onDeleteCustomPreset = { preset ->
-                    onDeleteCustomPreset(preset)
-                    showEditorStatus(context.getString(R.string.status_preset_deleted, preset.name))
-                },
-                onSelectLut = { activeLut = it },
-                onLutIntensityChange = { lutIntensity = it },
-                onImportCubeClick = { cubePickerLauncher.launch("*/*") },
-                onExportCubeClick = {
-                    if (!isExportingLut) {
-                        isExportingLut = true
-                        coroutineScope.launch {
-                            try {
-                                withContext(Dispatchers.IO) {
-                                    CubeLutEngine.exportGradeAsCube(
-                                        context = context,
-                                        title = "SpectraS_${activePresetName ?: "Studio"}_${System.currentTimeMillis() / 1000L}",
-                                        config = editConfig,
-                                        activeLut = activeLut,
-                                        lutIntensity = lutIntensity,
-                                        shareAfterSave = true
-                                    )
-                                }
-                            } finally {
-                                isExportingLut = false
+                // 3) VİDEO ZAMAN ÇİZELGESİ & KIRPMA (Varsa tuvalin hemen altında)
+                if (hasMedia && isVideoMedia && (studioVideoMeta?.durationMs ?: 0L) > 0L) {
+                    Box(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(LightroomTokens.CanvasBlack)
+                            .padding(horizontal = 12.dp, vertical = 4.dp)
+                    ) {
+                        VideoStudioSeekAndTrimBar(
+                            totalDurationMs = studioVideoMeta?.durationMs ?: 1000L,
+                            currentMs = videoCurrentMs,
+                            trimStartMs = videoTrimStartMs,
+                            trimEndMs = videoTrimEndMs,
+                            onSeekTo = { targetMs ->
+                                videoCurrentMs = targetMs
+                                try {
+                                    videoMediaPlayer?.seekTo(targetMs.toInt())
+                                } catch (_: Throwable) {}
+                            },
+                            onTrimChange = { newStart, newEnd ->
+                                videoTrimStartMs = newStart
+                                videoTrimEndMs = newEnd
                             }
+                        )
+                    }
+                }
+                }
+            }
+
+            val studioPanelArea: @Composable (Boolean) -> Unit = { isSide ->
+                if (hasMedia && !isSpotWbActive && !isPipetteActive) {
+                    LightroomStudioBottomSheet(
+                        editConfig = editConfig,
+                        isVideoMedia = isVideoMedia,
+                        cropModified = cropConfig.isModified,
+                        allLooks = allLooks,
+                        savedLuts = savedLuts,
+                        activeLut = activeLut,
+                        lutIntensity = lutIntensity,
+                        liveHistogram = liveHistogram,
+                        previewHistogram = previewHistogram,
+                        appLocale = appLocale,
+                        primaryMode = studioPrimaryMode,
+                        activeEditTool = studioEditTool,
+                        focusedSubSheet = studioFocusedSubSheet,
+                        selectedColorBands = selectedColorBands,
+                        isMultiBandMode = isMultiBandMode,
+                        activeStudioSlotIndex = activeStudioSlotIndex,
+                        studioPipetteMode = studioPipetteMode,
+                        isPipetteActive = isPipetteActive,
+                        isSpotWbActive = isSpotWbActive,
+                        isMaskPreviewActive = isMaskPreviewActive,
+                        isStudioColorSwapProEnabled = isStudioColorSwapProEnabled,
+                        ghostChromeAlpha = ghostChromeAlpha,
+                        onPrimaryModeChange = { studioPrimaryMode = it },
+                        onEditToolChange = { studioEditTool = it },
+                        onFocusedSubSheetChange = { studioFocusedSubSheet = it },
+                        onOpenCrop = { showCropDialog = true },
+                        onRunAutoEnhance = {
+                            val bmp = previewBmp
+                            if (bmp != null && !bmp.isRecycled) {
+                                val (k, t) = computePhotoAutoWb(bmp)
+                                val recContrast = computePhotoAutoContrast(bmp)
+                                editConfig = editConfig.copy(kelvin = k, tint = t, contrast = recContrast)
+                                showEditorStatus(context.getString(R.string.editor_auto_wb_done))
+                            }
+                        },
+                        onRunAutoWb = {
+                            val bmp = previewBmp
+                            if (bmp != null && !bmp.isRecycled) {
+                                val (k, t) = computePhotoAutoWb(bmp)
+                                editConfig = editConfig.copy(kelvin = k, tint = t)
+                                showEditorStatus(context.getString(R.string.editor_auto_wb_done))
+                            }
+                        },
+                        onToggleSpotWb = {
+                            isSpotWbActive = !isSpotWbActive
+                            if (isSpotWbActive) isPipetteActive = false
+                        },
+                        onEditConfigChange = { editConfig = it },
+                        onApplyPreset = { preset -> applyPresetToEditor(preset) },
+                        onSavePresetClick = { showSavePresetDialog = true },
+                        onScanQrClick = { qrScanLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
+                        onDeleteCustomPreset = { preset ->
+                            onDeleteCustomPreset(preset)
+                            showEditorStatus(context.getString(R.string.status_preset_deleted, preset.name))
+                        },
+                        onSelectLut = { activeLut = it },
+                        onLutIntensityChange = { lutIntensity = it },
+                        onImportCubeClick = { cubePickerLauncher.launch("*/*") },
+                        onExportCubeClick = {
+                            if (!isExportingLut) {
+                                isExportingLut = true
+                                coroutineScope.launch {
+                                    try {
+                                        withContext(Dispatchers.IO) {
+                                            CubeLutEngine.exportGradeAsCube(
+                                                context = context,
+                                                title = "SpectraS_${activePresetName ?: "Studio"}_${System.currentTimeMillis() / 1000L}",
+                                                config = editConfig,
+                                                activeLut = activeLut,
+                                                lutIntensity = lutIntensity,
+                                                shareAfterSave = true
+                                            )
+                                        }
+                                    } finally {
+                                        isExportingLut = false
+                                    }
+                                }
+                            }
+                        },
+                        onDeleteLut = onLutDeleted,
+                        onSelectedBandsChange = { selectedColorBands = it },
+                        onMultiBandModeChange = { isMultiBandMode = it },
+                        onProEnabledChange = { isStudioColorSwapProEnabled = it },
+                        onActivatePipette = {
+                            isPipetteActive = true
+                            isSpotWbActive = false
+                        },
+                        onQuickSelectSource = { src ->
+                            editConfig = editConfig.copy(
+                                targetedColor = TargetedColorConfig(
+                                    targetHue = src.hue,
+                                    targetSat = 0.85f,
+                                    targetLum = 0.50f,
+                                    hueWidth = 22f,
+                                    hueFeather = 18f,
+                                    isActive = true,
+                                    previewColorInt = src.previewColorInt
+                                )
+                            )
+                            showEditorStatus(context.getString(R.string.status_color_picked, context.getString(src.labelRes)))
+                        },
+                        onSelectSlot = { activeStudioSlotIndex = it },
+                        onSelectPipetteMode = { studioPipetteMode = it },
+                        onMaskPreviewChange = { isMaskPreviewActive = it },
+                        onDraggingChange = { isAnySliderDragging = it },
+                        onStatusMessage = { showEditorStatus(it) },
+                        canUndo = topCanUndo,
+                        canRedo = topCanRedo,
+                        canReset = canResetStudio,
+                        onUndo = {
+                            undoStack.undo()?.let { snap ->
+                                applyHistorySnapshot(snap)
+                                showEditorStatus(context.getString(R.string.status_undone))
+                            }
+                        },
+                        onRedo = {
+                            undoStack.redo()?.let { snap ->
+                                applyHistorySnapshot(snap)
+                                showEditorStatus(context.getString(R.string.status_redone))
+                            }
+                        },
+                        onResetAll = {
+                            editConfig = PhotoEditConfig()
+                            activeLut = null
+                            lutIntensity = 1f
+                            cropConfig = StudioCropConfig()
+                            splitWipeActive = false
+                            activePresetName = null
+                            isSpotWbActive = false
+                            isPipetteActive = false
+                            hasUnsavedChanges = false
+                            showEditorStatus(context.getString(R.string.editor_reset_done))
+                        },
+                        isSidePane = isSide
+                    )
+                }
+            }
+
+            if (isExpandedLandscape) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    studioCanvasArea(Modifier.weight(1f).fillMaxHeight())
+                    if (hasMedia && !isSpotWbActive && !isPipetteActive) {
+                        Box(
+                            modifier = Modifier
+                                .width(1.dp)
+                                .fillMaxHeight()
+                                .background(LightroomTokens.Hairline)
+                        )
+                        Box(
+                            modifier = Modifier
+                                .width(340.dp)
+                                .fillMaxHeight()
+                                .background(LightroomTokens.SheetSurface)
+                        ) {
+                            studioPanelArea(true)
                         }
                     }
-                },
-                onDeleteLut = onLutDeleted,
-                onSelectedBandsChange = { selectedColorBands = it },
-                onMultiBandModeChange = { isMultiBandMode = it },
-                onProEnabledChange = { isStudioColorSwapProEnabled = it },
-                onActivatePipette = {
-                    isPipetteActive = true
-                    isSpotWbActive = false
-                },
-                onQuickSelectSource = { src ->
-                    editConfig = editConfig.copy(
-                        targetedColor = TargetedColorConfig(
-                            targetHue = src.hue,
-                            targetSat = 0.85f,
-                            targetLum = 0.50f,
-                            hueWidth = 22f,
-                            hueFeather = 18f,
-                            isActive = true,
-                            previewColorInt = src.previewColorInt
-                        )
-                    )
-                    showEditorStatus(context.getString(R.string.status_color_picked, context.getString(src.labelRes)))
-                },
-                onSelectSlot = { activeStudioSlotIndex = it },
-                onSelectPipetteMode = { studioPipetteMode = it },
-                onMaskPreviewChange = { isMaskPreviewActive = it },
-                onDraggingChange = { isAnySliderDragging = it },
-                onStatusMessage = { showEditorStatus(it) },
-                canUndo = topCanUndo,
-                canRedo = topCanRedo,
-                canReset = canResetStudio,
-                onUndo = {
-                    undoStack.undo()?.let { snap ->
-                        applyHistorySnapshot(snap)
-                        showEditorStatus(context.getString(R.string.status_undone))
-                    }
-                },
-                onRedo = {
-                    undoStack.redo()?.let { snap ->
-                        applyHistorySnapshot(snap)
-                        showEditorStatus(context.getString(R.string.status_redone))
-                    }
-                },
-                onResetAll = {
-                    editConfig = PhotoEditConfig()
-                    activeLut = null
-                    lutIntensity = 1f
-                    cropConfig = StudioCropConfig()
-                    splitWipeActive = false
-                    activePresetName = null
-                    isSpotWbActive = false
-                    isPipetteActive = false
-                    showEditorStatus(context.getString(R.string.editor_reset_done))
                 }
-            )
+            } else {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    studioCanvasArea(Modifier.weight(1f).fillMaxWidth())
+                    studioPanelArea(false)
+                }
+            }
         }
     }
 
@@ -4159,6 +4202,7 @@ internal fun PhotoEditorScreen(
                     .clip(RoundedCornerShape(20.dp))
                     .background(IrPalette.SurfaceElevated)
                     .border(1.dp, IrPalette.BorderBright, RoundedCornerShape(20.dp))
+                    .verticalScroll(rememberScrollState())
                     .padding(14.dp),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {

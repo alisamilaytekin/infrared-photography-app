@@ -1554,7 +1554,9 @@ internal fun buildAeMeteringRegion(
     sensorOrientation: Int,
     mode: ExposureMeteringMode,
     boxNorm: Offset,
-    boxSizeNorm: Float
+    boxSizeNorm: Float,
+    displayRotationDeg: Int = 0,
+    isFrontCamera: Boolean = false
 ): Array<MeteringRectangle>? {
     if (activeArray == null || activeArray.width() <= 0 || activeArray.height() <= 0) return null
     if (mode == ExposureMeteringMode.FULL_SCREEN) {
@@ -1569,9 +1571,15 @@ internal fun buildAeMeteringRegion(
         )
     }
 
-    val nx = boxNorm.x.coerceIn(0.05f, 0.95f)
+    val nxRaw = boxNorm.x.coerceIn(0.05f, 0.95f)
+    val nx = if (isFrontCamera) (1f - nxRaw) else nxRaw
     val ny = boxNorm.y.coerceIn(0.05f, 0.95f)
-    val (sx, sy) = when (sensorOrientation) {
+    val relOrientation = if (isFrontCamera) {
+        ((sensorOrientation + displayRotationDeg) % 360 + 360) % 360
+    } else {
+        ((sensorOrientation - displayRotationDeg) % 360 + 360) % 360
+    }
+    val (sx, sy) = when (relOrientation) {
         90 -> ny to (1f - nx)
         270 -> (1f - ny) to nx
         180 -> (1f - nx) to (1f - ny)

@@ -18,6 +18,7 @@ import android.graphics.Color as AndroidColor
 import android.graphics.ImageFormat
 import android.graphics.Matrix
 import android.graphics.Rect
+import android.graphics.RectF
 import android.graphics.RenderEffect
 import android.graphics.RuntimeShader
 import android.graphics.SurfaceTexture
@@ -212,6 +213,7 @@ internal class CameraHolder {
     @Volatile var supportsVideoEis: Boolean = false
     @Volatile var stabilizationEnabled: Boolean = true
     @Volatile var deviceOrientationDegrees: Int = -1
+    @Volatile var displayRotationDeg: Int = 0
     @Volatile var cameraErrorRetryCount: Int = 0
     @Volatile var activePreviewSize: Size? = null
     @Volatile var activeSensorOrientation: Int = 90
@@ -400,36 +402,108 @@ internal fun chooseVideoPreviewSize(
         ?: previewSizes.first()
 }
 
+internal fun displayRotationToDegrees(surfaceRotation: Int): Int {
+    return when (surfaceRotation) {
+        1 -> 90   // Surface.ROTATION_90
+        2 -> 180  // Surface.ROTATION_180
+        3 -> 270  // Surface.ROTATION_270
+        else -> 0 // Surface.ROTATION_0
+    }
+}
+
+internal fun computeEffectivePreviewAspectRatio(
+    previewWidth: Int,
+    previewHeight: Int,
+    sensorOrientation: Int,
+    displayRotationDeg: Int
+): Float {
+    val normSensor = ((sensorOrientation % 360) + 360) % 360
+    val normDisp = ((displayRotationDeg % 360) + 360) % 360
+    val sensorSwapped = (normSensor == 90 || normSensor == 270)
+    val displaySwapped = (normDisp == 90 || normDisp == 270)
+    val totalSwapped = sensorSwapped != displaySwapped
+    val effW = (if (totalSwapped) previewHeight else previewWidth).coerceAtLeast(1).toFloat()
+    val effH = (if (totalSwapped) previewWidth else previewHeight).coerceAtLeast(1).toFloat()
+    return (effW / effH).coerceIn(0.4f, 2.5f)
+}
+
+internal fun computeCaptureJpegOrientation(
+    sensorOrientation: Int,
+    deviceOrientationDeg: Int,
+    displayRotationDeg: Int,
+    isFrontCamera: Boolean
+): Int {
+    val normSensor = ((sensorOrientation % 360) + 360) % 360
+    return if (deviceOrientationDeg >= 0) {
+        val normDev = ((deviceOrientationDeg % 360) + 360) % 360
+        if (isFrontCamera) {
+            (normSensor - normDev + 360) % 360
+        } else {
+            (normSensor + normDev) % 360
+        }
+    } else {
+        val normDisp = ((displayRotationDeg % 360) + 360) % 360
+        if (isFrontCamera) {
+            (normSensor + normDisp) % 360
+        } else {
+            (normSensor - normDisp + 360) % 360
+        }
+    }
+}
+
 internal fun applyPreviewTransform(
     view: TextureView,
     previewSize: Size?,
-    sensorOrientation: Int
+    sensorOrientation: Int,
+    displayRotationDeg: Int = 0
 ) {
-    if (previewSize == null || view.width <= 0 || view.height <= 0 || previewSize.height <= 0) {
+    if (previewSize == null || view.width <= 0 || view.height <= 0 || previewSize.height <= 0 || previewSize.width <= 0) {
         view.setTransform(null)
         return
     }
-    val swapped = sensorOrientation == 90 || sensorOrientation == 270
-    val bufW = (if (swapped) previewSize.height else previewSize.width).toFloat()
-    val bufH = (if (swapped) previewSize.width else previewSize.height).toFloat()
-    if (bufW <= 0f || bufH <= 0f) {
+    val normDisp = ((displayRotationDeg % 360) + 360) % 360
+    val normSensor = ((sensorOrientation % 360) + 360) % 360
+    val swapped = (normSensor == 90 || normSensor == 270)
+    val naturalW = (if (swapped) previewSize.height else previewSize.width).toFloat()
+    val naturalH = (if (swapped) previewSize.width else previewSize.height).toFloat()
+    if (naturalW <= 0f || naturalH <= 0f) {
         view.setTransform(null)
         return
     }
-    val viewRatio = view.width.toFloat() / view.height.toFloat()
-    val bufRatio = bufW / bufH
-    if (abs(viewRatio - bufRatio) <= 0.015f) {
-        view.setTransform(null)
-        return
-    }
-    val (scaleX, scaleY) = if (viewRatio < bufRatio) {
-        (bufRatio / viewRatio) to 1f
-    } else {
-        1f to (viewRatio / bufRatio)
-    }
+    val viewW = view.width.toFloat()
+    val viewH = view.height.toFloat()
+    val cx = viewW / 2f
+    val cy = viewH / 2f
     val matrix = Matrix()
-    matrix.setScale(scaleX, scaleY, view.width / 2f, view.height / 2f)
-    view.setTransform(matrix)
+    if (normDisp == 90 || normDisp == 270) {
+        val viewRect = RectF(0f, 0f, viewW, viewH)
+        val bufferRect = RectF(0f, 0f, naturalW, naturalH)
+        bufferRect.offset(cx - bufferRect.centerX(), cy - bufferRect.centerY())
+        matrix.setRectToRect(viewRect, bufferRect, Matrix.ScaleToFit.FILL)
+        val scale = maxOf(viewH / naturalW, viewW / naturalH)
+        matrix.postScale(scale, scale, cx, cy)
+        matrix.postRotate(if (normDisp == 90) -90f else 90f, cx, cy)
+        view.setTransform(matrix)
+    } else {
+        val viewRatio = viewW / viewH
+        val bufRatio = naturalW / naturalH
+        if (abs(viewRatio - bufRatio) > 0.015f) {
+            val (scaleX, scaleY) = if (viewRatio < bufRatio) {
+                (bufRatio / viewRatio) to 1f
+            } else {
+                1f to (viewRatio / bufRatio)
+            }
+            matrix.setScale(scaleX, scaleY, cx, cy)
+        }
+        if (normDisp == 180) {
+            matrix.postRotate(180f, cx, cy)
+        }
+        if (matrix.isIdentity) {
+            view.setTransform(null)
+        } else {
+            view.setTransform(matrix)
+        }
+    }
 }
 
 internal fun readExifOrientation(bytes: ByteArray, cacheDir: File): Int {

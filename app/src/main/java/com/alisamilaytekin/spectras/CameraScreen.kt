@@ -26,6 +26,7 @@ import android.hardware.SensorEvent
 import android.hardware.SensorEventListener
 import android.hardware.SensorManager
 import android.hardware.camera2.*
+import android.hardware.display.DisplayManager
 import android.hardware.camera2.params.ColorSpaceTransform
 import android.hardware.camera2.params.MeteringRectangle
 import android.hardware.camera2.params.RggbChannelVector
@@ -103,6 +104,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -128,6 +130,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -453,6 +456,19 @@ fun CameraScreen(
         }
     }
 
+    fun readDisplayRotationDeg(): Int {
+        val rot = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            (context as? Activity)?.display?.rotation ?: Surface.ROTATION_0
+        } else {
+            @Suppress("DEPRECATION")
+            (context.getSystemService<WindowManager>())?.defaultDisplay?.rotation ?: Surface.ROTATION_0
+        }
+        return displayRotationToDegrees(rot)
+    }
+
+    var displayRotationDeg by remember { mutableIntStateOf(readDisplayRotationDeg()) }
+    val currentDisplayRotationDeg by rememberUpdatedState(displayRotationDeg)
+
     // Su terazisi açıkken cihazın eğimini ivmeölçerden düşük güçle okur
     DisposableEffect(showLevel) {
         if (!showLevel) {
@@ -465,7 +481,13 @@ fun CameraScreen(
                 override fun onSensorChanged(event: SensorEvent) {
                     val ax = event.values[0]
                     val ay = event.values[1]
-                    val rawDeg = Math.toDegrees(atan2(ax.toDouble(), ay.toDouble())).toFloat()
+                    val (dx, dy) = when (currentDisplayRotationDeg) {
+                        90 -> (-ay) to ax
+                        180 -> (-ax) to (-ay)
+                        270 -> ay to (-ax)
+                        else -> ax to ay
+                    }
+                    val rawDeg = Math.toDegrees(atan2(dx.toDouble(), dy.toDouble())).toFloat()
                     smoothedAngle = smoothedAngle * 0.82f + rawDeg * 0.18f
                     levelAngleDeg = smoothedAngle.coerceIn(-45f, 45f)
                 }
@@ -483,9 +505,14 @@ fun CameraScreen(
         val w = sharedPrefs.getInt("selected_res_w", -1)
         val h = sharedPrefs.getInt("selected_res_h", -1)
         if (w > 0 && h > 0) {
-            (minOf(w, h).toFloat() / maxOf(w, h).toFloat()).coerceIn(0.4f, 2.0f)
+            computeEffectivePreviewAspectRatio(
+                previewWidth = maxOf(w, h),
+                previewHeight = minOf(w, h),
+                sensorOrientation = 90,
+                displayRotationDeg = displayRotationDeg
+            )
         } else {
-            3f / 4f
+            if (displayRotationDeg == 90 || displayRotationDeg == 270) 4f / 3f else 3f / 4f
         }
     }
     var textureViewInstance by remember { mutableStateOf<TextureView?>(null) }
@@ -516,6 +543,42 @@ fun CameraScreen(
     var lastCapturedIsVideo by remember { mutableStateOf(false) }
     var previewAspectRatio by remember { mutableFloatStateOf(initialRatio) }
     var surfaceGeneration by remember { mutableIntStateOf(0) }
+
+    val configuration = LocalConfiguration.current
+    fun syncDisplayRotationTransform() {
+        val nextRot = readDisplayRotationDeg()
+        displayRotationDeg = nextRot
+        holder.displayRotationDeg = nextRot
+        holder.activePreviewSize?.let { p ->
+            val targetBase = if (!holder.isVideoMode && holder.selectedResolution != null) holder.selectedResolution!! else p
+            previewAspectRatio = computeEffectivePreviewAspectRatio(
+                previewWidth = targetBase.width,
+                previewHeight = targetBase.height,
+                sensorOrientation = holder.activeSensorOrientation,
+                displayRotationDeg = nextRot
+            )
+        }
+        textureViewInstance?.let { tv ->
+            applyPreviewTransform(tv, holder.activePreviewSize, holder.activeSensorOrientation, nextRot)
+        }
+    }
+    LaunchedEffect(configuration, displayRotationDeg) {
+        syncDisplayRotationTransform()
+    }
+    DisposableEffect(context) {
+        val dm = context.getSystemService<DisplayManager>()
+        val listener = object : DisplayManager.DisplayListener {
+            override fun onDisplayAdded(displayId: Int) = Unit
+            override fun onDisplayRemoved(displayId: Int) = Unit
+            override fun onDisplayChanged(displayId: Int) {
+                mainHandler.post { syncDisplayRotationTransform() }
+            }
+        }
+        dm?.registerDisplayListener(listener, mainHandler)
+        onDispose {
+            dm?.unregisterDisplayListener(listener)
+        }
+    }
 
     val shutterFlashAlpha = remember { Animatable(0f) }
     var isShutterPressed by remember { mutableStateOf(false) }
@@ -656,6 +719,8 @@ fun CameraScreen(
         }
     }
 
+    var textureSizeNonce by remember { mutableIntStateOf(0) }
+
     LaunchedEffect(
         targetedColorConfig,
         colorBandsConfig,
@@ -669,6 +734,8 @@ fun CameraScreen(
         isAutoMode,
         isComparingAuto,
         textureViewInstance,
+        displayRotationDeg,
+        textureSizeNonce,
         manualFocusUiEnabled,
         supportsManualFocus,
         manualFocusActive,
@@ -1085,7 +1152,9 @@ fun CameraScreen(
                     sensorOrientation = holder.activeSensorOrientation,
                     mode = meteringModeVal,
                     boxNorm = boxNorm,
-                    boxSizeNorm = boxSizeNorm
+                    boxSizeNorm = boxSizeNorm,
+                    displayRotationDeg = holder.displayRotationDeg,
+                    isFrontCamera = holder.useFrontCamera
                 )?.let { rects ->
                     builder.set(CaptureRequest.CONTROL_AE_REGIONS, rects)
                 }
@@ -1796,17 +1865,19 @@ fun CameraScreen(
             holder.maxAeRegions = chars.get(CameraCharacteristics.CONTROL_MAX_REGIONS_AE) ?: 0
 
             surfaceTexture.setDefaultBufferSize(chosenPreview.width, chosenPreview.height)
-            val swapped = sensorOrientation == 90 || sensorOrientation == 270
             val ratioBase = if (holder.isVideoMode) chosenPreview else chosenJpeg
-            val uprightW = if (swapped) ratioBase.height else ratioBase.width
-            val uprightH = if (swapped) ratioBase.width else ratioBase.height
-            val ratio = (uprightW.toFloat() / uprightH.coerceAtLeast(1).toFloat()).coerceIn(0.4f, 2.0f)
+            val ratio = computeEffectivePreviewAspectRatio(
+                previewWidth = ratioBase.width,
+                previewHeight = ratioBase.height,
+                sensorOrientation = sensorOrientation,
+                displayRotationDeg = holder.displayRotationDeg
+            )
             mainHandler.post {
                 supports4kVideo = can4k
                 previewAspectRatio = ratio
                 textureViewInstance?.let { tv ->
                     tv.surfaceTexture?.setDefaultBufferSize(chosenPreview.width, chosenPreview.height)
-                    applyPreviewTransform(tv, chosenPreview, sensorOrientation)
+                    applyPreviewTransform(tv, chosenPreview, sensorOrientation, holder.displayRotationDeg)
                 }
             }
 
@@ -2033,7 +2104,7 @@ fun CameraScreen(
                                         cameraReady = started
                                         textureViewInstance?.let { tv ->
                                             tv.surfaceTexture?.setDefaultBufferSize(chosenPreview.width, chosenPreview.height)
-                                            applyPreviewTransform(tv, chosenPreview, sensorOrientation)
+                                            applyPreviewTransform(tv, chosenPreview, sensorOrientation, holder.displayRotationDeg)
                                         }
                                     }
                                 }
@@ -2153,10 +2224,12 @@ fun CameraScreen(
     }
 
     fun restartForResolution(res: Size) {
-        val swapped = holder.activeSensorOrientation == 90 || holder.activeSensorOrientation == 270
-        val uprightW = if (swapped) res.height else res.width
-        val uprightH = if (swapped) res.width else res.height
-        previewAspectRatio = (uprightW.toFloat() / uprightH.coerceAtLeast(1).toFloat()).coerceIn(0.4f, 2.0f)
+        previewAspectRatio = computeEffectivePreviewAspectRatio(
+            previewWidth = res.width,
+            previewHeight = res.height,
+            sensorOrientation = holder.activeSensorOrientation,
+            displayRotationDeg = holder.displayRotationDeg
+        )
         cameraHandler.post { closeCameraInternal(releaseReader = true) }
         surfaceGeneration += 1
     }
@@ -2178,28 +2251,14 @@ fun CameraScreen(
             (context.getSystemService(Context.WINDOW_SERVICE) as WindowManager).defaultDisplay.rotation
         }
 
-        val rotationCompensation = when (displayRotation) {
-            Surface.ROTATION_0 -> 0
-            Surface.ROTATION_90 -> 90
-            Surface.ROTATION_180 -> 180
-            Surface.ROTATION_270 -> 270
-            else -> 0
-        }
+        val rotationCompensation = displayRotationToDegrees(displayRotation)
         val lensFacing = characteristics.get(CameraCharacteristics.LENS_FACING) ?: CameraCharacteristics.LENS_FACING_BACK
-        val physicalDeg = holder.deviceOrientationDegrees
-        val jpegOrientation = if (physicalDeg >= 0) {
-            if (lensFacing == CameraCharacteristics.LENS_FACING_FRONT) {
-                (sensorOrientation - physicalDeg + 360) % 360
-            } else {
-                (sensorOrientation + physicalDeg) % 360
-            }
-        } else {
-            if (lensFacing == CameraCharacteristics.LENS_FACING_FRONT) {
-                (sensorOrientation + rotationCompensation) % 360
-            } else {
-                (sensorOrientation - rotationCompensation + 360) % 360
-            }
-        }
+        val jpegOrientation = computeCaptureJpegOrientation(
+            sensorOrientation = sensorOrientation,
+            deviceOrientationDeg = holder.deviceOrientationDegrees,
+            displayRotationDeg = rotationCompensation,
+            isFrontCamera = lensFacing == CameraCharacteristics.LENS_FACING_FRONT
+        )
 
         val snapAuto = holder.currentAutoMode
         val snapKelvin = holder.currentKelvin
@@ -3772,14 +3831,18 @@ fun CameraScreen(
             }
         }
 
-        // 2) ÖNİZLEME ALANI: Üste hizalı saf vizör
+        // 2) ADAPTİF ÖNİZLEME + KONTROL ALANI (Telefon: dikey Column · >=600dp Yatay Tablet: yan yana Row + sağ ray)
         BoxWithConstraints(
             modifier = Modifier
                 .weight(1f)
                 .fillMaxWidth()
-                .background(LightroomTokens.CanvasBlack),
-            contentAlignment = Alignment.TopCenter
         ) {
+            val isExpandedLandscape = maxWidth >= 600.dp && maxWidth > maxHeight
+            val cameraViewfinderArea: @Composable (Modifier) -> Unit = { areaMod ->
+                BoxWithConstraints(
+                    modifier = areaMod.background(LightroomTokens.CanvasBlack),
+                    contentAlignment = if (isExpandedLandscape) Alignment.Center else Alignment.TopCenter
+                ) {
             val containerRatio = if (maxHeight > 0.dp) maxWidth / maxHeight else 0.75f
             val viewfinderModifier = if (containerRatio > previewAspectRatio) {
                 Modifier.fillMaxHeight().aspectRatio(previewAspectRatio)
@@ -3990,7 +4053,8 @@ fun CameraScreen(
                                         holder.activePreviewSize?.let { preview ->
                                             st.setDefaultBufferSize(preview.width, preview.height)
                                         }
-                                        applyPreviewTransform(this@apply, holder.activePreviewSize, holder.activeSensorOrientation)
+                                        applyPreviewTransform(this@apply, holder.activePreviewSize, holder.activeSensorOrientation, holder.displayRotationDeg)
+                                        textureSizeNonce++
                                         startCamera(st)
                                     }
 
@@ -3998,7 +4062,8 @@ fun CameraScreen(
                                         holder.activePreviewSize?.let { preview ->
                                             st.setDefaultBufferSize(preview.width, preview.height)
                                         }
-                                        applyPreviewTransform(this@apply, holder.activePreviewSize, holder.activeSensorOrientation)
+                                        applyPreviewTransform(this@apply, holder.activePreviewSize, holder.activeSensorOrientation, holder.displayRotationDeg)
+                                        textureSizeNonce++
                                     }
 
                                     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
@@ -4027,10 +4092,12 @@ fun CameraScreen(
                             if (textureViewInstance !== view) {
                                 textureViewInstance = view
                             }
+                            val activeDispRot = displayRotationDeg
+                            holder.displayRotationDeg = activeDispRot
                             holder.activePreviewSize?.let { preview ->
                                 view.surfaceTexture?.setDefaultBufferSize(preview.width, preview.height)
                             }
-                            applyPreviewTransform(view, holder.activePreviewSize, holder.activeSensorOrientation)
+                            applyPreviewTransform(view, holder.activePreviewSize, holder.activeSensorOrientation, activeDispRot)
                         },
                         onRelease = { view ->
                             if (textureViewInstance === view) {
@@ -6894,390 +6961,17 @@ fun CameraScreen(
                     }
                 }
             }
-        }
-        }
-
-        // 3) ULTRA-KOMPAKT ALT DEKLANŞÖR DOCK: Tek satır [Modlar │ Video] + Kompakt Deklanşör
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .background(LightroomTokens.CanvasBlack)
-                .padding(top = 2.dp, bottom = 4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
-        ) {
-            // Video teknik micro-şeridi: YALNIZCA Video modundayken yumuşak animasyonla açılır (Foto modunda 0dp!)
-            AnimatedVisibility(
-                visible = isVideoMode,
-                enter = expandVertically(
-                    expandFrom = Alignment.Bottom,
-                    animationSpec = SpectraMotion.panelSizeSpring()
-                ) + fadeIn(tween(SpectraMotion.PanelFadeInMs)),
-                exit = shrinkVertically(
-                    shrinkTowards = Alignment.Bottom,
-                    animationSpec = SpectraMotion.fastEaseTween(140)
-                ) + fadeOut(tween(SpectraMotion.PanelFadeOutMs))
-            ) {
-                val is4kActive = videoQuality == VideoQualityOption.UHD_4K && supports4kVideo
-                val isHevcActive = videoCodec == VideoCodecOption.HEVC && supportsHevcVideo
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    val resInteraction = rememberLiquidInteractionSource()
-                    Box(
-                        modifier = Modifier
-                            .liquidGlassButton(
-                                cornerRadius = 50.dp,
-                                selected = is4kActive,
-                                accentColor = LightroomTokens.AccentBlue,
-                                tintAlpha = if (is4kActive) 0.62f else 0.24f,
-                                interactionSource = resInteraction
-                            )
-                            .clickable(
-                                enabled = supports4kVideo && !isRecordingVideo && !isFinalizingVideo,
-                                interactionSource = resInteraction,
-                                indication = null
-                            ) {
-                                toggleVideoQuality()
-                            }
-                            .padding(horizontal = 9.dp, vertical = 3.5.dp)
-                    ) {
-                        Text(
-                            text = if (is4kActive) "4K" else "1080p",
-                            color = Color.White,
-                            fontSize = 9.5.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
-                    if (supportsHevcVideo) {
-                        val codecInteraction = rememberLiquidInteractionSource()
-                        Box(
-                            modifier = Modifier
-                                .liquidGlassButton(
-                                    cornerRadius = 50.dp,
-                                    selected = isHevcActive,
-                                    accentColor = LightroomTokens.AccentBlue,
-                                    tintAlpha = if (isHevcActive) 0.62f else 0.24f,
-                                    interactionSource = codecInteraction
-                                )
-                                .clickable(
-                                    enabled = !isRecordingVideo && !isFinalizingVideo,
-                                    interactionSource = codecInteraction,
-                                    indication = null
-                                ) {
-                                    toggleVideoCodec()
-                                }
-                                .padding(horizontal = 9.dp, vertical = 3.5.dp)
-                        ) {
-                            Text(
-                                text = if (isHevcActive) "HEVC" else "H.264",
-                                color = if (isHevcActive) Color.White else LightroomTokens.TextSecondary,
-                                fontSize = 9.5.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                    if (supportedVideoFpsOptions.size > 1) {
-                        val isNonDefaultFps = videoFps != VideoFpsOption.FPS_30
-                        val fpsInteraction = rememberLiquidInteractionSource()
-                        Box(
-                            modifier = Modifier
-                                .liquidGlassButton(
-                                    cornerRadius = 50.dp,
-                                    selected = isNonDefaultFps,
-                                    accentColor = LightroomTokens.AccentBlue,
-                                    tintAlpha = if (isNonDefaultFps) 0.62f else 0.24f,
-                                    interactionSource = fpsInteraction
-                                )
-                                .clickable(
-                                    enabled = !isRecordingVideo && !isFinalizingVideo,
-                                    interactionSource = fpsInteraction,
-                                    indication = null
-                                ) {
-                                    toggleVideoFps()
-                                }
-                                .padding(horizontal = 9.dp, vertical = 3.5.dp)
-                        ) {
-                            Text(
-                                text = videoFps.label,
-                                color = if (isNonDefaultFps) Color.White else LightroomTokens.TextSecondary,
-                                fontSize = 9.5.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                    val micInteraction = rememberLiquidInteractionSource()
-                    Box(
-                        modifier = Modifier
-                            .liquidGlassButton(
-                                cornerRadius = 50.dp,
-                                selected = videoMicEnabled,
-                                accentColor = LightroomTokens.AccentBlue,
-                                tintAlpha = if (videoMicEnabled) 0.62f else 0.24f,
-                                interactionSource = micInteraction
-                            )
-                            .clickable(
-                                enabled = !isRecordingVideo && !isFinalizingVideo,
-                                interactionSource = micInteraction,
-                                indication = null
-                            ) {
-                                videoMicEnabled = !videoMicEnabled
-                                showStatus(
-                                    context.getString(
-                                        if (videoMicEnabled) R.string.status_video_mic_on else R.string.status_video_mic_off
-                                    )
-                                )
-                            }
-                            .padding(horizontal = 9.dp, vertical = 3.5.dp)
-                    ) {
-                        Text(
-                            text = stringResource(if (videoMicEnabled) R.string.video_mic_on else R.string.video_mic_off),
-                            color = if (videoMicEnabled) Color.White else LightroomTokens.TextSecondary,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Medium
-                        )
-                    }
-                }
+            }
+            }
             }
 
-            // TEK SATIRLI KOMPAKT MOD + FOTO/VİDEO ŞERİDİ (ayrı Foto/Video satırı tamamen kaldırıldı!)
-            if (!isRecordingVideo && !isFinalizingVideo) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp),
-                    horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    listOf(
-                        ExperienceMode.COLOR_SWAP to stringResource(R.string.mode_color_swap_short),
-                        ExperienceMode.AESTHETIC to strModeCameraShort,
-                        ExperienceMode.PRO to strModePro
-                    ).forEach { (mode, label) ->
-                        val isSel = experienceMode == mode
-                        val indicatorWidth by animateDpAsState(
-                            targetValue = if (isSel) 18.dp else 0.dp,
-                            animationSpec = SpectraMotion.panelSizeSpring(),
-                            label = "modeIndW"
-                        )
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            verticalArrangement = Arrangement.spacedBy(2.dp),
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(6.dp))
-                                .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
-                                    if (experienceMode != mode) {
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                        isDeckCollapsed = true
-                                        isColorSubPanelOpen = false
-                                        switchExperienceMode(mode, announce = true)
-                                    }
-                                }
-                                .padding(horizontal = 5.dp, vertical = 1.dp)
-                        ) {
-                            Text(
-                                text = label.uppercase(appLocale),
-                                color = if (isSel) Color.White else LightroomTokens.TextMuted,
-                                fontSize = 10.sp,
-                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                                letterSpacing = 0.5.sp,
-                                maxLines = 1
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .width(indicatorWidth)
-                                    .height(1.8.dp)
-                                    .clip(RoundedCornerShape(1.dp))
-                                    .background(if (isSel) LightroomTokens.AccentBlue else Color.Transparent)
-                            )
-                        }
-                    }
+            val showShutterAdjustButtons = (showBottomToolsDeck || cameraCanUndo || cameraCanResetNow) &&
+                !isRecordingVideo && !isFinalizingVideo
+            val strUndoCd = stringResource(R.string.action_undo)
+            val is4kActive = videoQuality == VideoQualityOption.UHD_4K && supports4kVideo
+            val isHevcActive = videoCodec == VideoCodecOption.HEVC && supportsHevcVideo
 
-                    // İnce dikey ayırıcı
-                    Box(
-                        modifier = Modifier
-                            .width(0.8.dp)
-                            .height(12.dp)
-                            .background(LightroomTokens.Hairline)
-                    )
-
-                    // Kompakt iOS 26 Liquid Glass tek tuş Video / Foto geçişi
-                    val videoBtnInteraction = rememberLiquidInteractionSource()
-                    Row(
-                        modifier = Modifier
-                            .liquidGlassButton(
-                                cornerRadius = 50.dp,
-                                selected = isVideoMode,
-                                accentColor = LightroomTokens.Destructive,
-                                tintColor = Color(0xFF141B28),
-                                tintAlpha = if (isVideoMode) 0.72f else 0.24f,
-                                interactionSource = videoBtnInteraction
-                            )
-                            .clickable(
-                                enabled = !isRecordingVideo && !isFinalizingVideo,
-                                interactionSource = videoBtnInteraction,
-                                indication = null
-                            ) {
-                                switchCaptureMode(wantVideo = !isVideoMode)
-                            }
-                            .padding(horizontal = 11.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(5.dp)
-                                .clip(CircleShape)
-                                .background(if (isVideoMode) Color.White else LightroomTokens.Destructive)
-                        )
-                        Text(
-                            text = stringResource(R.string.capture_mode_video).uppercase(appLocale),
-                            color = if (isVideoMode) Color.White else LightroomTokens.TextSecondary,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            letterSpacing = 0.4.sp,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-
-        // DEKLANŞÖR SATIRI: Sol [ (🖼 Galeri) · (↶ Geri Al) ] · Orta (( ● Deklanşör )) · Sağ [ (↺ Sıfırla) · (🔄 Kamera) ]
-        val showShutterAdjustButtons = (showBottomToolsDeck || cameraCanUndo || cameraCanResetNow) &&
-            !isRecordingVideo && !isFinalizingVideo
-        val strUndoCd = stringResource(R.string.action_undo)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 20.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-                // Sol bölge: Dışta 44dp Galeri/Stüdyo + Deklanşörün hemen solunda 38dp Liquid Glass Geri Al (↶)
-                Row(
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(44.dp)
-                            .semantics { contentDescription = strGalleryCd }
-                            .clip(CircleShape)
-                            .background(LightroomTokens.SubtleSurface)
-                            .border(1.dp, LightroomTokens.ButtonBorder, CircleShape)
-                            .combinedClickable(
-                                enabled = !isRecordingVideo && !isFinalizingVideo,
-                                onClick = {
-                                    if (lastCapturedIsVideo && lastCapturedUri != null) {
-                                        if (!openGallerySafely(context, lastCapturedUri)) {
-                                            showStatus(context.getString(R.string.status_gallery_open_failed))
-                                        }
-                                    } else {
-                                        studioPhotoUri = lastCapturedUri
-                                        studioPhotoNonce++
-                                        isStudioMode = true
-                                    }
-                                },
-                                onLongClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    if (!openGallerySafely(context, lastCapturedUri)) {
-                                        showStatus(context.getString(R.string.status_gallery_open_failed))
-                                    }
-                                }
-                            ),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        val thumb = lastCapturedThumb
-                        if (thumb != null) {
-                            Image(
-                                bitmap = thumb,
-                                contentDescription = strGalleryCd,
-                                contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize().clip(CircleShape)
-                            )
-                            if (lastCapturedIsVideo) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(20.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0xAA000000)),
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    LrPlayPauseIcon(
-                                        isPlaying = false,
-                                        tint = Color.White,
-                                        modifier = Modifier.size(10.dp)
-                                    )
-                                }
-                            }
-                        } else {
-                            GalleryIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(18.dp))
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = showShutterAdjustButtons,
-                        enter = fadeIn(tween(150)),
-                        exit = fadeOut(tween(120))
-                    ) {
-                        val undoInteraction = rememberLiquidInteractionSource()
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .semantics { contentDescription = strUndoCd }
-                                .alpha(if (cameraCanUndo) 1f else 0.36f)
-                                .liquidGlassButton(
-                                    cornerRadius = 50.dp,
-                                    selected = false,
-                                    tintColor = Color(0xFF0A0C10),
-                                    tintAlpha = if (cameraCanUndo) 0.22f else 0.12f,
-                                    interactionSource = undoInteraction,
-                                    shape = CircleShape
-                                )
-                                .combinedClickable(
-                                    enabled = cameraCanUndo || cameraCanRedo,
-                                    interactionSource = undoInteraction,
-                                    indication = null,
-                                    onClick = {
-                                        if (cameraHistoryIdx > 0) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            cameraHistoryIdx -= 1
-                                            cameraUndoHistory.getOrNull(cameraHistoryIdx)?.let { snap ->
-                                                applyCameraSnapshot(snap)
-                                                showStatus(context.getString(R.string.status_undone))
-                                            }
-                                        }
-                                    },
-                                    onLongClick = {
-                                        if (cameraHistoryIdx >= 0 && cameraHistoryIdx < cameraUndoHistory.lastIndex) {
-                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                            cameraHistoryIdx += 1
-                                            cameraUndoHistory.getOrNull(cameraHistoryIdx)?.let { snap ->
-                                                applyCameraSnapshot(snap)
-                                                showStatus(context.getString(R.string.status_redone))
-                                            }
-                                        }
-                                    }
-                                ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            LrUndoIcon(tint = Color.White, modifier = Modifier.size(16.dp))
-                        }
-                    }
-                }
-
-                // Orta: Profesyonel çift halkalı deklanşör / Kırmızı Video Kayıt düğmesi (62dp)
+            val renderShutterButton: @Composable () -> Unit = {
                 val innerSize by animateDpAsState(
                     targetValue = when {
                         isRecordingVideo -> 24.dp
@@ -7338,114 +7032,621 @@ fun CameraScreen(
                         }
                     }
                 }
+            }
 
-                // Sağ bölge: Deklanşörün hemen sağında 38dp Liquid Glass Sıfırla (↺) + Dışta 44dp Ön/Arka Kamera
-                Row(
+            val renderGalleryButton: @Composable () -> Unit = {
+                Box(
                     modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .size(44.dp)
+                        .semantics { contentDescription = strGalleryCd }
+                        .clip(CircleShape)
+                        .background(LightroomTokens.SubtleSurface)
+                        .border(1.dp, LightroomTokens.ButtonBorder, CircleShape)
+                        .combinedClickable(
+                            enabled = !isRecordingVideo && !isFinalizingVideo,
+                            onClick = {
+                                if (lastCapturedIsVideo && lastCapturedUri != null) {
+                                    if (!openGallerySafely(context, lastCapturedUri)) {
+                                        showStatus(context.getString(R.string.status_gallery_open_failed))
+                                    }
+                                } else {
+                                    studioPhotoUri = lastCapturedUri
+                                    studioPhotoNonce++
+                                    isStudioMode = true
+                                }
+                            },
+                            onLongClick = {
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                if (!openGallerySafely(context, lastCapturedUri)) {
+                                    showStatus(context.getString(R.string.status_gallery_open_failed))
+                                }
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    androidx.compose.animation.AnimatedVisibility(
-                        visible = showShutterAdjustButtons,
-                        enter = fadeIn(tween(150)),
-                        exit = fadeOut(tween(120))
-                    ) {
-                        val resetInteraction = rememberLiquidInteractionSource()
-                        Box(
-                            modifier = Modifier
-                                .size(38.dp)
-                                .semantics { contentDescription = strResetAllCd }
-                                .alpha(if (cameraCanResetNow) 1f else 0.36f)
-                                .liquidGlassButton(
-                                    cornerRadius = 50.dp,
-                                    selected = cameraCanResetNow,
-                                    accentColor = LightroomTokens.Destructive,
-                                    tintColor = Color(0xFF0A0C10),
-                                    tintAlpha = if (cameraCanResetNow) 0.42f else 0.12f,
-                                    interactionSource = resetInteraction,
-                                    shape = CircleShape
+                    val thumb = lastCapturedThumb
+                    if (thumb != null) {
+                        Image(
+                            bitmap = thumb,
+                            contentDescription = strGalleryCd,
+                            contentScale = ContentScale.Crop,
+                            modifier = Modifier.fillMaxSize().clip(CircleShape)
+                        )
+                        if (lastCapturedIsVideo) {
+                            Box(
+                                modifier = Modifier
+                                    .size(20.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xAA000000)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                LrPlayPauseIcon(
+                                    isPlaying = false,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(10.dp)
                                 )
-                                .clickable(
-                                    enabled = cameraCanResetNow,
-                                    interactionSource = resetInteraction,
-                                    indication = null
-                                ) {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    performCameraResetAll()
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            ResetIcon(
-                                tint = if (cameraCanResetNow) Color.White else LightroomTokens.TextPrimary,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(modifier = Modifier.weight(1f))
-
-                    if (hasFrontCamera) {
-                        val flipInteraction = rememberLiquidInteractionSource()
-                        Box(
-                            modifier = Modifier
-                                .size(44.dp)
-                                .semantics { contentDescription = strFlipCameraCd }
-                                .liquidGlassButton(
-                                    cornerRadius = 50.dp,
-                                    selected = useFrontCamera,
-                                    accentColor = LightroomTokens.AccentBlue,
-                                    tintColor = Color(0xFF0A0C10),
-                                    tintAlpha = if (useFrontCamera) 0.65f else 0.16f,
-                                    interactionSource = flipInteraction,
-                                    shape = CircleShape
-                                )
-                                .clickable(
-                                    enabled = cameraReady && !isRecordingVideo && !isFinalizingVideo,
-                                    interactionSource = flipInteraction,
-                                    indication = null
-                                ) {
-                                    useFrontCamera = !useFrontCamera
-                                    holder.useFrontCamera = useFrontCamera
-                                    holder.hasRealAutoTransform = false
-                                    holder.lastAutoColorTransform = null
-                                    holder.hasRealHardwareGains = false
-                                    holder.lastAwbState = CaptureResult.CONTROL_AWB_STATE_INACTIVE
-                                    if (experienceMode == ExperienceMode.PRO && !isAutoMode) {
-                                        isAutoMode = true
-                                        pendingProAutoSeed = true
-                                    }
-                                    manualFocusActive = false
-                                    holder.manualFocusActive = false
-                                    holder.selectedResolution = null
-                                    holder.previewFallbackLevel = 0
-                                    zoomRatio = 1f
-                                    holder.currentZoomRatio = 1f
-                                    if (useFrontCamera && flashMode != FlashMode.OFF) {
-                                        flashMode = FlashMode.OFF
-                                        holder.flashMode = FlashMode.OFF
-                                    }
-                                    showStatus(
-                                        context.getString(
-                                            if (useFrontCamera) R.string.status_camera_front
-                                            else R.string.status_camera_back
-                                        )
-                                    )
-                                    cameraHandler.post { closeCameraInternal(releaseReader = true) }
-                                    surfaceGeneration += 1
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            FlipCameraIcon(
-                                tint = Color.White,
-                                modifier = Modifier.size(19.dp)
-                            )
+                            }
                         }
                     } else {
-                        Spacer(modifier = Modifier.size(44.dp))
+                        GalleryIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(18.dp))
                     }
                 }
-        }
+            }
+
+            val renderUndoButton: @Composable () -> Unit = {
+                val undoInteraction = rememberLiquidInteractionSource()
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .semantics { contentDescription = strUndoCd }
+                        .alpha(if (cameraCanUndo) 1f else 0.36f)
+                        .liquidGlassButton(
+                            cornerRadius = 50.dp,
+                            selected = false,
+                            tintColor = Color(0xFF0A0C10),
+                            tintAlpha = if (cameraCanUndo) 0.22f else 0.12f,
+                            interactionSource = undoInteraction,
+                            shape = CircleShape
+                        )
+                        .combinedClickable(
+                            enabled = cameraCanUndo || cameraCanRedo,
+                            interactionSource = undoInteraction,
+                            indication = null,
+                            onClick = {
+                                if (cameraHistoryIdx > 0) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    cameraHistoryIdx -= 1
+                                    cameraUndoHistory.getOrNull(cameraHistoryIdx)?.let { snap ->
+                                        applyCameraSnapshot(snap)
+                                        showStatus(context.getString(R.string.status_undone))
+                                    }
+                                }
+                            },
+                            onLongClick = {
+                                if (cameraHistoryIdx >= 0 && cameraHistoryIdx < cameraUndoHistory.lastIndex) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    cameraHistoryIdx += 1
+                                    cameraUndoHistory.getOrNull(cameraHistoryIdx)?.let { snap ->
+                                        applyCameraSnapshot(snap)
+                                        showStatus(context.getString(R.string.status_redone))
+                                    }
+                                }
+                            }
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    LrUndoIcon(tint = Color.White, modifier = Modifier.size(16.dp))
+                }
+            }
+
+            val renderResetButton: @Composable () -> Unit = {
+                val resetInteraction = rememberLiquidInteractionSource()
+                Box(
+                    modifier = Modifier
+                        .size(38.dp)
+                        .semantics { contentDescription = strResetAllCd }
+                        .alpha(if (cameraCanResetNow) 1f else 0.36f)
+                        .liquidGlassButton(
+                            cornerRadius = 50.dp,
+                            selected = cameraCanResetNow,
+                            accentColor = LightroomTokens.Destructive,
+                            tintColor = Color(0xFF0A0C10),
+                            tintAlpha = if (cameraCanResetNow) 0.42f else 0.12f,
+                            interactionSource = resetInteraction,
+                            shape = CircleShape
+                        )
+                        .clickable(
+                            enabled = cameraCanResetNow,
+                            interactionSource = resetInteraction,
+                            indication = null
+                        ) {
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                            performCameraResetAll()
+                        },
+                    contentAlignment = Alignment.Center
+                ) {
+                    ResetIcon(
+                        tint = if (cameraCanResetNow) Color.White else LightroomTokens.TextPrimary,
+                        modifier = Modifier.size(15.dp)
+                    )
+                }
+            }
+
+            val renderFlipCameraButton: @Composable () -> Unit = {
+                if (hasFrontCamera) {
+                    val flipInteraction = rememberLiquidInteractionSource()
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .semantics { contentDescription = strFlipCameraCd }
+                            .liquidGlassButton(
+                                cornerRadius = 50.dp,
+                                selected = useFrontCamera,
+                                accentColor = LightroomTokens.AccentBlue,
+                                tintColor = Color(0xFF0A0C10),
+                                tintAlpha = if (useFrontCamera) 0.65f else 0.16f,
+                                interactionSource = flipInteraction,
+                                shape = CircleShape
+                            )
+                            .clickable(
+                                enabled = cameraReady && !isRecordingVideo && !isFinalizingVideo,
+                                interactionSource = flipInteraction,
+                                indication = null
+                            ) {
+                                useFrontCamera = !useFrontCamera
+                                holder.useFrontCamera = useFrontCamera
+                                holder.hasRealAutoTransform = false
+                                holder.lastAutoColorTransform = null
+                                holder.hasRealHardwareGains = false
+                                holder.lastAwbState = CaptureResult.CONTROL_AWB_STATE_INACTIVE
+                                if (experienceMode == ExperienceMode.PRO && !isAutoMode) {
+                                    isAutoMode = true
+                                    pendingProAutoSeed = true
+                                }
+                                manualFocusActive = false
+                                holder.manualFocusActive = false
+                                holder.selectedResolution = null
+                                holder.previewFallbackLevel = 0
+                                zoomRatio = 1f
+                                holder.currentZoomRatio = 1f
+                                if (useFrontCamera && flashMode != FlashMode.OFF) {
+                                    flashMode = FlashMode.OFF
+                                    holder.flashMode = FlashMode.OFF
+                                }
+                                showStatus(
+                                    context.getString(
+                                        if (useFrontCamera) R.string.status_camera_front
+                                        else R.string.status_camera_back
+                                    )
+                                )
+                                cameraHandler.post { closeCameraInternal(releaseReader = true) }
+                                surfaceGeneration += 1
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        FlipCameraIcon(
+                            tint = Color.White,
+                            modifier = Modifier.size(19.dp)
+                        )
+                    }
+                } else {
+                    Spacer(modifier = Modifier.size(44.dp))
+                }
+            }
+
+            val renderVideoToggleChip: @Composable () -> Unit = {
+                val videoBtnInteraction = rememberLiquidInteractionSource()
+                Row(
+                    modifier = Modifier
+                        .liquidGlassButton(
+                            cornerRadius = 50.dp,
+                            selected = isVideoMode,
+                            accentColor = LightroomTokens.Destructive,
+                            tintColor = Color(0xFF141B28),
+                            tintAlpha = if (isVideoMode) 0.72f else 0.24f,
+                            interactionSource = videoBtnInteraction
+                        )
+                        .clickable(
+                            enabled = !isRecordingVideo && !isFinalizingVideo,
+                            interactionSource = videoBtnInteraction,
+                            indication = null
+                        ) {
+                            switchCaptureMode(wantVideo = !isVideoMode)
+                        }
+                        .padding(horizontal = 11.dp, vertical = 4.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(5.dp)
+                            .clip(CircleShape)
+                            .background(if (isVideoMode) Color.White else LightroomTokens.Destructive)
+                    )
+                    Text(
+                        text = stringResource(R.string.capture_mode_video).uppercase(appLocale),
+                        color = if (isVideoMode) Color.White else LightroomTokens.TextSecondary,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        letterSpacing = 0.4.sp,
+                        maxLines = 1
+                    )
+                }
+            }
+
+            val renderModeItem: @Composable (ExperienceMode, String) -> Unit = { mode, label ->
+                val isSel = experienceMode == mode
+                val indicatorWidth by animateDpAsState(
+                    targetValue = if (isSel) 18.dp else 0.dp,
+                    animationSpec = SpectraMotion.panelSizeSpring(),
+                    label = "modeIndW"
+                )
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(6.dp))
+                        .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
+                            if (experienceMode != mode) {
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                isDeckCollapsed = true
+                                isColorSubPanelOpen = false
+                                switchExperienceMode(mode, announce = true)
+                            }
+                        }
+                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = label.uppercase(appLocale),
+                        color = if (isSel) Color.White else LightroomTokens.TextMuted,
+                        fontSize = 10.sp,
+                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+                        letterSpacing = 0.5.sp,
+                        maxLines = 1
+                    )
+                    Box(
+                        modifier = Modifier
+                            .width(indicatorWidth)
+                            .height(1.8.dp)
+                            .clip(RoundedCornerShape(1.dp))
+                            .background(if (isSel) LightroomTokens.AccentBlue else Color.Transparent)
+                    )
+                }
+            }
+
+            if (isExpandedLandscape) {
+                Row(modifier = Modifier.fillMaxSize()) {
+                    cameraViewfinderArea(Modifier.weight(1f).fillMaxHeight())
+                    Box(
+                        modifier = Modifier
+                            .width(1.dp)
+                            .fillMaxHeight()
+                            .background(LightroomTokens.Hairline)
+                    )
+                    Column(
+                        modifier = Modifier
+                            .width(116.dp)
+                            .fillMaxHeight()
+                            .background(LightroomTokens.CanvasBlack)
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 6.dp, vertical = 10.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            if (!isRecordingVideo && !isFinalizingVideo) {
+                                renderModeItem(ExperienceMode.COLOR_SWAP, stringResource(R.string.mode_color_swap_short))
+                                renderModeItem(ExperienceMode.AESTHETIC, strModeCameraShort)
+                                renderModeItem(ExperienceMode.PRO, strModePro)
+                                renderVideoToggleChip()
+                            }
+                            if (isVideoMode) {
+                                val resInteraction = rememberLiquidInteractionSource()
+                                Box(
+                                    modifier = Modifier
+                                        .liquidGlassButton(
+                                            cornerRadius = 50.dp,
+                                            selected = is4kActive,
+                                            accentColor = LightroomTokens.AccentBlue,
+                                            tintAlpha = if (is4kActive) 0.62f else 0.24f,
+                                            interactionSource = resInteraction
+                                        )
+                                        .clickable(
+                                            enabled = supports4kVideo && !isRecordingVideo && !isFinalizingVideo,
+                                            interactionSource = resInteraction,
+                                            indication = null
+                                        ) { toggleVideoQuality() }
+                                        .padding(horizontal = 9.dp, vertical = 3.5.dp)
+                                ) {
+                                    Text(
+                                        text = if (is4kActive) "4K" else "1080p",
+                                        color = Color.White,
+                                        fontSize = 9.5.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                if (supportsHevcVideo) {
+                                    val codecInteraction = rememberLiquidInteractionSource()
+                                    Box(
+                                        modifier = Modifier
+                                            .liquidGlassButton(
+                                                cornerRadius = 50.dp,
+                                                selected = isHevcActive,
+                                                accentColor = LightroomTokens.AccentBlue,
+                                                tintAlpha = if (isHevcActive) 0.62f else 0.24f,
+                                                interactionSource = codecInteraction
+                                            )
+                                            .clickable(
+                                                enabled = !isRecordingVideo && !isFinalizingVideo,
+                                                interactionSource = codecInteraction,
+                                                indication = null
+                                            ) { toggleVideoCodec() }
+                                            .padding(horizontal = 9.dp, vertical = 3.5.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isHevcActive) "HEVC" else "H.264",
+                                            color = if (isHevcActive) Color.White else LightroomTokens.TextSecondary,
+                                            fontSize = 9.5.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        Column(
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            renderFlipCameraButton()
+                            renderShutterButton()
+                            if (showShutterAdjustButtons) {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    renderUndoButton()
+                                    renderResetButton()
+                                }
+                            }
+                            renderGalleryButton()
+                        }
+                    }
+                }
+            } else {
+                Column(modifier = Modifier.fillMaxSize()) {
+                    cameraViewfinderArea(Modifier.weight(1f).fillMaxWidth())
+
+                    // 3) ULTRA-KOMPAKT ALT DEKLANŞÖR DOCK: Tek satır [Modlar │ Video] + Kompakt Deklanşör
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(LightroomTokens.CanvasBlack)
+                            .padding(top = 2.dp, bottom = 4.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
+                        // Video teknik micro-şeridi: YALNIZCA Video modundayken yumuşak animasyonla açılır (Foto modunda 0dp!)
+                        AnimatedVisibility(
+                            visible = isVideoMode,
+                            enter = expandVertically(
+                                expandFrom = Alignment.Bottom,
+                                animationSpec = SpectraMotion.panelSizeSpring()
+                            ) + fadeIn(tween(SpectraMotion.PanelFadeInMs)),
+                            exit = shrinkVertically(
+                                shrinkTowards = Alignment.Bottom,
+                                animationSpec = SpectraMotion.fastEaseTween(140)
+                            ) + fadeOut(tween(SpectraMotion.PanelFadeOutMs))
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 14.dp),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                val resInteraction = rememberLiquidInteractionSource()
+                                Box(
+                                    modifier = Modifier
+                                        .liquidGlassButton(
+                                            cornerRadius = 50.dp,
+                                            selected = is4kActive,
+                                            accentColor = LightroomTokens.AccentBlue,
+                                            tintAlpha = if (is4kActive) 0.62f else 0.24f,
+                                            interactionSource = resInteraction
+                                        )
+                                        .clickable(
+                                            enabled = supports4kVideo && !isRecordingVideo && !isFinalizingVideo,
+                                            interactionSource = resInteraction,
+                                            indication = null
+                                        ) {
+                                            toggleVideoQuality()
+                                        }
+                                        .padding(horizontal = 9.dp, vertical = 3.5.dp)
+                                ) {
+                                    Text(
+                                        text = if (is4kActive) "4K" else "1080p",
+                                        color = Color.White,
+                                        fontSize = 9.5.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                                if (supportsHevcVideo) {
+                                    val codecInteraction = rememberLiquidInteractionSource()
+                                    Box(
+                                        modifier = Modifier
+                                            .liquidGlassButton(
+                                                cornerRadius = 50.dp,
+                                                selected = isHevcActive,
+                                                accentColor = LightroomTokens.AccentBlue,
+                                                tintAlpha = if (isHevcActive) 0.62f else 0.24f,
+                                                interactionSource = codecInteraction
+                                            )
+                                            .clickable(
+                                                enabled = !isRecordingVideo && !isFinalizingVideo,
+                                                interactionSource = codecInteraction,
+                                                indication = null
+                                            ) {
+                                                toggleVideoCodec()
+                                            }
+                                            .padding(horizontal = 9.dp, vertical = 3.5.dp)
+                                    ) {
+                                        Text(
+                                            text = if (isHevcActive) "HEVC" else "H.264",
+                                            color = if (isHevcActive) Color.White else LightroomTokens.TextSecondary,
+                                            fontSize = 9.5.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                                if (supportedVideoFpsOptions.size > 1) {
+                                    val isNonDefaultFps = videoFps != VideoFpsOption.FPS_30
+                                    val fpsInteraction = rememberLiquidInteractionSource()
+                                    Box(
+                                        modifier = Modifier
+                                            .liquidGlassButton(
+                                                cornerRadius = 50.dp,
+                                                selected = isNonDefaultFps,
+                                                accentColor = LightroomTokens.AccentBlue,
+                                                tintAlpha = if (isNonDefaultFps) 0.62f else 0.24f,
+                                                interactionSource = fpsInteraction
+                                            )
+                                            .clickable(
+                                                enabled = !isRecordingVideo && !isFinalizingVideo,
+                                                interactionSource = fpsInteraction,
+                                                indication = null
+                                            ) {
+                                                toggleVideoFps()
+                                            }
+                                            .padding(horizontal = 9.dp, vertical = 3.5.dp)
+                                    ) {
+                                        Text(
+                                            text = videoFps.label,
+                                            color = if (isNonDefaultFps) Color.White else LightroomTokens.TextSecondary,
+                                            fontSize = 9.5.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
+                                val micInteraction = rememberLiquidInteractionSource()
+                                Box(
+                                    modifier = Modifier
+                                        .liquidGlassButton(
+                                            cornerRadius = 50.dp,
+                                            selected = videoMicEnabled,
+                                            accentColor = LightroomTokens.AccentBlue,
+                                            tintAlpha = if (videoMicEnabled) 0.62f else 0.24f,
+                                            interactionSource = micInteraction
+                                        )
+                                        .clickable(
+                                            enabled = !isRecordingVideo && !isFinalizingVideo,
+                                            interactionSource = micInteraction,
+                                            indication = null
+                                        ) {
+                                            videoMicEnabled = !videoMicEnabled
+                                            showStatus(
+                                                context.getString(
+                                                    if (videoMicEnabled) R.string.status_video_mic_on else R.string.status_video_mic_off
+                                                )
+                                            )
+                                        }
+                                        .padding(horizontal = 9.dp, vertical = 3.5.dp)
+                                ) {
+                                    Text(
+                                        text = stringResource(if (videoMicEnabled) R.string.video_mic_on else R.string.video_mic_off),
+                                        color = if (videoMicEnabled) Color.White else LightroomTokens.TextSecondary,
+                                        fontSize = 9.5.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                }
+                            }
+                        }
+
+                        // TEK SATIRLI KOMPAKT MOD + FOTO/VİDEO ŞERİDİ (ayrı Foto/Video satırı tamamen kaldırıldı!)
+                        if (!isRecordingVideo && !isFinalizingVideo) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp),
+                                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                renderModeItem(ExperienceMode.COLOR_SWAP, stringResource(R.string.mode_color_swap_short))
+                                renderModeItem(ExperienceMode.AESTHETIC, strModeCameraShort)
+                                renderModeItem(ExperienceMode.PRO, strModePro)
+
+                                // İnce dikey ayırıcı
+                                Box(
+                                    modifier = Modifier
+                                        .width(0.8.dp)
+                                        .height(12.dp)
+                                        .background(LightroomTokens.Hairline)
+                                )
+
+                                // Kompakt iOS 26 Liquid Glass tek tuş Video / Foto geçişi
+                                renderVideoToggleChip()
+                            }
+                        }
+
+                        // DEKLANŞÖR SATIRI: Sol [ (🖼 Galeri) · (↶ Geri Al) ] · Orta (( ● Deklanşör )) · Sağ [ (↺ Sıfırla) · (🔄 Kamera) ]
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 20.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            // Sol bölge: Dışta 44dp Galeri/Stüdyo + Deklanşörün hemen solunda 38dp Liquid Glass Geri Al (↶)
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(end = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                renderGalleryButton()
+
+                                Spacer(modifier = Modifier.weight(1f))
+
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = showShutterAdjustButtons,
+                                    enter = fadeIn(tween(150)),
+                                    exit = fadeOut(tween(120))
+                                ) {
+                                    renderUndoButton()
+                                }
+                            }
+
+                            // Orta: Profesyonel çift halkalı deklanşör / Kırmızı Video Kayıt düğmesi (62dp)
+                            renderShutterButton()
+
+                            // Sağ bölge: Deklanşörün hemen sağında 38dp Liquid Glass Sıfırla (↺) + Dışta 44dp Ön/Arka Kamera
+                            Row(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .padding(start = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                androidx.compose.animation.AnimatedVisibility(
+                                    visible = showShutterAdjustButtons,
+                                    enter = fadeIn(tween(150)),
+                                    exit = fadeOut(tween(120))
+                                ) {
+                                    renderResetButton()
+                                }
+
+                                Spacer(modifier = Modifier.weight(1f))
+
+                                renderFlipCameraButton()
+                            }
+                        }
+                    }
+                }
+            }
         }
     }
 

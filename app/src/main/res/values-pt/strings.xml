@@ -386,6 +386,8 @@
     <string name="video_studio_exporting">Renderizando MP4 colorido…</string>
     <string name="action_cancel">Cancelar</string>
     <string name="action_reset">Redefinir</string>
+    <string name="action_undo">Desfazer</string>
+    <string name="action_redo">Refazer</string>
     <string name="curve_preset_cross">Cruzado</string>
     <string name="curve_preset_high_key">High Key</string>
     <string name="curve_preset_linear">Linear</string>

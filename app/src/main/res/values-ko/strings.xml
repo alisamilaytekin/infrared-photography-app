@@ -386,6 +386,8 @@
     <string name="video_studio_exporting">보정된 MP4 렌더링 중…</string>
     <string name="action_cancel">취소</string>
     <string name="action_reset">초기화</string>
+    <string name="action_undo">실행 취소</string>
+    <string name="action_redo">다시 실행</string>
     <string name="curve_preset_cross">크로스</string>
     <string name="curve_preset_high_key">하이키</string>
     <string name="curve_preset_linear">선형</string>

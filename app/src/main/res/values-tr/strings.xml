@@ -386,6 +386,8 @@
     <string name="video_studio_exporting">Renklenmiş MP4 işleniyor…</string>
     <string name="action_cancel">İptal</string>
     <string name="action_reset">Sıfırla</string>
+    <string name="action_undo">Geri Al</string>
+    <string name="action_redo">İleri Al</string>
     <string name="curve_preset_cross">Çapraz</string>
     <string name="curve_preset_high_key">Aydınlık</string>
     <string name="curve_preset_linear">Doğrusal</string>

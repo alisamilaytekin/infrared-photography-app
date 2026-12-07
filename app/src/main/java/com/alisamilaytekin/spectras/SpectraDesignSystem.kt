@@ -51,6 +51,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -1031,6 +1032,126 @@ internal fun LrPlayPauseIcon(isPlaying: Boolean, tint: Color, modifier: Modifier
                 close()
             }
             drawPath(tri, tint)
+        }
+    }
+}
+
+/**
+ * Compact bottom-pinned Undo (↶), Redo (↷), and Reset (↺) action strip displayed consistently
+ * in the lower thumb zone while making adjustments in both Live Camera and Photo Studio.
+ */
+@Composable
+internal fun PinnedAdjustActionBar(
+    canUndo: Boolean,
+    canRedo: Boolean,
+    canReset: Boolean,
+    onUndo: () -> Unit,
+    onRedo: () -> Unit,
+    onReset: () -> Unit,
+    useGlassCapsule: Boolean = false,
+    visibility: Float = 1f,
+    modifier: Modifier = Modifier
+) {
+    val haptic = LocalHapticFeedback.current
+    val undoTint = if (canUndo) LightroomTokens.TextPrimary else LightroomTokens.TextPrimary.copy(alpha = 0.34f)
+    val redoTint = if (canRedo) LightroomTokens.TextPrimary else LightroomTokens.TextPrimary.copy(alpha = 0.32f)
+    val resetTint = if (canReset) LightroomTokens.Destructive else LightroomTokens.TextPrimary.copy(alpha = 0.34f)
+
+    val containerMod = if (useGlassCapsule) {
+        modifier
+            .fillMaxWidth()
+            .liquidGlassPanel(
+                cornerRadius = 50.dp,
+                tintColor = Color(0xFF0A0C10),
+                tintAlpha = 0.18f,
+                visibility = visibility,
+                elevated = true,
+                blurRadius = 2.5.dp,
+                refractStrength = 26.dp
+            )
+            .alpha(visibility)
+            .padding(horizontal = 8.dp, vertical = 4.dp)
+    } else {
+        modifier
+            .fillMaxWidth()
+            .alpha(visibility)
+            .padding(horizontal = 14.dp, vertical = 5.dp)
+    }
+
+    Row(
+        modifier = containerMod,
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Row(
+                modifier = Modifier
+                    .height(30.dp)
+                    .clip(RoundedCornerShape(50))
+                    .background(
+                        if (canUndo) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.04f)
+                    )
+                    .clickable(enabled = canUndo) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onUndo()
+                    }
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                LrUndoIcon(tint = undoTint, modifier = Modifier.size(15.dp))
+                Text(
+                    text = stringResource(R.string.action_undo),
+                    color = undoTint,
+                    fontSize = 11.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1
+                )
+            }
+
+            Box(
+                modifier = Modifier
+                    .size(30.dp)
+                    .clip(CircleShape)
+                    .background(
+                        if (canRedo) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.04f)
+                    )
+                    .clickable(enabled = canRedo) {
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        onRedo()
+                    },
+                contentAlignment = Alignment.Center
+            ) {
+                LrRedoIcon(tint = redoTint, modifier = Modifier.size(15.dp))
+            }
+        }
+
+        Row(
+            modifier = Modifier
+                .height(30.dp)
+                .clip(RoundedCornerShape(50))
+                .background(
+                    if (canReset) LightroomTokens.Destructive.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.04f)
+                )
+                .clickable(enabled = canReset) {
+                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    onReset()
+                }
+                .padding(horizontal = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
+        ) {
+            ResetIcon(tint = resetTint, modifier = Modifier.size(13.5.dp))
+            Text(
+                text = stringResource(R.string.action_reset),
+                color = resetTint,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.SemiBold,
+                maxLines = 1
+            )
         }
     }
 }

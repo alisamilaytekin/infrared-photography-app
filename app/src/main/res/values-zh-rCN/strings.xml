@@ -386,6 +386,8 @@
     <string name="video_studio_exporting">正在渲染调色 MP4…</string>
     <string name="action_cancel">取消</string>
     <string name="action_reset">重置</string>
+    <string name="action_undo">撤销</string>
+    <string name="action_redo">重做</string>
     <string name="curve_preset_cross">交叉冲印</string>
     <string name="curve_preset_high_key">高调</string>
     <string name="curve_preset_linear">线性</string>

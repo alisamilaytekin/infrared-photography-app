@@ -386,6 +386,8 @@
     <string name="video_studio_exporting">Rendu MP4 étalonné…</string>
     <string name="action_cancel">Annuler</string>
     <string name="action_reset">Réinitialiser</string>
+    <string name="action_undo">Annuler</string>
+    <string name="action_redo">Rétablir</string>
     <string name="curve_preset_cross">Croisé</string>
     <string name="curve_preset_high_key">High Key</string>
     <string name="curve_preset_linear">Linéaire</string>

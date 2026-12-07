@@ -386,6 +386,8 @@
     <string name="video_studio_exporting">Farbkorrigiertes MP4 wird gerendert…</string>
     <string name="action_cancel">Abbrechen</string>
     <string name="action_reset">Zurücksetzen</string>
+    <string name="action_undo">Rückgängig</string>
+    <string name="action_redo">Wiederholen</string>
     <string name="curve_preset_cross">Cross</string>
     <string name="curve_preset_high_key">High Key</string>
     <string name="curve_preset_linear">Linear</string>

@@ -386,6 +386,8 @@
     <string name="video_studio_exporting">Рендеринг MP4 с цветокоррекцией…</string>
     <string name="action_cancel">Отмена</string>
     <string name="action_reset">Сброс</string>
+    <string name="action_undo">Отменить</string>
+    <string name="action_redo">Повторить</string>
     <string name="curve_preset_cross">Кросс</string>
     <string name="curve_preset_high_key">Высокий ключ</string>
     <string name="curve_preset_linear">Линейная</string>

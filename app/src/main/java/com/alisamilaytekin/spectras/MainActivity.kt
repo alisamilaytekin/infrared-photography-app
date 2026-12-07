@@ -4536,6 +4536,27 @@ internal fun openGallerySafely(context: Context, lastUri: Uri?): Boolean {
     return false
 }
 
+private data class CameraAdjustSnapshot(
+    val kelvinValue: Float,
+    val tintValue: Float,
+    val exposureEvIndex: Int,
+    val manualExposureActive: Boolean,
+    val manualIso: Int,
+    val manualShutterNs: Long,
+    val aeLockEnabled: Boolean,
+    val saturationValue: Float,
+    val contrastValue: Float,
+    val channelSwapEnabled: Boolean,
+    val targetedColorConfig: TargetedColorConfig,
+    val colorBandsConfig: ColorBandsConfig,
+    val activeLookGrade: LookGradeParams,
+    val selectedAestheticPreset: CameraPreset,
+    val aestheticFilterStrength: Float,
+    val activeLut: CubeLutData?,
+    val lutIntensity: Float,
+    val meteringMode: ExposureMeteringMode
+)
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 fun CameraScreen(
@@ -7577,6 +7598,123 @@ fun CameraScreen(
     val isEffectivelyScrubbing = isAnySliderDragging || cameraScrubController.isScrubbing
     val latestScrubbing by rememberUpdatedState(isEffectivelyScrubbing)
 
+    // Canlı Kamera 30 adımlı Geri Al / İleri Al geçmişi (slider sürüklemesi bitince tek adım kaydeder)
+    val cameraUndoHistory = remember { mutableStateListOf<CameraAdjustSnapshot>() }
+    var cameraHistoryIdx by remember { mutableIntStateOf(-1) }
+    var skipNextCameraHistoryPush by remember { mutableStateOf(false) }
+
+    val currentCameraSnapshot = remember(
+        kelvinValue, tintValue, exposureEvIndex, manualExposureActive, manualIso, manualShutterNs,
+        aeLockEnabled, saturationValue, contrastValue, channelSwapEnabled, targetedColorConfig,
+        colorBandsConfig, activeLookGrade, selectedAestheticPreset, aestheticFilterStrength,
+        activeLut, lutIntensity, meteringMode
+    ) {
+        CameraAdjustSnapshot(
+            kelvinValue = kelvinValue,
+            tintValue = tintValue,
+            exposureEvIndex = exposureEvIndex,
+            manualExposureActive = manualExposureActive,
+            manualIso = manualIso,
+            manualShutterNs = manualShutterNs,
+            aeLockEnabled = aeLockEnabled,
+            saturationValue = saturationValue,
+            contrastValue = contrastValue,
+            channelSwapEnabled = channelSwapEnabled,
+            targetedColorConfig = targetedColorConfig,
+            colorBandsConfig = colorBandsConfig,
+            activeLookGrade = activeLookGrade,
+            selectedAestheticPreset = selectedAestheticPreset,
+            aestheticFilterStrength = aestheticFilterStrength,
+            activeLut = activeLut,
+            lutIntensity = lutIntensity,
+            meteringMode = meteringMode
+        )
+    }
+
+    LaunchedEffect(experienceMode) {
+        cameraUndoHistory.clear()
+        cameraUndoHistory.add(currentCameraSnapshot)
+        cameraHistoryIdx = 0
+        skipNextCameraHistoryPush = false
+    }
+
+    LaunchedEffect(currentCameraSnapshot, isEffectivelyScrubbing) {
+        if (isEffectivelyScrubbing) return@LaunchedEffect
+        delay(120L)
+        if (skipNextCameraHistoryPush) {
+            skipNextCameraHistoryPush = false
+            return@LaunchedEffect
+        }
+        val cur = cameraUndoHistory.getOrNull(cameraHistoryIdx)
+        if (cur == currentCameraSnapshot) return@LaunchedEffect
+        while (cameraUndoHistory.size > cameraHistoryIdx + 1) {
+            cameraUndoHistory.removeAt(cameraUndoHistory.lastIndex)
+        }
+        cameraUndoHistory.add(currentCameraSnapshot)
+        if (cameraUndoHistory.size > 30) {
+            cameraUndoHistory.removeAt(0)
+        }
+        cameraHistoryIdx = cameraUndoHistory.lastIndex
+    }
+
+    fun applyCameraSnapshot(snap: CameraAdjustSnapshot) {
+        skipNextCameraHistoryPush = true
+        kelvinValue = snap.kelvinValue
+        tintValue = snap.tintValue
+        exposureEvIndex = snap.exposureEvIndex
+        manualExposureActive = snap.manualExposureActive
+        manualIso = snap.manualIso
+        manualShutterNs = snap.manualShutterNs
+        aeLockEnabled = snap.aeLockEnabled
+        saturationValue = snap.saturationValue
+        contrastValue = snap.contrastValue
+        channelSwapEnabled = snap.channelSwapEnabled
+        targetedColorConfig = snap.targetedColorConfig
+        colorBandsConfig = snap.colorBandsConfig
+        activeLookGrade = snap.activeLookGrade
+        selectedAestheticPreset = snap.selectedAestheticPreset
+        aestheticFilterStrength = snap.aestheticFilterStrength
+        activeLut = snap.activeLut
+        lutIntensity = snap.lutIntensity
+        meteringMode = snap.meteringMode
+        updatePreviewSettings()
+    }
+
+    fun performCameraResetAll() {
+        kelvinValue = liveAutoKelvin.coerceIn(KELVIN_MIN, KELVIN_MAX)
+        tintValue = liveAutoTint.coerceIn(-100f, 100f)
+        exposureEvIndex = 0
+        saturationValue = DEFAULT_SATURATION
+        contrastValue = DEFAULT_CONTRAST
+        channelSwapEnabled = false
+        aeLockEnabled = false
+        selectedAestheticPreset = AESTHETIC_PRESETS.first()
+        activeLookGrade = LookGradeParams()
+        aestheticFilterStrength = 1.0f
+        targetedColorConfig = TargetedColorConfig()
+        colorBandsConfig = ColorBandsConfig()
+        activeLut = null
+        lutIntensity = 1f
+        splitWipeActive = false
+        splitWipePos = 0.50f
+        manualExposureActive = false
+        exposureSubMode = ExposureControlSubMode.AUTO_EV
+        aestheticSubSlider = AestheticSubSlider.STRENGTH
+        isPickerActive = false
+        isColorPipetteActive = false
+        exposureBoxNorm = Offset(0.5f, 0.5f)
+        exposureBoxSizeNorm = MeteringBoxSize.ORTA.norm
+        meteringMode = ExposureMeteringMode.FULL_SCREEN
+        updatePreviewSettings()
+        showStatus(strAllReset)
+    }
+
+    val cameraCanUndo = cameraHistoryIdx > 0
+    val cameraCanRedo = cameraHistoryIdx >= 0 && cameraHistoryIdx < cameraUndoHistory.lastIndex
+    val cameraCanResetNow = hasAnyManualChange ||
+        (experienceMode == ExperienceMode.AESTHETIC && (selectedAestheticPreset.name != "Natural" || activeLookGrade.hasFilmFx || activeLut != null)) ||
+        (experienceMode == ExperienceMode.COLOR_SWAP && (targetedColorConfig.isActive || colorBandsConfig.hasAnyModification))
+
     LaunchedEffect(cameraReady, isStudioMode, textureViewInstance, showExperienceWelcome, showColorSwapShowcase) {
         if (!cameraReady || isStudioMode || showExperienceWelcome || showColorSwapShowcase) {
             cameraBackdropState.publishFrame(null)
@@ -9139,37 +9277,12 @@ fun CameraScreen(
                             }
                         }
 
-                        // Sağ slot: Dinlenme hâlinde SADECE tek bir 36dp kristal Mod Araçları damlası (+ açıkken Filtre/Sıfırla)
+                        // Sağ slot: Dinlenme hâlinde SADECE tek bir 36dp kristal Mod Araçları damlası (+ açıkken ★ Filtreler)
                         Row(
                             modifier = Modifier.weight(1f),
                             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            // Panel açıkken ve değişiklik varsa tek dokunuş Sıfırla damlası
-                            if (showBottomToolsDeck && hasVisibleLookChange) {
-                                val resetDropInteraction = rememberLiquidInteractionSource()
-                                Box(
-                                    modifier = Modifier
-                                        .size(34.dp)
-                                        .semantics { contentDescription = strResetAllCd }
-                                        .liquidGlassButton(
-                                            cornerRadius = 50.dp,
-                                            selected = false,
-                                            tintColor = Color(0xFF0A0C10),
-                                            tintAlpha = 0.14f,
-                                            interactionSource = resetDropInteraction,
-                                            shape = CircleShape
-                                        )
-                                        .clickable(
-                                            interactionSource = resetDropInteraction,
-                                            indication = null
-                                        ) { showResetAllDialog = true },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    ResetIcon(tint = Color.White, modifier = Modifier.size(14.dp))
-                                }
-                            }
-
                             // Pro / Color Swap paneli açıkken 1 dokunuş ★ Filtreler damlası (Estetik modda zaten filtre paneli açılır)
                             if (showBottomToolsDeck && experienceMode != ExperienceMode.AESTHETIC) {
                                 val presetDropInteraction = rememberLiquidInteractionSource()
@@ -11012,6 +11125,46 @@ fun CameraScreen(
                             }
                         }
                     }
+                }
+
+                // SABİT ALT GERİ AL / SIFIRLA ÇUBUĞU (Tüm modlarda ayarlama yapılırken en altta başparmak hizasında sabit!)
+                AnimatedVisibility(
+                    visible = activeDeckKind != CameraDeckKind.NONE,
+                    enter = expandVertically(
+                        expandFrom = Alignment.Bottom,
+                        animationSpec = SpectraMotion.panelSizeSpring()
+                    ) + fadeIn(tween(SpectraMotion.PanelFadeInMs)),
+                    exit = shrinkVertically(
+                        shrinkTowards = Alignment.Bottom,
+                        animationSpec = SpectraMotion.fastEaseTween(140)
+                    ) + fadeOut(tween(SpectraMotion.PanelFadeOutMs))
+                ) {
+                    PinnedAdjustActionBar(
+                        canUndo = cameraCanUndo,
+                        canRedo = cameraCanRedo,
+                        canReset = cameraCanResetNow,
+                        onUndo = {
+                            if (cameraHistoryIdx > 0) {
+                                cameraHistoryIdx -= 1
+                                cameraUndoHistory.getOrNull(cameraHistoryIdx)?.let { snap ->
+                                    applyCameraSnapshot(snap)
+                                    showStatus(context.getString(R.string.status_undone))
+                                }
+                            }
+                        },
+                        onRedo = {
+                            if (cameraHistoryIdx >= 0 && cameraHistoryIdx < cameraUndoHistory.lastIndex) {
+                                cameraHistoryIdx += 1
+                                cameraUndoHistory.getOrNull(cameraHistoryIdx)?.let { snap ->
+                                    applyCameraSnapshot(snap)
+                                    showStatus(context.getString(R.string.status_redone))
+                                }
+                            }
+                        },
+                        onReset = { performCameraResetAll() },
+                        useGlassCapsule = true,
+                        visibility = deckBgAlpha
+                    )
                 }
             }
         }

@@ -1,11 +1,14 @@
 package com.alisamilaytekin.spectras
 
 import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.SizeTransform
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutHorizontally
@@ -148,7 +151,13 @@ internal fun LightroomStudioBottomSheet(
     onSelectPipetteMode: (SmartPipetteMode) -> Unit,
     onMaskPreviewChange: (Boolean) -> Unit,
     onDraggingChange: (Boolean) -> Unit,
-    onStatusMessage: (String) -> Unit
+    onStatusMessage: (String) -> Unit,
+    canUndo: Boolean = false,
+    canRedo: Boolean = false,
+    canReset: Boolean = false,
+    onUndo: () -> Unit = {},
+    onRedo: () -> Unit = {},
+    onResetAll: () -> Unit = {}
 ) {
     val context = LocalContext.current
     val haptic = LocalHapticFeedback.current
@@ -821,6 +830,38 @@ internal fun LightroomStudioBottomSheet(
                     }
                 }
             }
+            }
+        }
+
+        // SABİT ALT GERİ AL / SIFIRLA ŞERİDİ (Ayarlama yapılan tüm Stüdyo sekmelerinde en altta başparmak hizasında sabit!)
+        AnimatedVisibility(
+            visible = sheetRoute != StudioSheetRoute.NONE,
+            enter = expandVertically(
+                expandFrom = Alignment.Bottom,
+                animationSpec = SpectraMotion.panelSizeSpring()
+            ) + fadeIn(tween(SpectraMotion.PanelFadeInMs)),
+            exit = shrinkVertically(
+                shrinkTowards = Alignment.Bottom,
+                animationSpec = SpectraMotion.fastEaseTween(140)
+            ) + fadeOut(tween(SpectraMotion.PanelFadeOutMs))
+        ) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(0.5.dp)
+                        .background(LightroomTokens.Hairline.copy(alpha = 0.25f * ghostChromeAlpha))
+                )
+                PinnedAdjustActionBar(
+                    canUndo = canUndo,
+                    canRedo = canRedo,
+                    canReset = canReset,
+                    onUndo = onUndo,
+                    onRedo = onRedo,
+                    onReset = onResetAll,
+                    useGlassCapsule = false,
+                    visibility = ghostChromeAlpha
+                )
             }
         }
 

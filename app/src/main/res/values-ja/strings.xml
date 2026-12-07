@@ -386,6 +386,8 @@
     <string name="video_studio_exporting">カラーMP4を書き出し中…</string>
     <string name="action_cancel">キャンセル</string>
     <string name="action_reset">リセット</string>
+    <string name="action_undo">元に戻す</string>
+    <string name="action_redo">やり直す</string>
     <string name="curve_preset_cross">クロス</string>
     <string name="curve_preset_high_key">ハイキー</string>
     <string name="curve_preset_linear">リニア</string>

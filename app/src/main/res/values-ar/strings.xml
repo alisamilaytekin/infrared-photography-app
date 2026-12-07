@@ -386,6 +386,8 @@
     <string name="video_studio_exporting">جاري تصدير فيديو MP4…</string>
     <string name="action_cancel">إلغاء</string>
     <string name="action_reset">إعادة ضبط</string>
+    <string name="action_undo">تراجع</string>
+    <string name="action_redo">إعادة</string>
     <string name="curve_preset_cross">معالجة متقاطعة</string>
     <string name="curve_preset_high_key">إضاءة عالية</string>
     <string name="curve_preset_linear">خطي</string>

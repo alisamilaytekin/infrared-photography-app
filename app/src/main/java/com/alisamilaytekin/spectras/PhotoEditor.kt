@@ -3865,7 +3865,33 @@ internal fun PhotoEditorScreen(
                 onSelectPipetteMode = { studioPipetteMode = it },
                 onMaskPreviewChange = { isMaskPreviewActive = it },
                 onDraggingChange = { isAnySliderDragging = it },
-                onStatusMessage = { showEditorStatus(it) }
+                onStatusMessage = { showEditorStatus(it) },
+                canUndo = topCanUndo,
+                canRedo = topCanRedo,
+                canReset = canResetStudio,
+                onUndo = {
+                    undoStack.undo()?.let { snap ->
+                        applyHistorySnapshot(snap)
+                        showEditorStatus(context.getString(R.string.status_undone))
+                    }
+                },
+                onRedo = {
+                    undoStack.redo()?.let { snap ->
+                        applyHistorySnapshot(snap)
+                        showEditorStatus(context.getString(R.string.status_redone))
+                    }
+                },
+                onResetAll = {
+                    editConfig = PhotoEditConfig()
+                    activeLut = null
+                    lutIntensity = 1f
+                    cropConfig = StudioCropConfig()
+                    splitWipeActive = false
+                    activePresetName = null
+                    isSpotWbActive = false
+                    isPipetteActive = false
+                    showEditorStatus(context.getString(R.string.editor_reset_done))
+                }
             )
         }
     }

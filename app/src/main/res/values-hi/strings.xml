@@ -386,6 +386,8 @@
     <string name="video_studio_exporting">ग्रेडेड MP4 रेंडर हो रहा है…</string>
     <string name="action_cancel">रद्द करें</string>
     <string name="action_reset">रीसेट</string>
+    <string name="action_undo">पूर्ववत</string>
+    <string name="action_redo">फिर करें</string>
     <string name="curve_preset_cross">क्रॉस</string>
     <string name="curve_preset_high_key">हाई की</string>
     <string name="curve_preset_linear">रैखिक</string>

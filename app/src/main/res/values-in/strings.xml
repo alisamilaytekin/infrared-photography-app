@@ -386,6 +386,8 @@
     <string name="video_studio_exporting">Merender MP4 tergradasi…</string>
     <string name="action_cancel">Batal</string>
     <string name="action_reset">Reset</string>
+    <string name="action_undo">Urungkan</string>
+    <string name="action_redo">Ulangi</string>
     <string name="curve_preset_cross">Silang</string>
     <string name="curve_preset_high_key">High Key</string>
     <string name="curve_preset_linear">Linear</string>

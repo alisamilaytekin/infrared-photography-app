@@ -386,6 +386,8 @@
     <string name="video_studio_exporting">Rendering graded MP4…</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_reset">Reset</string>
+    <string name="action_undo">Undo</string>
+    <string name="action_redo">Redo</string>
     <string name="curve_preset_cross">Cross</string>
     <string name="curve_preset_high_key">High Key</string>
     <string name="curve_preset_linear">Linear</string>

@@ -386,6 +386,8 @@
     <string name="video_studio_exporting">Renderizando MP4 gradado…</string>
     <string name="action_cancel">Cancelar</string>
     <string name="action_reset">Restablecer</string>
+    <string name="action_undo">Deshacer</string>
+    <string name="action_redo">Rehacer</string>
     <string name="curve_preset_cross">Cruzado</string>
     <string name="curve_preset_high_key">Clave alta</string>
     <string name="curve_preset_linear">Lineal</string>

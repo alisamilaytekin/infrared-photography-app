@@ -4,8 +4,14 @@
 **SpectraS** (`com.alisamilaytekin.spectras`) is an Android Kotlin + Jetpack Compose Camera2 & Photo Editor Studio application (`minSdk = 24`, `compileSdk = 36`, `targetSdk = 36`).
 
 ## Key Source Files
-- `app/src/main/java/com/alisamilaytekin/spectras/MainActivity.kt` — Camera2 pipeline, live GPU AGSL (Android 13+) & GLES2 (Android 7–12) shaders, 3 shooting modes (`COLOR_SWAP`, `AESTHETIC`, `PRO` — unified Pro & IR Lab), 12-band HSL mixer, 26 presets, RAW (DNG) + JPEG capture, Settings & 3-mode welcome picker.
-- `app/src/main/java/com/alisamilaytekin/spectras/ColorSwapExperience.kt` — First-launch interactive Color Swap showcase (`ColorSwapShowcaseScreen`), 2D Continuous Color Table (`ContinuousColorTablePad`), and `ColorSwapCameraDeck` for the `COLOR_SWAP` mode.
+- `app/src/main/java/com/alisamilaytekin/spectras/MainActivity.kt` — Activity lifecycle, shared palette/language helpers, mode/tab/band enums, and top-level Compose entry (`CameraScreen`).
+- `app/src/main/java/com/alisamilaytekin/spectras/CameraScreen.kt` — Camera viewfinder UI, 3 shooting modes (`COLOR_SWAP`, `AESTHETIC`, `PRO`), capture/video trigger, and Studio routing.
+- `app/src/main/java/com/alisamilaytekin/spectras/CameraController.kt` — Camera2 session/holder, resolution & preview transform math, EXIF/MediaStore JPEG & RAW (DNG) saving.
+- `app/src/main/java/com/alisamilaytekin/spectras/ViewfinderShaders.kt` — Live GPU AGSL `HSL_SKSL` shader & `updateTextureViewShader` binding.
+- `app/src/main/java/com/alisamilaytekin/spectras/CpuGradingPipeline.kt` — Hardware color matrices/tonemaps, 12-band HSL mixer, `applyTargetedHslToBitmap`, spectral histogram/zebra & auto-calibration.
+- `app/src/main/java/com/alisamilaytekin/spectras/Presets.kt` — `LookGradeParams`, 26 built-in presets, and `SPECTRAS1:` / `SPECTRAS2:` JSON codec.
+- `app/src/main/java/com/alisamilaytekin/spectras/WelcomeScreen.kt` & `SettingsScreen.kt` & `CameraUiComponents.kt` — 3-mode onboarding overlay, Settings/Presets/Language dialogs, HUD & Canvas icons.
+- `app/src/main/java/com/alisamilaytekin/spectras/ColorSwapExperience.kt` — First-launch interactive Color Swap showcase (`ColorSwapShowcaseScreen`), 2D Continuous Color Table (`ContinuousColorTablePad`), and `ColorSwapCameraDeck`.
 - `app/src/main/java/com/alisamilaytekin/spectras/PhotoEditor.kt` — Built-in Photo Studio with GPU/CPU parity, 12-band mixer, 360° pipette + Continuous Color Table, sample demo photo, and full-res export.
 - `app/src/main/java/com/alisamilaytekin/spectras/PreTiramisuGlPreviewRenderer.kt` — FP16 OpenGL ES 2.0 real-time preview renderer for Android 7–12 devices.
 

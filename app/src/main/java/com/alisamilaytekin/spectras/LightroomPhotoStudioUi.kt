@@ -174,12 +174,12 @@ internal fun LightroomStudioBottomSheet(
             .fillMaxWidth()
             .liquidGlassPanel(
                 cornerRadius = 26.dp,
-                tintColor = Color(0xFF0E131D),
+                tintColor = Color(0xFF0E1015),
                 tintAlpha = 0.34f,
                 visibility = ghostChromeAlpha,
                 elevated = true,
-                blurRadius = 18.dp,
-                refractStrength = 22.dp,
+                blurRadius = 22.dp,
+                refractStrength = 8.dp,
                 shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
             )
             .animateContentSize(animationSpec = SpectraMotion.panelSizeSpring())

@@ -505,12 +505,12 @@ internal fun ColorSwapCameraDeck(
             .fillMaxWidth()
             .liquidGlassPanel(
                 cornerRadius = 24.dp,
-                tintColor = Color(0xFF0E131D),
-                tintAlpha = 0.26f,
+                tintColor = Color(0xFF0E1015),
+                tintAlpha = 0.28f,
                 visibility = deckBgAlpha,
                 elevated = true,
-                blurRadius = 15.dp,
-                refractStrength = 22.dp
+                blurRadius = 22.dp,
+                refractStrength = 8.dp
             )
             .padding(horizontal = 12.dp, vertical = 9.dp)
     ) {

@@ -7562,8 +7562,8 @@ fun CameraScreen(
             cameraBackdropState.publishFrame(null)
             return@LaunchedEffect
         }
-        val bufA = Bitmap.createBitmap(144, 256, Bitmap.Config.ARGB_8888)
-        val bufB = Bitmap.createBitmap(144, 256, Bitmap.Config.ARGB_8888)
+        val bufA = Bitmap.createBitmap(270, 480, Bitmap.Config.ARGB_8888)
+        val bufB = Bitmap.createBitmap(270, 480, Bitmap.Config.ARGB_8888)
         var toggle = false
         try {
             while (kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == true) {
@@ -7576,7 +7576,7 @@ fun CameraScreen(
                         cameraBackdropState.publishFrame(dst)
                     } catch (_: Throwable) {}
                 }
-                delay(45L)
+                delay(33L)
             }
         } finally {
             cameraBackdropState.publishFrame(null)
@@ -8882,11 +8882,11 @@ fun CameraScreen(
                                 modifier = Modifier
                                     .liquidGlassPanel(
                                         cornerRadius = 50.dp,
-                                        tintColor = Color(0xFF0E131D),
-                                        tintAlpha = 0.22f,
+                                        tintColor = Color(0xFF0E1015),
+                                        tintAlpha = 0.26f,
                                         elevated = true,
-                                        blurRadius = 11.dp,
-                                        refractStrength = 18.dp
+                                        blurRadius = 18.dp,
+                                        refractStrength = 7.dp
                                     )
                                     .padding(3.dp),
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -9251,12 +9251,12 @@ fun CameraScreen(
                                     .fillMaxWidth()
                                     .liquidGlassPanel(
                                         cornerRadius = 24.dp,
-                                        tintColor = Color(0xFF0E131D),
-                                        tintAlpha = 0.26f,
+                                        tintColor = Color(0xFF0E1015),
+                                        tintAlpha = 0.28f,
                                         visibility = deckBgAlpha,
                                         elevated = true,
-                                        blurRadius = 15.dp,
-                                        refractStrength = 22.dp
+                                        blurRadius = 22.dp,
+                                        refractStrength = 8.dp
                                     )
                                     .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -9513,12 +9513,12 @@ fun CameraScreen(
                                     .fillMaxWidth()
                                     .liquidGlassPanel(
                                         cornerRadius = 24.dp,
-                                        tintColor = Color(0xFF0E131D),
-                                        tintAlpha = 0.26f,
+                                        tintColor = Color(0xFF0E1015),
+                                        tintAlpha = 0.28f,
                                         visibility = deckBgAlpha,
                                         elevated = true,
-                                        blurRadius = 15.dp,
-                                        refractStrength = 22.dp
+                                        blurRadius = 22.dp,
+                                        refractStrength = 8.dp
                                     )
                                     .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -12684,27 +12684,22 @@ internal fun TopBadgeButton(
 ) {
     Box(
         modifier = Modifier
-            .sizeIn(minWidth = 34.dp, minHeight = 36.dp)
-            .clip(RoundedCornerShape(6.dp))
-            .clickable(enabled = enabled, onClick = onClick),
+            .sizeIn(minWidth = 34.dp, minHeight = 32.dp)
+            .clip(RoundedCornerShape(50))
+            .background(if (active) accentColor.copy(alpha = 0.28f) else Color.Transparent)
+            .clickable(enabled = enabled, onClick = onClick)
+            .padding(horizontal = 7.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(6.dp))
-                .background(if (active) LightroomTokens.AccentBlueSoft else LightroomTokens.SubtleSurface)
-                .padding(horizontal = 6.dp, vertical = 4.dp)
-        ) {
-            Text(
-                text = text,
-                color = if (active) accentColor else LightroomTokens.TextPrimary,
-                fontSize = 9.5.sp,
-                fontFamily = FontFamily.Monospace,
-                fontWeight = FontWeight.SemiBold,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
+        Text(
+            text = text,
+            color = if (active) accentColor else LightroomTokens.TextPrimary,
+            fontSize = 9.5.sp,
+            fontFamily = FontFamily.Monospace,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
@@ -13463,7 +13458,7 @@ internal fun TabChip(
     onClick: () -> Unit
 ) {
     val interactionSource = rememberLiquidInteractionSource()
-    val contentColor = if (selected) LightroomTokens.TextPrimary else LightroomTokens.TextSecondary
+    val contentColor = if (selected) LightroomTokens.TextPrimary else LightroomTokens.TextPrimary.copy(alpha = 0.82f)
 
     Box(
         modifier = modifier
@@ -13471,9 +13466,10 @@ internal fun TabChip(
             .liquidGlassButton(
                 cornerRadius = 18.dp,
                 selected = selected,
-                accentColor = LightroomTokens.AccentBlue,
-                tintColor = Color(0xFF141B28),
-                tintAlpha = if (selected) 0.56f else 0.20f,
+                accentColor = Color(0xFF2B3242),
+                tintColor = Color.Transparent,
+                tintAlpha = if (selected) 0.55f else 0f,
+                visibility = if (selected) 1f else 0f,
                 interactionSource = interactionSource
             )
             .clickable(
@@ -13856,21 +13852,30 @@ internal fun QuickPillAction(
     leadingIcon: (@Composable (Color) -> Unit)? = null,
     onClick: () -> Unit
 ) {
-    val bg = if (highlighted) LightroomTokens.AccentBlue else LightroomTokens.SubtleSurface
+    val interactionSource = rememberLiquidInteractionSource()
     val textColor = if (highlighted) Color.White else LightroomTokens.TextPrimary
 
     Box(
         modifier = Modifier
             .sizeIn(minWidth = 40.dp, minHeight = 38.dp)
-            .clip(RoundedCornerShape(50))
-            .clickable(enabled = enabled, onClick = onClick),
+            .liquidGlassButton(
+                cornerRadius = 50.dp,
+                selected = highlighted,
+                accentColor = LightroomTokens.AccentBlue,
+                tintColor = Color(0xFF12141A),
+                tintAlpha = if (highlighted) 0.68f else 0.26f,
+                interactionSource = interactionSource
+            )
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            )
+            .padding(horizontal = if (compact) 12.dp else 14.dp, vertical = 7.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(bg)
-                .padding(horizontal = if (compact) 11.dp else 13.dp, vertical = 7.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {

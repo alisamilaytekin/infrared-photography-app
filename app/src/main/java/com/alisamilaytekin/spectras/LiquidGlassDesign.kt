@@ -49,28 +49,18 @@ import androidx.compose.ui.unit.dp
 import kotlin.math.roundToInt
 
 /**
- * Authentic Apple iOS 26 / Kyant0-inspired Liquid Glass optical engine for SpectraS (0 external deps).
+ * Clean, artifact-free Apple iOS 26 Liquid Glass optical engine for SpectraS (0 external deps).
  *
- * How it produces true iPhone Liquid Glass instead of flat translucent gray boxes:
- * 1. Real live backdrop sampling ([LiveGlassBackdropState]): captures the live Camera TextureView
- *    frame (~22fps into ping-pong reusable 144×256 bitmaps, 0 GC allocations) or the live Studio
- *    photo bitmap, mapped 1:1 by root screen coordinates with `TileMode.MIRROR`.
- * 2. Real GPU AGSL SDF optics (Android 13+ / API 33+):
- *    - Continuous rounded-box / capsule Signed Distance Field (`sdRoundedBox`) with ±0.5px AA edge.
- *    - Kyant0 / Apple `circleMap(x) = 1 - sqrt(1 - x^2)` curved meniscus lens refraction along
- *      the glass rim that genuinely bends & magnifies objects passing behind the glass edges.
- *    - 13-tap 2-ring golden-angle disk frosted blur (hardware bilinear filtered).
- *    - Prismatic chromatic dispersion (RGB spectral split) concentrated along the curved rim.
- *    - Apple iOS 26 Vibrancy boost (`saturation = 1.58x` + adaptive luminance lift) so colors
- *      glow vividly through the glass instead of turning muddy gray.
- *    - Crisp dual-angle specular rim (`-45°` bright top-left + `+135°` counter-reflection) plus
- *      inner meniscus caustic highlight & subtle ambient depth shadow.
- *    - Interactive gel-swell press physics: buttons swell (`1.055x`, underdamped spring) and emit
- *      a radial pointer-following specular bloom (`InteractiveHighlight`) where the finger touches!
- * 3. Full transparency mode via [visibility] (`0f..1f`): dragging any slider fades the entire
- *    glass refraction, blur, specular rim, and shadow cleanly to `0f`.
- * 4. High-craft Android 7–12 (API 24–32) fallback drawing the real live backdrop slice + vivid
- *    crystalline rim & specular dome highlight with zero crashes and zero Lint errors.
+ * Strictly adheres to real iOS 26 `UIGlassEffect` visual craft:
+ * - Pure neutral monochrome crystal optics (ZERO artificial blue/red/purple rainbow fringing).
+ * - Smooth 17-tap 2-ring Gaussian disk blur over a sharp 270×480 live backdrop (`TileMode.CLAMP`)
+ *   with subtle, artifact-free `circleMap` rim refraction (`8dp`) ONLY for glass surfaces that
+ *   actually overlap the live viewfinder/photo bounds (controls sitting on pure black chrome bars
+ *   never mirror-leak the camera image).
+ * - Razor-thin (`0.85px`) directional specular hairline (`-45°` upper-left + `+135°` lower-right)
+ *   and gentle silky dome sheen — never thick white plastic rings.
+ * - Authentic iOS 26 gel-swell press elasticity (`1.045x`, damped spring) + soft white pointer glow.
+ * - Instant `0f` full-transparency fade while dragging any slider via [visibility].
  */
 
 @Stable
@@ -82,7 +72,7 @@ internal class LiveGlassBackdropState {
     var rootSize: Size = Size.Zero
         private set
 
-    // Read ONLY inside DrawScope so live camera frames redraw GPU shaders with ZERO recompositions!
+    // Read ONLY inside DrawScope so live frames redraw GPU shaders with ZERO recompositions!
     var frameVersion by mutableIntStateOf(0)
         private set
 
@@ -104,6 +94,26 @@ internal class LiveGlassBackdropState {
         }
     }
 
+    /** True only when the glass surface genuinely overlaps the live camera/photo rectangle. */
+    fun overlapsRect(origin: Offset, size: Size): Boolean {
+        if (rootSize.width <= 1f || rootSize.height <= 1f || size.width <= 1f || size.height <= 1f) {
+            return false
+        }
+        val bLeft = rootOrigin.x
+        val bTop = rootOrigin.y
+        val bRight = bLeft + rootSize.width
+        val bBottom = bTop + rootSize.height
+        val sLeft = origin.x
+        val sTop = origin.y
+        val sRight = sLeft + size.width
+        val sBottom = sTop + size.height
+        val interW = minOf(bRight, sRight) - maxOf(bLeft, sLeft)
+        val interH = minOf(bBottom, sBottom) - maxOf(bTop, sTop)
+        if (interW <= 0f || interH <= 0f) return false
+        // Require at least 30% vertical overlap so bars sitting strictly above/below viewfinder stay clean!
+        return (interH / size.height) >= 0.30f && (interW / size.width) >= 0.30f
+    }
+
     fun publishFrame(bmp: Bitmap?) {
         bitmap = bmp
         if (bmp != null && !bmp.isRecycled) {
@@ -111,7 +121,7 @@ internal class LiveGlassBackdropState {
             if (bmp !== cachedShaderBitmap || gen != cachedGenerationId) {
                 cachedShaderBitmap = bmp
                 cachedGenerationId = gen
-                cachedBitmapShader = BitmapShader(bmp, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR).apply {
+                cachedBitmapShader = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                         setFilterMode(BitmapShader.FILTER_MODE_LINEAR)
                     }
@@ -133,7 +143,7 @@ internal class LiveGlassBackdropState {
         if (existing != null && cachedShaderBitmap === bmp && cachedGenerationId == gen) {
             return existing
         }
-        val created = BitmapShader(bmp, Shader.TileMode.MIRROR, Shader.TileMode.MIRROR).apply {
+        val created = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 setFilterMode(BitmapShader.FILTER_MODE_LINEAR)
             }
@@ -151,8 +161,7 @@ internal val LocalLiveGlassBackdrop = compositionLocalOf<LiveGlassBackdropState?
 internal fun rememberLiveGlassBackdropState(): LiveGlassBackdropState = remember { LiveGlassBackdropState() }
 
 /**
- * Shared spring/tween motion tokens used across all camera & studio panels for consistent,
- * natural Apple iOS 26 / Lightroom motion.
+ * Shared spring/tween motion tokens used across all camera & studio panels.
  */
 internal object SpectraMotion {
     const val PanelFadeInMs = 180
@@ -170,10 +179,10 @@ internal object SpectraMotion {
         stiffness = 380f
     )
 
-    /** Authentic iOS 26 Liquid Glass elastic gel-swell spring (underdamped droplet bounce). */
+    /** Subtle iOS 26 Liquid Glass elastic gel-swell spring. */
     fun <T> pressScaleSpring() = spring<T>(
-        dampingRatio = 0.56f,
-        stiffness = 440f
+        dampingRatio = 0.62f,
+        stiffness = 460f
     )
 
     fun <T> fastEaseTween(durationMs: Int = 175) = tween<T>(
@@ -183,14 +192,12 @@ internal object SpectraMotion {
 }
 
 /**
- * True Single-Pass Apple iOS 26 Liquid Glass AGSL RuntimeShader (Android 13+ / API 33+):
- * - Samples the live camera or photo backdrop via [uBackdrop] using exact root-screen coordinates
- * - Applies Kyant0's `circleMap` curved meniscus lens refraction + droplet magnification
- * - Applies 13-tap 2-ring golden-angle frosted disk blur
- * - Applies prismatic RGB chromatic dispersion along the curved rim
- * - Applies Apple Vibrancy (`1.55x` saturation boost + adaptive contrast/luminance lift)
- * - Renders crisp dual-angle specular rim (`-45°` & `+135°`), inner meniscus caustic sheen,
- *   and pointer-following interactive radial glow (`uPress`, `uPressPos`)
+ * Clean, Artifact-Free Apple iOS 26 Liquid Glass AGSL RuntimeShader (Android 13+ / API 33+):
+ * - Smooth 17-tap 2-ring Gaussian disk blur (eliminates blockiness & pixelation completely)
+ * - Subtle optical `circleMap` edge refraction (no blocky stretching, zero rainbow color fringes)
+ * - Clean neutral Apple Vibrancy (slight saturation & luminance polish, never muddy gray)
+ * - Razor-thin (`0.85px`) dual-angle white specular hairline (`-45°` & `+135°`)
+ * - Soft radial white pointer bloom when touched
  */
 internal const val LIQUID_GLASS_IOS26_AGSL = """
 uniform shader uBackdrop;
@@ -203,7 +210,6 @@ uniform float uHasBackdrop;
 uniform float uBlurPx;
 uniform float uRefractHeight;
 uniform float uRefractAmount;
-uniform float uDispersion;
 uniform float4 uTint;
 uniform float uSelected;
 uniform float uVisibility;
@@ -215,45 +221,47 @@ float sdRoundedBox(float2 p, float2 b, float r) {
     return length(max(q, float2(0.0))) + min(max(q.x, q.y), 0.0) - r;
 }
 
-// Kyant0 / Apple iOS 26 circular meniscus curve: strong optical bend near rim, flat inside
 float circleMap(float x) {
     float c = clamp(x, 0.0, 1.0);
     return 1.0 - sqrt(max(1.0 - c * c, 0.0));
 }
 
-float3 sampleBlurredBackdrop(float2 texPos, float2 texScale, float blurPx) {
-    // 13-tap 2-ring disk blur (center + 4 inner + 8 outer) with hardware bilinear filtering
-    float2 rInner = float2(blurPx * 0.48) * texScale;
-    float2 rOuter = float2(blurPx) * texScale;
+float3 sampleSmoothGaussian(float2 texPos, float2 texScale, float blurPx) {
+    // 17-tap 2-ring smooth Gaussian disk blur (1 center + 8 inner + 8 outer)
+    float2 r1 = float2(blurPx * 0.45) * texScale;
+    float2 r2 = float2(blurPx) * texScale;
+    float2 maxCoord = max(uBackdropTexSize - float2(1.0), float2(1.0));
 
-    float3 acc = float3(uBackdrop.eval(texPos).rgb) * 0.16;
+    float3 acc = float3(uBackdrop.eval(clamp(texPos, float2(0.5), maxCoord)).rgb) * 0.12;
 
-    // Inner ring (45° rotated square)
-    acc += float3(uBackdrop.eval(texPos + float2( 0.707,  0.707) * rInner).rgb) * 0.09;
-    acc += float3(uBackdrop.eval(texPos + float2(-0.707,  0.707) * rInner).rgb) * 0.09;
-    acc += float3(uBackdrop.eval(texPos + float2( 0.707, -0.707) * rInner).rgb) * 0.09;
-    acc += float3(uBackdrop.eval(texPos + float2(-0.707, -0.707) * rInner).rgb) * 0.09;
+    // Inner ring (8 taps, weight 0.065 each -> 0.52)
+    acc += float3(uBackdrop.eval(clamp(texPos + float2( 1.000,  0.000) * r1, float2(0.5), maxCoord)).rgb) * 0.065;
+    acc += float3(uBackdrop.eval(clamp(texPos + float2(-1.000,  0.000) * r1, float2(0.5), maxCoord)).rgb) * 0.065;
+    acc += float3(uBackdrop.eval(clamp(texPos + float2( 0.000,  1.000) * r1, float2(0.5), maxCoord)).rgb) * 0.065;
+    acc += float3(uBackdrop.eval(clamp(texPos + float2( 0.000, -1.000) * r1, float2(0.5), maxCoord)).rgb) * 0.065;
+    acc += float3(uBackdrop.eval(clamp(texPos + float2( 0.707,  0.707) * r1, float2(0.5), maxCoord)).rgb) * 0.065;
+    acc += float3(uBackdrop.eval(clamp(texPos + float2(-0.707,  0.707) * r1, float2(0.5), maxCoord)).rgb) * 0.065;
+    acc += float3(uBackdrop.eval(clamp(texPos + float2( 0.707, -0.707) * r1, float2(0.5), maxCoord)).rgb) * 0.065;
+    acc += float3(uBackdrop.eval(clamp(texPos + float2(-0.707, -0.707) * r1, float2(0.5), maxCoord)).rgb) * 0.065;
 
-    // Outer ring (8 compass directions)
-    acc += float3(uBackdrop.eval(texPos + float2( 1.000,  0.000) * rOuter).rgb) * 0.06;
-    acc += float3(uBackdrop.eval(texPos + float2(-1.000,  0.000) * rOuter).rgb) * 0.06;
-    acc += float3(uBackdrop.eval(texPos + float2( 0.000,  1.000) * rOuter).rgb) * 0.06;
-    acc += float3(uBackdrop.eval(texPos + float2( 0.000, -1.000) * rOuter).rgb) * 0.06;
-    acc += float3(uBackdrop.eval(texPos + float2( 0.707,  0.707) * rOuter).rgb) * 0.06;
-    acc += float3(uBackdrop.eval(texPos + float2(-0.707,  0.707) * rOuter).rgb) * 0.06;
-    acc += float3(uBackdrop.eval(texPos + float2( 0.707, -0.707) * rOuter).rgb) * 0.06;
-    acc += float3(uBackdrop.eval(texPos + float2(-0.707, -0.707) * rOuter).rgb) * 0.06;
+    // Outer ring (8 taps rotated 22.5°, weight 0.045 each -> 0.36; total = 1.00)
+    acc += float3(uBackdrop.eval(clamp(texPos + float2( 0.924,  0.383) * r2, float2(0.5), maxCoord)).rgb) * 0.045;
+    acc += float3(uBackdrop.eval(clamp(texPos + float2( 0.383,  0.924) * r2, float2(0.5), maxCoord)).rgb) * 0.045;
+    acc += float3(uBackdrop.eval(clamp(texPos + float2(-0.383,  0.924) * r2, float2(0.5), maxCoord)).rgb) * 0.045;
+    acc += float3(uBackdrop.eval(clamp(texPos + float2(-0.924,  0.383) * r2, float2(0.5), maxCoord)).rgb) * 0.045;
+    acc += float3(uBackdrop.eval(clamp(texPos + float2(-0.924, -0.383) * r2, float2(0.5), maxCoord)).rgb) * 0.045;
+    acc += float3(uBackdrop.eval(clamp(texPos + float2(-0.383, -0.924) * r2, float2(0.5), maxCoord)).rgb) * 0.045;
+    acc += float3(uBackdrop.eval(clamp(texPos + float2( 0.383, -0.924) * r2, float2(0.5), maxCoord)).rgb) * 0.045;
+    acc += float3(uBackdrop.eval(clamp(texPos + float2( 0.924, -0.383) * r2, float2(0.5), maxCoord)).rgb) * 0.045;
 
     return acc;
 }
 
-float3 applyAppleVibrancy(float3 c) {
+float3 applyCleanVibrancy(float3 c) {
     float luma = dot(c, float3(0.2126, 0.7152, 0.0722));
-    // Boost chroma vitality (1.58x) so glass glows with underlying world colors instead of dull gray
-    float3 vivid = mix(float3(luma), c, 1.58);
-    // Gentle S-lift: lift deep shadows slightly so dark scenes remain luminous glass, preserve bright highlights
-    float3 lifted = vivid * 1.08 + float3(0.045);
-    return clamp(lifted, 0.0, 1.0);
+    // Gentle Apple vibrancy (1.28x): lively natural colors without clipping or color artifacts
+    float3 vivid = mix(float3(luma), c, 1.28);
+    return clamp(vivid * 1.04 + float3(0.03), 0.0, 1.0);
 }
 
 half4 main(float2 fragCoord) {
@@ -267,7 +275,6 @@ half4 main(float2 fragCoord) {
     float2 p = fragCoord - halfSize;
 
     float d = sdRoundedBox(p, halfSize, r);
-    // Crisp ±0.5px SDF anti-aliased silhouette (Kyant0 fidelity)
     float shapeMask = clamp(0.5 - d, 0.0, 1.0);
     if (shapeMask <= 0.001) {
         return half4(0.0);
@@ -281,122 +288,86 @@ half4 main(float2 fragCoord) {
         : ((q.x > q.y) ? float2(1.0, 0.0) : float2(0.0, 1.0));
     float2 sdfNormal = nAbs * sign(p + float2(0.0001));
 
-    // Blend slightly toward radial vector for 3D domed depthEffect
-    float2 radialDir = (length(p) > 0.001) ? normalize(p) : float2(0.0, -1.0);
-    float2 lensNormal = normalize(mix(sdfNormal, radialDir, 0.28));
-
     float edgeDist = max(-d, 0.0);
-    float effRefractH = clamp(uRefractHeight, 4.0, minHalf * 0.95);
+    float effRefractH = clamp(uRefractHeight, 4.0, minHalf * 0.85);
     float edgeRatio = clamp(1.0 - edgeDist / effRefractH, 0.0, 1.0);
     float lensBend = circleMap(edgeRatio);
 
-    // 1) Sample & refract real live backdrop (Camera TextureView or Photo Studio Canvas)
+    // 1) Smooth frosted live backdrop with subtle artifact-free lens refraction
     float3 glassBody;
     if (uHasBackdrop > 0.5 && uBackdropRect.z > 1.0 && uBackdropRect.w > 1.0) {
-        // Inward optical refraction pull along meniscus normal + gentle droplet center magnification
-        float2 refractShift = -lensNormal * (lensBend * uRefractAmount * (1.0 + 0.35 * uPress));
-        float2 dropletZoom = -p * (0.045 + 0.065 * uPress) * (1.0 - edgeRatio * 0.7);
-        float2 rootSample = uOrigin + fragCoord + refractShift + dropletZoom;
+        // Gentle real optical meniscus pull (clean, zero blocky pixel smearing!)
+        float2 refractShift = -sdfNormal * (lensBend * uRefractAmount * (1.0 + 0.25 * uPress));
+        float2 rootSample = uOrigin + fragCoord + refractShift;
 
         float2 texScale = uBackdropTexSize / uBackdropRect.zw;
         float2 baseTexPos = (rootSample - uBackdropRect.xy) * texScale;
 
-        // Sharper at the refracting rim (like real clear glass bevel), softly frosted in the center
-        float localBlur = uBlurPx * mix(1.0, 0.35, lensBend);
-        float3 baseCol = sampleBlurredBackdrop(baseTexPos, texScale, localBlur);
+        // Always smooth Gaussian blur (slightly tighter at rim for glass bevel crispness, never raw pixelated)
+        float localBlur = uBlurPx * mix(1.0, 0.65, lensBend);
+        float3 baseCol = sampleSmoothGaussian(baseTexPos, texScale, localBlur);
+        glassBody = applyCleanVibrancy(baseCol);
 
-        // Prismatic RGB chromatic dispersion along the curved outer meniscus
-        float dispStrength = pow(edgeRatio, 1.45) * uDispersion * (1.0 + 0.45 * uPress);
-        if (dispStrength > 0.15) {
-            float2 dispPx = lensNormal * dispStrength * texScale;
-            float rCh = float(uBackdrop.eval(baseTexPos + dispPx * 1.15).r);
-            float bCh = float(uBackdrop.eval(baseTexPos - dispPx * 1.15).b);
-            float3 dispersed = float3(
-                mix(baseCol.r, rCh, 0.72),
-                baseCol.g,
-                mix(baseCol.b, bCh, 0.72)
-            );
-            baseCol = mix(baseCol, dispersed, clamp(edgeRatio * 1.1, 0.0, 1.0));
-        }
-
-        glassBody = applyAppleVibrancy(baseCol);
-
-        // Adaptive readability scrim (brighter scenes get gentle cool tint; never muddy opaque gray)
         float bgLuma = dot(glassBody, float3(0.299, 0.587, 0.114));
         if (uSelected > 0.5) {
-            // Apple Tinted Liquid Glass: luminous translucent jewel tint preserving backdrop texture
-            float3 jewel = mix(glassBody * (0.45 + 0.65 * uTint.rgb), uTint.rgb, clamp(uTint.a, 0.35, 0.74));
-            glassBody = jewel + uTint.rgb * (0.14 * lensBend);
+            // Translucent Apple Tinted Glass
+            glassBody = mix(glassBody * 0.55 + uTint.rgb * 0.45, uTint.rgb, clamp(uTint.a, 0.45, 0.82));
         } else {
-            // Clear iOS 26 Dark-Room Liquid Glass: crystalline translucency + crisp contrast floor
-            float adaptiveScrim = mix(0.20, 0.34, smoothstep(0.45, 0.90, bgLuma));
-            float scrimAlpha = clamp(uTint.a * 0.48 + adaptiveScrim, 0.14, 0.44);
+            // Authentic iOS 26 dark-room smoked crystal glass: transparent, silky, neutral
+            float adaptiveScrim = mix(0.22, 0.36, smoothstep(0.45, 0.90, bgLuma));
+            float scrimAlpha = clamp(uTint.a * 0.45 + adaptiveScrim, 0.18, 0.44);
             glassBody = mix(glassBody, uTint.rgb, scrimAlpha);
         }
     } else {
-        // Fallback luminous crystalline gradient when rendered outside any live backdrop
-        float2 uvNormFallback = p / halfSize;
-        float domeGrad = smoothstep(1.0, -1.0, uvNormFallback.y);
-        float3 crystalBase = mix(uTint.rgb * 0.85, uTint.rgb + float3(0.14, 0.17, 0.22), domeGrad);
+        // Clean Apple Dark Liquid Glass for chrome bars sitting on pure black (no camera mirror-leaks!)
+        float2 uvNormFb = p / halfSize;
+        float verticalSheen = smoothstep(1.0, -1.0, uvNormFb.y);
+        float3 neutralDarkGlass = mix(float3(0.08, 0.09, 0.11), float3(0.16, 0.17, 0.20), verticalSheen);
         glassBody = (uSelected > 0.5)
-            ? mix(crystalBase, uTint.rgb, 0.72)
-            : crystalBase;
+            ? mix(neutralDarkGlass, uTint.rgb, clamp(uTint.a, 0.65, 0.92))
+            : neutralDarkGlass;
     }
 
-    // 2) Authentic Apple iOS 26 Directional Specular Rim & Inner Meniscus Caustics
+    // 2) Authentic Apple iOS 26 Pure White Specular Hairline & Silky Dome Sheen (ZERO rainbow tint!)
     float2 uvNorm = p / halfSize;
-    float2 lightDir = normalize(float2(-0.62, -0.78)); // classic -45° iOS upper-left light
-    float topLeftDot = clamp(dot(sdfNormal, lightDir), 0.0, 1.0);
-    float botRightDot = clamp(dot(sdfNormal, -lightDir), 0.0, 1.0);
+    float2 lightDir = normalize(float2(-0.58, -0.81));
+    float topLeftSpec = pow(clamp(dot(sdfNormal, lightDir), 0.0, 1.0), 2.2);
+    float botRightSpec = pow(clamp(dot(sdfNormal, -lightDir), 0.0, 1.0), 2.6);
 
-    // Sharp 1.35px outer glass edge highlight (signature bright iPhone Liquid Glass contour!)
-    float crispRim = exp(-edgeDist / 1.35);
-    // Secondary softer inner glass thickness bevel (3.5..7px)
-    float innerBevel = exp(-abs(edgeDist - 2.4) / 2.6);
-    float outerBand = exp(-edgeDist / max(effRefractH * 0.42, 3.0));
+    // Razor-thin 0.85px crisp hairline contour (replaces thick white border!)
+    float hairlineRim = exp(-edgeDist / 0.85);
+    // Whisper-soft inner glass meniscus glow (3px)
+    float innerSheen = exp(-edgeDist / 3.5);
 
-    float topLeftSpec = pow(topLeftDot, 1.75);
-    float botRightSpec = pow(botRightDot, 2.2);
+    // Gentle glossy top reflection across upper glass curvature
+    float upperDome = smoothstep(0.05, -1.0, uvNorm.y) * (0.075 + 0.04 * uSelected);
+    // Subtle lower interior depth
+    float lowerDepth = smoothstep(0.30, 1.0, uvNorm.y) * exp(-edgeDist / 6.0) * 0.06;
 
-    // Upper dome curved glass reflection sweep
-    float upperSweep = smoothstep(0.15, -1.0, uvNorm.y) * (0.13 + 0.07 * uSelected);
-    // Subtle lower inner bounce shadow for 3D convex volume
-    float innerShadow = smoothstep(0.25, 1.0, uvNorm.y) * exp(-edgeDist / 8.0) * 0.10;
+    // Pure white-silver monochrome specular rim (clean iOS 26 elegance)
+    float rimIntensity = hairlineRim * (0.11 + 0.46 * topLeftSpec + 0.20 * botRightSpec + 0.22 * uPress);
+    float bevelIntensity = innerSheen * (0.03 + 0.05 * topLeftSpec + 0.025 * botRightSpec);
 
-    // Bright crystalline specular rim (strong white-silver top-left + secondary bottom-right + ambient 360° rim)
-    float rimLight = crispRim * (0.24 + 0.72 * topLeftSpec + 0.44 * botRightSpec + 0.28 * uPress);
-    float3 rimColor = float3(1.0, 1.0, 1.0) * rimLight;
-
-    // Subtle prismatic iridescence inside the bevel edge (cool ice-cyan & subtle lavender counter-glint)
-    float3 prismCool = float3(0.68, 0.90, 1.00) * innerBevel * (0.18 + 0.26 * topLeftSpec);
-    float3 prismWarm = float3(0.95, 0.84, 1.00) * innerBevel * (0.10 + 0.18 * botRightSpec);
-
-    // Internal meniscus glow right inside the curved border
-    float3 meniscusGlow = float3(0.94, 0.97, 1.0) * outerBand * (0.06 + 0.10 * topLeftSpec + 0.05 * botRightSpec);
-
-    // 3) Kyant0 InteractiveHighlight: pointer-following radial white glow when touched
+    // 3) Soft white pointer-following interactive glow when pressed
     float touchGlow = 0.0;
     if (uPress > 0.005) {
-        float touchRadius = max(min(uSize.x, uSize.y) * 1.45, 24.0);
+        float touchRadius = max(min(uSize.x, uSize.y) * 1.4, 24.0);
         float distToFinger = length(fragCoord - uPressPos);
         float radial = clamp(1.0 - distToFinger / touchRadius, 0.0, 1.0);
-        touchGlow = uPress * (0.10 + 0.28 * radial * radial);
+        touchGlow = uPress * (0.08 + 0.20 * radial * radial);
     }
 
     float3 finalRgb = clamp(
-        glassBody + float3(upperSweep) - float3(innerShadow) + meniscusGlow + prismCool + prismWarm + rimColor + float3(touchGlow),
+        glassBody + float3(upperDome - lowerDepth + rimIntensity + bevelIntensity + touchGlow),
         0.0,
         1.0
     );
 
-    // When real backdrop is active, surface is fully composited (alpha = 1.0 * shapeMask * uVisibility)
-    // so refracted live pixels replace the raw unrefracted background cleanly with zero double-vision!
     float baseAlpha = (uHasBackdrop > 0.5)
         ? 1.0
-        : clamp(uTint.a + rimLight * 0.65 + outerBand * 0.14 + touchGlow, 0.0, 1.0);
+        : clamp(0.84 + rimIntensity * 0.35 + touchGlow, 0.0, 1.0);
     float finalAlpha = clamp(baseAlpha * shapeMask * uVisibility, 0.0, 1.0);
 
-    // Premultiplied alpha required by AGSL
     return half4(half3(finalRgb * finalAlpha), half(finalAlpha));
 }
 """
@@ -419,21 +390,19 @@ private fun buildLegacyBackdropSlice(
 }
 
 /**
- * Applies authentic Apple iOS 26 Liquid Glass panel optics:
- * - Android 13+ (API 33+): Real GPU AGSL SDF meniscus refraction (`circleMap`), 13-tap disk blur,
- *   prismatic chromatic dispersion rim, `1.58x` Apple vibrancy boost, and crisp dual-angle specular rim
- *   sampling the live Camera or Photo Studio backdrop behind it!
- * - Android 7–12 (API 24–32): Live backdrop slice + luminous crystalline highlight & dual-angle Fresnel rim.
- * - Full transparency via [visibility] (`0f..1f`): dissolves cleanly to 100% transparent while dragging sliders.
+ * Applies clean, artifact-free Apple iOS 26 Liquid Glass panel material:
+ * - Only samples the live Camera/Photo backdrop when genuinely overlapping it (zero edge mirror leaks).
+ * - Smooth 17-tap Gaussian blur + subtle `8dp` optical meniscus refraction + pure white `0.85px` hairline.
+ * - Dissolves cleanly to `0f` (100% transparent) while dragging any slider via [visibility].
  */
 internal fun Modifier.liquidGlassPanel(
     cornerRadius: Dp = 24.dp,
-    tintColor: Color = Color(0xFF0E131D),
+    tintColor: Color = Color(0xFF0E1015),
     tintAlpha: Float = 0.28f,
     visibility: Float = 1f,
     elevated: Boolean = true,
-    blurRadius: Dp = 15.dp,
-    refractStrength: Dp = 22.dp,
+    blurRadius: Dp = 22.dp,
+    refractStrength: Dp = 8.dp,
     shape: Shape = RoundedCornerShape(cornerRadius)
 ): Modifier = composed {
     val clampedVis = visibility.coerceIn(0f, 1f)
@@ -472,10 +441,10 @@ internal fun Modifier.liquidGlassPanel(
 
     val shadowMod = if (elevated && clampedVis > 0.35f) {
         Modifier.shadow(
-            elevation = (10f * clampedVis).dp,
+            elevation = (8f * clampedVis).dp,
             shape = shape,
-            ambientColor = Color.Black.copy(alpha = 0.45f * clampedVis),
-            spotColor = Color.Black.copy(alpha = 0.55f * clampedVis),
+            ambientColor = Color.Black.copy(alpha = 0.38f * clampedVis),
+            spotColor = Color.Black.copy(alpha = 0.48f * clampedVis),
             clip = false
         )
     } else {
@@ -491,7 +460,6 @@ internal fun Modifier.liquidGlassPanel(
             }
         }
         .drawBehind {
-            // Read frameVersion inside DrawScope -> live 22fps camera refraction with ZERO recompositions!
             val tick = liveBackdrop?.frameVersion ?: 0
             if (tick < 0 || clampedVis <= 0.002f || size.width <= 1f || size.height <= 1f) return@drawBehind
 
@@ -499,7 +467,7 @@ internal fun Modifier.liquidGlassPanel(
             val corner = CornerRadius(radiusPx, radiusPx)
             val bmp = liveBackdrop?.bitmap
             val hasRealBackdrop = bmp != null && !bmp.isRecycled &&
-                liveBackdrop.rootSize.width > 1f && liveBackdrop.rootSize.height > 1f
+                liveBackdrop.overlapsRect(selfRootOrigin, size)
 
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && shader != null && shaderBrush != null) {
                 val bmpShader = if (hasRealBackdrop) liveBackdrop?.obtainBitmapShader() else null
@@ -524,9 +492,8 @@ internal fun Modifier.liquidGlassPanel(
                 shader.setFloatUniform("uSize", size.width, size.height)
                 shader.setFloatUniform("uRadius", radiusPx)
                 shader.setFloatUniform("uBlurPx", blurRadius.toPx())
-                shader.setFloatUniform("uRefractHeight", 24.dp.toPx())
+                shader.setFloatUniform("uRefractHeight", 18.dp.toPx())
                 shader.setFloatUniform("uRefractAmount", refractStrength.toPx())
-                shader.setFloatUniform("uDispersion", 4.5.dp.toPx())
                 shader.setFloatUniform("uTint", tintColor.red, tintColor.green, tintColor.blue, tintAlpha)
                 shader.setFloatUniform("uSelected", 0f)
                 shader.setFloatUniform("uVisibility", clampedVis)
@@ -534,7 +501,6 @@ internal fun Modifier.liquidGlassPanel(
                 shader.setFloatUniform("uPressPos", size.width * 0.5f, size.height * 0.5f)
                 drawRect(brush = shaderBrush)
             } else {
-                // High-craft API 24–32 crystalline fallback with live backdrop slice
                 if (hasRealBackdrop && bmp != null) {
                     val slice = buildLegacyBackdropSlice(
                         bmp = bmp,
@@ -555,53 +521,51 @@ internal fun Modifier.liquidGlassPanel(
                     }
                 }
                 drawRoundRect(
-                    color = tintColor.copy(alpha = (if (hasRealBackdrop) 0.34f else 0.72f) * clampedVis),
+                    color = tintColor.copy(alpha = (if (hasRealBackdrop) 0.42f else 0.82f) * clampedVis),
                     cornerRadius = corner
                 )
                 drawRoundRect(
                     brush = Brush.verticalGradient(
-                        0.0f to Color.White.copy(alpha = 0.22f * clampedVis),
-                        0.42f to Color.White.copy(alpha = 0.03f * clampedVis),
-                        1.0f to Color.Black.copy(alpha = 0.10f * clampedVis)
+                        0.0f to Color.White.copy(alpha = 0.12f * clampedVis),
+                        0.45f to Color.Transparent,
+                        1.0f to Color.Black.copy(alpha = 0.08f * clampedVis)
                     ),
                     cornerRadius = corner
                 )
                 drawRoundRect(
                     brush = Brush.linearGradient(
                         colorStops = arrayOf(
-                            0.0f to Color.White.copy(alpha = 0.78f * clampedVis),
-                            0.25f to Color(0xFFB3E0FF).copy(alpha = 0.38f * clampedVis),
-                            0.60f to Color.White.copy(alpha = 0.14f * clampedVis),
-                            1.0f to Color(0xFFE6D6FF).copy(alpha = 0.52f * clampedVis)
+                            0.0f to Color.White.copy(alpha = 0.44f * clampedVis),
+                            0.45f to Color.White.copy(alpha = 0.10f * clampedVis),
+                            1.0f to Color.White.copy(alpha = 0.24f * clampedVis)
                         ),
                         start = Offset.Zero,
                         end = Offset(size.width, size.height)
                     ),
-                    topLeft = Offset(0.6.dp.toPx(), 0.6.dp.toPx()),
+                    topLeft = Offset(0.45.dp.toPx(), 0.45.dp.toPx()),
                     size = Size(
-                        (size.width - 1.2.dp.toPx()).coerceAtLeast(1f),
-                        (size.height - 1.2.dp.toPx()).coerceAtLeast(1f)
+                        (size.width - 0.9.dp.toPx()).coerceAtLeast(1f),
+                        (size.height - 0.9.dp.toPx()).coerceAtLeast(1f)
                     ),
                     cornerRadius = corner,
-                    style = Stroke(width = 1.15.dp.toPx())
+                    style = Stroke(width = 0.8.dp.toPx())
                 )
             }
         }
 }
 
 /**
- * Interactive Apple iOS 26 Liquid Glass button/capsule modifier:
- * - Real live backdrop lens refraction + frosted blur + prismatic chromatic rim (Android 13+)
- * - Authentic iOS 26 **droplet gel-swell** on press (`scale = 1.055x`, underdamped bounce spring)
- * - Pointer-following radial white specular bloom (`InteractiveHighlight`) at the exact finger press point
- * - Crisp dual-angle `-45°` / `+135°` glass rim so buttons look unmistakably like iPhone Liquid Glass
+ * Clean Apple iOS 26 Liquid Glass button/capsule modifier:
+ * - Smooth frosted live backdrop with subtle edge refraction when overlapping the live preview
+ * - Pure neutral dark glass when sitting on black chrome bars (zero mirror artifacts)
+ * - Razor-thin pure white specular hairline + gentle gel-swell (`1.045x`) & soft white touch bloom
  */
 internal fun Modifier.liquidGlassButton(
     cornerRadius: Dp = 50.dp,
     selected: Boolean = false,
     accentColor: Color = LightroomTokens.AccentBlue,
-    tintColor: Color = Color(0xFF141B28),
-    tintAlpha: Float = if (selected) 0.58f else 0.24f,
+    tintColor: Color = Color(0xFF12141A),
+    tintAlpha: Float = if (selected) 0.68f else 0.26f,
     visibility: Float = 1f,
     interactionSource: InteractionSource? = null,
     shape: Shape = RoundedCornerShape(cornerRadius)
@@ -622,12 +586,11 @@ internal fun Modifier.liquidGlassButton(
 
     val pressProgress by animateFloatAsState(
         targetValue = if (isPressed) 1f else 0f,
-        animationSpec = tween(durationMillis = if (isPressed) 80 else 220, easing = FastOutSlowInEasing),
+        animationSpec = tween(durationMillis = if (isPressed) 80 else 210, easing = FastOutSlowInEasing),
         label = "liquidGlassPress"
     )
-    // Authentic iOS 26 Liquid Glass: droplets SWELL slightly outward when pressed and bounce back!
     val pressScale by animateFloatAsState(
-        targetValue = if (isPressed) 1.055f else 1f,
+        targetValue = if (isPressed) 1.045f else 1f,
         animationSpec = SpectraMotion.pressScaleSpring(),
         label = "liquidGlassSwell"
     )
@@ -682,7 +645,7 @@ internal fun Modifier.liquidGlassButton(
             val corner = CornerRadius(radiusPx, radiusPx)
             val bmp = liveBackdrop?.bitmap
             val hasRealBackdrop = bmp != null && !bmp.isRecycled &&
-                liveBackdrop.rootSize.width > 1f && liveBackdrop.rootSize.height > 1f
+                liveBackdrop.overlapsRect(selfRootOrigin, size)
 
             val fingerX = if (lastPressPos == Offset.Unspecified) size.width * 0.5f else lastPressPos.x.coerceIn(0f, size.width)
             val fingerY = if (lastPressPos == Offset.Unspecified) size.height * 0.5f else lastPressPos.y.coerceIn(0f, size.height)
@@ -709,10 +672,9 @@ internal fun Modifier.liquidGlassButton(
                 shader.setFloatUniform("uOrigin", selfRootOrigin.x, selfRootOrigin.y)
                 shader.setFloatUniform("uSize", size.width, size.height)
                 shader.setFloatUniform("uRadius", radiusPx)
-                shader.setFloatUniform("uBlurPx", if (selected) 9.dp.toPx() else 11.dp.toPx())
-                shader.setFloatUniform("uRefractHeight", 16.dp.toPx())
-                shader.setFloatUniform("uRefractAmount", 18.dp.toPx())
-                shader.setFloatUniform("uDispersion", 4.0.dp.toPx())
+                shader.setFloatUniform("uBlurPx", if (selected) 14.dp.toPx() else 18.dp.toPx())
+                shader.setFloatUniform("uRefractHeight", 14.dp.toPx())
+                shader.setFloatUniform("uRefractAmount", 7.dp.toPx())
                 shader.setFloatUniform("uTint", resolvedTint.red, resolvedTint.green, resolvedTint.blue, tintAlpha)
                 shader.setFloatUniform("uSelected", if (selected) 1f else 0f)
                 shader.setFloatUniform("uVisibility", clampedVis)
@@ -741,16 +703,16 @@ internal fun Modifier.liquidGlassButton(
                 }
                 drawRoundRect(
                     color = resolvedTint.copy(
-                        alpha = (if (selected) 0.62f else if (hasRealBackdrop) 0.28f else 0.58f + 0.10f * pressProgress)
-                            .coerceAtMost(0.92f) * clampedVis
+                        alpha = (if (selected) 0.76f else if (hasRealBackdrop) 0.36f else 0.72f + 0.08f * pressProgress)
+                            .coerceAtMost(0.94f) * clampedVis
                     ),
                     cornerRadius = corner
                 )
                 drawRoundRect(
                     brush = Brush.verticalGradient(
-                        0.0f to Color.White.copy(alpha = (if (selected) 0.34f else 0.26f) * clampedVis),
-                        0.45f to Color.White.copy(alpha = 0.03f * clampedVis),
-                        1.0f to Color.Black.copy(alpha = 0.08f * clampedVis)
+                        0.0f to Color.White.copy(alpha = (if (selected) 0.20f else 0.14f) * clampedVis),
+                        0.45f to Color.Transparent,
+                        1.0f to Color.Black.copy(alpha = 0.06f * clampedVis)
                     ),
                     cornerRadius = corner
                 )
@@ -758,7 +720,7 @@ internal fun Modifier.liquidGlassButton(
                     drawCircle(
                         brush = Brush.radialGradient(
                             colors = listOf(
-                                Color.White.copy(alpha = 0.34f * pressProgress * clampedVis),
+                                Color.White.copy(alpha = 0.26f * pressProgress * clampedVis),
                                 Color.Transparent
                             ),
                             center = Offset(fingerX, fingerY),
@@ -771,21 +733,20 @@ internal fun Modifier.liquidGlassButton(
                 drawRoundRect(
                     brush = Brush.linearGradient(
                         colorStops = arrayOf(
-                            0.0f to Color.White.copy(alpha = (if (selected) 0.90f else 0.80f) * clampedVis),
-                            0.30f to Color(0xFFB8E2FF).copy(alpha = 0.40f * clampedVis),
-                            0.65f to Color.White.copy(alpha = 0.16f * clampedVis),
-                            1.0f to Color(0xFFE6D6FF).copy(alpha = 0.55f * clampedVis)
+                            0.0f to Color.White.copy(alpha = (if (selected) 0.56f else 0.44f) * clampedVis),
+                            0.45f to Color.White.copy(alpha = 0.10f * clampedVis),
+                            1.0f to Color.White.copy(alpha = 0.26f * clampedVis)
                         ),
                         start = Offset.Zero,
                         end = Offset(size.width, size.height)
                     ),
-                    topLeft = Offset(0.55.dp.toPx(), 0.55.dp.toPx()),
+                    topLeft = Offset(0.45.dp.toPx(), 0.45.dp.toPx()),
                     size = Size(
-                        (size.width - 1.1.dp.toPx()).coerceAtLeast(1f),
-                        (size.height - 1.1.dp.toPx()).coerceAtLeast(1f)
+                        (size.width - 0.9.dp.toPx()).coerceAtLeast(1f),
+                        (size.height - 0.9.dp.toPx()).coerceAtLeast(1f)
                     ),
                     cornerRadius = corner,
-                    style = Stroke(width = 1.1.dp.toPx())
+                    style = Stroke(width = 0.8.dp.toPx())
                 )
             }
         }

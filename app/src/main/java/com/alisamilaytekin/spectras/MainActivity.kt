@@ -11383,7 +11383,7 @@ fun CameraScreen(
             }
 
         // DEKLANŞÖR SATIRI: Sol [ (🖼 Galeri) · (↶ Geri Al) ] · Orta (( ● Deklanşör )) · Sağ [ (↺ Sıfırla) · (🔄 Kamera) ]
-        val showShutterAdjustButtons = (activeDeckKind != CameraDeckKind.NONE || cameraCanUndo || cameraCanResetNow) &&
+        val showShutterAdjustButtons = (showBottomToolsDeck || cameraCanUndo || cameraCanResetNow) &&
             !isRecordingVideo && !isFinalizingVideo
         val strUndoCd = stringResource(R.string.action_undo)
         Row(

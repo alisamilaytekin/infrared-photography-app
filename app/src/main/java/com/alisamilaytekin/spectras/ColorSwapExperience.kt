@@ -214,6 +214,12 @@ internal fun ContinuousColorTablePad(
         }
     }
 
+    var isLargePad by remember { mutableStateOf(false) }
+    val animatedPadHeight by animateDpAsState(
+        targetValue = if (isLargePad) maxOf(padHeight * 2.35f, 216.dp) else padHeight,
+        animationSpec = SpectraMotion.panelSizeSpring(),
+        label = "colorTablePadH"
+    )
     val thumbRadiusDp by animateDpAsState(
         targetValue = if (isDragging) 14.dp else 10.dp,
         animationSpec = SpectraMotion.pressScaleSpring(),
@@ -227,7 +233,7 @@ internal fun ContinuousColorTablePad(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(padHeight)
+                .height(animatedPadHeight)
                 .clip(RoundedCornerShape(12.dp))
                 .border(
                     width = if (isDragging) 1.2.dp else 0.6.dp,
@@ -426,6 +432,36 @@ internal fun ContinuousColorTablePad(
                             )
                         }
                     }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .height(26.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            if (isLargePad) LightroomTokens.AccentBlue.copy(alpha = 0.28f)
+                            else LightroomTokens.ElevatedSurface
+                        )
+                        .border(
+                            width = 0.7.dp,
+                            color = if (isLargePad) LightroomTokens.AccentBlue else Color.White.copy(alpha = 0.16f),
+                            shape = RoundedCornerShape(50)
+                        )
+                        .clickable(enabled = enabled) {
+                            onUserInteract()
+                            isLargePad = !isLargePad
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        }
+                        .padding(horizontal = 8.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = stringResource(if (isLargePad) R.string.zones_collapse else R.string.zones_expand),
+                        color = if (isLargePad) Color.White else LightroomTokens.TextSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1
+                    )
                 }
 
                 // Hızlı sıfırlama (orijinal renge dön — çerçevesiz sade metin)

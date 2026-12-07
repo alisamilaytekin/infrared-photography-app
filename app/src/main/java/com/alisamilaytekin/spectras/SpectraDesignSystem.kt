@@ -488,10 +488,11 @@ internal fun LightroomSubSheetHeader(
                 modifier = Modifier
                     .height(34.dp)
                     .liquidGlassButton(
-                        cornerRadius = 10.dp,
-                        selected = false,
-                        tintColor = Color(0xFF222630),
-                        tintAlpha = 0.68f,
+                        cornerRadius = 50.dp,
+                        selected = true,
+                        accentColor = LightroomTokens.AccentBlue,
+                        tintColor = Color(0xFF141B28),
+                        tintAlpha = 0.62f,
                         interactionSource = doneInteraction
                     )
                     .clickable(
@@ -501,7 +502,7 @@ internal fun LightroomSubSheetHeader(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onDone()
                     }
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = 15.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -517,8 +518,8 @@ internal fun LightroomSubSheetHeader(
 }
 
 /**
- * Liquid Glass darkroom action button (`Siyah Beyaz`, `Derecelendirme`, `Karışım`) with gel-press
- * elasticity and subtle specular Fresnel rim.
+ * Apple iOS 26 Liquid Glass capsule action button (`Siyah Beyaz`, `Derecelendirme`, `Karışım`)
+ * with real backdrop refraction, gel-swell elasticity, and dual-angle specular rim.
  */
 @Composable
 internal fun LightroomActionButton(
@@ -537,11 +538,11 @@ internal fun LightroomActionButton(
             .height(36.dp)
             .alpha(if (enabled) 1f else 0.42f)
             .liquidGlassButton(
-                cornerRadius = 10.dp,
+                cornerRadius = 50.dp,
                 selected = selected,
                 accentColor = LightroomTokens.AccentBlue,
-                tintColor = Color(0xFF1D2028),
-                tintAlpha = if (selected) 0.82f else 0.56f,
+                tintColor = Color(0xFF141B28),
+                tintAlpha = if (selected) 0.62f else 0.24f,
                 interactionSource = interactionSource
             )
             .clickable(
@@ -552,7 +553,7 @@ internal fun LightroomActionButton(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 14.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
     ) {
@@ -613,9 +614,7 @@ internal fun LightroomColorRingSwatch(
 }
 
 /**
- * Clean Lightroom bottom navigation icon item:
- * - Viewing mode: crisp white/gray icon + 10.5.sp label below (no card border)
- * - Compact active mode: blue rounded square highlight (`#1473E6`) matching Lightroom Android's `Düzenle` bar
+ * Clean Lightroom bottom navigation icon item with iOS 26 Liquid Glass capsule highlight.
  */
 @Composable
 internal fun LightroomBottomNavItem(
@@ -638,11 +637,11 @@ internal fun LightroomBottomNavItem(
     Column(
         modifier = modifier
             .liquidGlassButton(
-                cornerRadius = 11.dp,
+                cornerRadius = 18.dp,
                 selected = selected && useBlueTileWhenSelected,
                 accentColor = LightroomTokens.AccentBlue,
-                tintColor = Color(0xFF232733),
-                tintAlpha = if (selected && useBlueTileWhenSelected) 0.86f else 0.52f,
+                tintColor = Color(0xFF1A2232),
+                tintAlpha = if (selected && useBlueTileWhenSelected) 0.66f else 0.26f,
                 visibility = if (showGlass) 1f else 0f,
                 interactionSource = interactionSource
             )

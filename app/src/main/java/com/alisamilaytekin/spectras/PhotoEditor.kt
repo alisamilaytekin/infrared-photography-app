@@ -66,6 +66,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
@@ -2709,6 +2710,7 @@ internal fun PhotoEditorScreen(
     }
 
     val studioScrubController = rememberSliderScrubController()
+    val studioBackdropState = rememberLiveGlassBackdropState()
     val isEffectivelyScrubbing = isAnySliderDragging || studioScrubController.isScrubbing
     val ghostChromeAlpha by animateFloatAsState(
         targetValue = if (isEffectivelyScrubbing) 0f else 1f,
@@ -2720,6 +2722,9 @@ internal fun PhotoEditorScreen(
     )
 
     val previewBmp = sourcePreviewBitmap
+    LaunchedEffect(previewBmp) {
+        studioBackdropState.publishFrame(previewBmp)
+    }
     val previewHistogram = remember(previewBmp) { computeBitmapHistogramRgb(previewBmp) }
     val allLooks = remember(savedPresets, experienceMode) {
         getAllBuiltInPresetsForMode(experienceMode) + savedPresets
@@ -2735,7 +2740,10 @@ internal fun PhotoEditorScreen(
     val strCancelPick = stringResource(R.string.action_cancel_pick)
     val strCompareBanner = stringResource(R.string.editor_compare_banner)
 
-    CompositionLocalProvider(LocalSliderScrubController provides studioScrubController) {
+    CompositionLocalProvider(
+        LocalSliderScrubController provides studioScrubController,
+        LocalLiveGlassBackdrop provides studioBackdropState
+    ) {
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -3159,6 +3167,7 @@ internal fun PhotoEditorScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 4.dp, vertical = 2.dp)
+                        .onGloballyPositioned { studioBackdropState.updateBounds(it) }
                         .clipToBounds()
                         .pointerInput(isVideoMedia, showCropDialog, splitWipeActive) {
                             if (!isVideoMedia && !showCropDialog && !splitWipeActive) {
@@ -3654,11 +3663,13 @@ internal fun PhotoEditorScreen(
                                     modifier = Modifier
                                         .liquidGlassPanel(
                                             cornerRadius = 50.dp,
-                                            tintColor = Color(0xFF0E1117),
-                                            tintAlpha = 0.62f,
-                                            elevated = false
+                                            tintColor = Color(0xFF0E131D),
+                                            tintAlpha = 0.24f,
+                                            elevated = true,
+                                            blurRadius = 10.dp,
+                                            refractStrength = 16.dp
                                         )
-                                        .padding(horizontal = 9.dp, vertical = 4.dp)
+                                        .padding(horizontal = 10.dp, vertical = 5.dp)
                                 ) {
                                     Text(
                                         text = strBadgeSwap,
@@ -3673,12 +3684,12 @@ internal fun PhotoEditorScreen(
                                 val playInteraction = rememberLiquidInteractionSource()
                                 Box(
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(38.dp)
                                         .liquidGlassButton(
                                             cornerRadius = 50.dp,
                                             selected = false,
-                                            tintColor = Color(0xFF10131A),
-                                            tintAlpha = 0.64f,
+                                            tintColor = Color(0xFF101622),
+                                            tintAlpha = 0.22f,
                                             interactionSource = playInteraction,
                                             shape = CircleShape
                                         )
@@ -3697,13 +3708,13 @@ internal fun PhotoEditorScreen(
                                 val muteInteraction = rememberLiquidInteractionSource()
                                 Box(
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(38.dp)
                                         .liquidGlassButton(
                                             cornerRadius = 50.dp,
                                             selected = isVideoMuted,
                                             accentColor = LightroomTokens.AccentBlue,
-                                            tintColor = Color(0xFF10131A),
-                                            tintAlpha = if (isVideoMuted) 0.80f else 0.64f,
+                                            tintColor = Color(0xFF101622),
+                                            tintAlpha = if (isVideoMuted) 0.60f else 0.22f,
                                             interactionSource = muteInteraction,
                                             shape = CircleShape
                                         )

@@ -124,6 +124,7 @@ import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
@@ -7552,7 +7553,38 @@ fun CameraScreen(
     }
 
     val cameraScrubController = rememberSliderScrubController()
+    val cameraBackdropState = rememberLiveGlassBackdropState()
     val isEffectivelyScrubbing = isAnySliderDragging || cameraScrubController.isScrubbing
+    val latestScrubbing by rememberUpdatedState(isEffectivelyScrubbing)
+
+    LaunchedEffect(cameraReady, isStudioMode, textureViewInstance, showExperienceWelcome, showColorSwapShowcase) {
+        if (!cameraReady || isStudioMode || showExperienceWelcome || showColorSwapShowcase) {
+            cameraBackdropState.publishFrame(null)
+            return@LaunchedEffect
+        }
+        val bufA = Bitmap.createBitmap(144, 256, Bitmap.Config.ARGB_8888)
+        val bufB = Bitmap.createBitmap(144, 256, Bitmap.Config.ARGB_8888)
+        var toggle = false
+        try {
+            while (kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == true) {
+                val view = textureViewInstance
+                if (view != null && view.isAvailable && !latestScrubbing) {
+                    val dst = if (toggle) bufA else bufB
+                    toggle = !toggle
+                    try {
+                        view.getBitmap(dst)
+                        cameraBackdropState.publishFrame(dst)
+                    } catch (_: Throwable) {}
+                }
+                delay(45L)
+            }
+        } finally {
+            cameraBackdropState.publishFrame(null)
+            if (!bufA.isRecycled) bufA.recycle()
+            if (!bufB.isRecycled) bufB.recycle()
+        }
+    }
+
     val deckBgAlpha by animateFloatAsState(
         targetValue = if (isEffectivelyScrubbing) 0f else 1f,
         animationSpec = tween(
@@ -7617,8 +7649,11 @@ fun CameraScreen(
         return
     }
 
-    // Ana dikey yerleşim + ilk açılış deneyim seçici katmanı (SliderScrubController ile tam saydam sürükleme)
-    CompositionLocalProvider(LocalSliderScrubController provides cameraScrubController) {
+    // Ana dikey yerleşim + canlı kamera Liquid Glass backdrop + tam saydam slider scrub sağlayıcısı
+    CompositionLocalProvider(
+        LocalSliderScrubController provides cameraScrubController,
+        LocalLiveGlassBackdrop provides cameraBackdropState
+    ) {
     Box(modifier = Modifier.fillMaxSize().background(LightroomTokens.CanvasBlack)) {
     Column(
         modifier = Modifier
@@ -7628,12 +7663,12 @@ fun CameraScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
-        // 1) SLIM ÜST ÇUBUK: Sol Liquid Glass [Auto|Pro|Stüdyo] | Sağ monokrom araç simgeleri
+        // 1) iOS 26 LIQUID GLASS ÜST ÇUBUK: Sol kristal [Auto|Pro|Stüdyo] kapsülü | Sağ kristal araç kapsülü
         Row(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(LightroomTokens.CanvasBlack)
-                .padding(horizontal = 10.dp, vertical = 3.dp),
+                .padding(horizontal = 10.dp, vertical = 4.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -7641,9 +7676,11 @@ fun CameraScreen(
                 modifier = Modifier
                     .liquidGlassPanel(
                         cornerRadius = 50.dp,
-                        tintColor = Color(0xFF171A22),
-                        tintAlpha = 0.62f,
-                        elevated = false
+                        tintColor = Color(0xFF101622),
+                        tintAlpha = 0.24f,
+                        elevated = true,
+                        blurRadius = 12.dp,
+                        refractStrength = 18.dp
                     )
                     .padding(2.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -7696,8 +7733,18 @@ fun CameraScreen(
                 )
             }
 
-            // Sağ: Halide/Lightroom tarzı çerçevesiz monokrom üst simgeler
+            // Sağ: iOS 26 tek parça Liquid Glass araç kapsülü
             Row(
+                modifier = Modifier
+                    .liquidGlassPanel(
+                        cornerRadius = 50.dp,
+                        tintColor = Color(0xFF101622),
+                        tintAlpha = 0.24f,
+                        elevated = true,
+                        blurRadius = 12.dp,
+                        refractStrength = 18.dp
+                    )
+                    .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -7887,6 +7934,7 @@ fun CameraScreen(
                     AndroidView(
                         modifier = Modifier
                             .fillMaxSize()
+                            .onGloballyPositioned { cameraBackdropState.updateBounds(it) }
                             // Tek dokunma: Noktasal BD, Renk Pipeti veya Ölçüm Kutusu taşıma
                             .pointerInput(isPickerActive, isColorPipetteActive, isExposureBoxPicking, meteringMode, experienceMode, targetedColorConfig.isActive) {
                                 detectTapGestures(onTap = { offset ->
@@ -8413,12 +8461,22 @@ fun CameraScreen(
                                     }
                                 }
                             } else {
+                                val histInteraction = rememberLiquidInteractionSource()
                                 Box(
                                     modifier = Modifier
-                                        .size(30.dp)
-                                        .clip(CircleShape)
-                                        .background(Color(0x88000000))
-                                        .clickable {
+                                        .size(34.dp)
+                                        .liquidGlassButton(
+                                            cornerRadius = 50.dp,
+                                            selected = false,
+                                            tintColor = Color(0xFF0E131D),
+                                            tintAlpha = 0.22f,
+                                            interactionSource = histInteraction,
+                                            shape = CircleShape
+                                        )
+                                        .clickable(
+                                            interactionSource = histInteraction,
+                                            indication = null
+                                        ) {
                                             showCameraHistogram = true
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         },
@@ -8750,13 +8808,13 @@ fun CameraScreen(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(34.dp)
+                                            .size(36.dp)
                                             .liquidGlassButton(
                                                 cornerRadius = 50.dp,
                                                 selected = isComparingAuto,
                                                 accentColor = LightroomTokens.AccentBlue,
-                                                tintColor = Color(0xFF0E1117),
-                                                tintAlpha = if (isComparingAuto) 0.85f else 0.56f,
+                                                tintColor = Color(0xFF0E131D),
+                                                tintAlpha = if (isComparingAuto) 0.62f else 0.22f,
                                                 shape = CircleShape
                                             )
                                             .pointerInput(cameraReady, isAutoMode) {
@@ -8781,13 +8839,13 @@ fun CameraScreen(
                                     val splitInteraction = rememberLiquidInteractionSource()
                                     Box(
                                         modifier = Modifier
-                                            .size(34.dp)
+                                            .size(36.dp)
                                             .liquidGlassButton(
                                                 cornerRadius = 50.dp,
                                                 selected = splitWipeActive,
                                                 accentColor = LightroomTokens.AccentBlue,
-                                                tintColor = Color(0xFF0E1117),
-                                                tintAlpha = if (splitWipeActive) 0.85f else 0.56f,
+                                                tintColor = Color(0xFF0E131D),
+                                                tintAlpha = if (splitWipeActive) 0.62f else 0.22f,
                                                 interactionSource = splitInteraction,
                                                 shape = CircleShape
                                             )
@@ -8818,17 +8876,19 @@ fun CameraScreen(
                             }
                         }
 
-                        // Orta slot: Liquid Glass mercek seçici (0.6x · 1x · 2x)
+                        // Orta slot: iPhone iOS 26 Liquid Glass mercek seçici (0.6x · 1x · 2x)
                         if (availableZoomOptions.size > 1) {
                             Row(
                                 modifier = Modifier
                                     .liquidGlassPanel(
                                         cornerRadius = 50.dp,
-                                        tintColor = Color(0xFF0E1117),
-                                        tintAlpha = 0.56f,
-                                        elevated = false
+                                        tintColor = Color(0xFF0E131D),
+                                        tintAlpha = 0.22f,
+                                        elevated = true,
+                                        blurRadius = 11.dp,
+                                        refractStrength = 18.dp
                                     )
-                                    .padding(2.dp),
+                                    .padding(3.dp),
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
@@ -8842,7 +8902,7 @@ fun CameraScreen(
                                     )
                                     Box(
                                         modifier = Modifier
-                                            .sizeIn(minWidth = 30.dp, minHeight = 26.dp)
+                                            .sizeIn(minWidth = 31.dp, minHeight = 27.dp)
                                             .clip(CircleShape)
                                             .background(chipBg)
                                             .clickable {
@@ -8882,11 +8942,13 @@ fun CameraScreen(
                                     modifier = Modifier
                                         .liquidGlassPanel(
                                             cornerRadius = 50.dp,
-                                            tintColor = Color(0xFF0E1117),
-                                            tintAlpha = 0.60f,
-                                            elevated = false
+                                            tintColor = Color(0xFF0E131D),
+                                            tintAlpha = 0.24f,
+                                            elevated = true,
+                                            blurRadius = 10.dp,
+                                            refractStrength = 16.dp
                                         )
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        .padding(horizontal = 9.dp, vertical = 4.5.dp)
                                 ) {
                                     Text(
                                         text = tag,
@@ -8931,11 +8993,13 @@ fun CameraScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .liquidGlassPanel(
-                                cornerRadius = 16.dp,
-                                tintColor = Color(0xFF10131A),
-                                tintAlpha = 0.56f,
+                                cornerRadius = 22.dp,
+                                tintColor = Color(0xFF0E131D),
+                                tintAlpha = 0.24f,
                                 visibility = deckBgAlpha,
-                                elevated = false
+                                elevated = true,
+                                blurRadius = 14.dp,
+                                refractStrength = 20.dp
                             )
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -8945,17 +9009,17 @@ fun CameraScreen(
                             modifier = Modifier
                                 .alpha(ghostChromeAlpha)
                                 .liquidGlassButton(
-                                    cornerRadius = 8.dp,
+                                    cornerRadius = 50.dp,
                                     selected = manualFocusActive,
                                     accentColor = LightroomTokens.AccentBlue,
-                                    tintAlpha = if (manualFocusActive) 0.78f else 0.45f
+                                    tintAlpha = if (manualFocusActive) 0.62f else 0.22f
                                 )
                                 .clickable(enabled = cameraReady) {
                                     manualFocusActive = !manualFocusActive
                                     updatePreviewSettings()
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
-                                .padding(horizontal = 8.dp, vertical = 5.dp),
+                                .padding(horizontal = 9.dp, vertical = 5.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -8972,16 +9036,16 @@ fun CameraScreen(
                                 modifier = Modifier
                                     .alpha(ghostChromeAlpha)
                                     .liquidGlassButton(
-                                        cornerRadius = 8.dp,
+                                        cornerRadius = 50.dp,
                                         selected = focusPeakingEnabled,
                                         accentColor = LightroomTokens.ModifiedDot,
-                                        tintAlpha = if (focusPeakingEnabled) 0.72f else 0.42f
+                                        tintAlpha = if (focusPeakingEnabled) 0.60f else 0.22f
                                     )
                                     .clickable(enabled = cameraReady) {
                                         focusPeakingEnabled = !focusPeakingEnabled
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     }
-                                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                                    .padding(horizontal = 7.dp, vertical = 5.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -8997,10 +9061,10 @@ fun CameraScreen(
                                 modifier = Modifier
                                     .alpha(ghostChromeAlpha)
                                     .liquidGlassButton(
-                                        cornerRadius = 8.dp,
+                                        cornerRadius = 50.dp,
                                         selected = focusLoupeEnabled,
                                         accentColor = LightroomTokens.AccentBlue,
-                                        tintAlpha = if (focusLoupeEnabled) 0.78f else 0.42f
+                                        tintAlpha = if (focusLoupeEnabled) 0.62f else 0.22f
                                     )
                                     .clickable(enabled = cameraReady) {
                                         focusLoupeEnabled = !focusLoupeEnabled
@@ -9012,7 +9076,7 @@ fun CameraScreen(
                                             )
                                         )
                                     }
-                                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                                    .padding(horizontal = 7.dp, vertical = 5.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
@@ -9186,11 +9250,13 @@ fun CameraScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .liquidGlassPanel(
-                                        cornerRadius = 18.dp,
-                                        tintColor = Color(0xFF10131A),
-                                        tintAlpha = 0.58f,
+                                        cornerRadius = 24.dp,
+                                        tintColor = Color(0xFF0E131D),
+                                        tintAlpha = 0.26f,
                                         visibility = deckBgAlpha,
-                                        elevated = true
+                                        elevated = true,
+                                        blurRadius = 15.dp,
+                                        refractStrength = 22.dp
                                     )
                                     .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -9361,11 +9427,11 @@ fun CameraScreen(
                                         modifier = Modifier
                                             .height(34.dp)
                                             .liquidGlassButton(
-                                                cornerRadius = 10.dp,
+                                                cornerRadius = 50.dp,
                                                 selected = isSel,
                                                 accentColor = LightroomTokens.AccentBlue,
-                                                tintColor = Color(0xFF1A1E27),
-                                                tintAlpha = if (isSel) 0.78f else 0.50f,
+                                                tintColor = Color(0xFF141B28),
+                                                tintAlpha = if (isSel) 0.62f else 0.22f,
                                                 interactionSource = chipInteraction
                                             )
                                             .clickable(
@@ -9378,7 +9444,7 @@ fun CameraScreen(
                                                 applyAestheticPreset(preset, nextStr)
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             }
-                                            .padding(horizontal = 10.dp),
+                                            .padding(horizontal = 12.dp),
                                         verticalAlignment = Alignment.CenterVertically,
                                         horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
@@ -9407,13 +9473,13 @@ fun CameraScreen(
                             val aesToggleInteraction = rememberLiquidInteractionSource()
                             Box(
                                 modifier = Modifier
-                                    .size(32.dp)
+                                    .size(34.dp)
                                     .liquidGlassButton(
                                         cornerRadius = 50.dp,
                                         selected = !isDeckCollapsed,
                                         accentColor = LightroomTokens.AccentBlue,
-                                        tintColor = Color(0xFF1E222B),
-                                        tintAlpha = if (!isDeckCollapsed) 0.76f else 0.56f,
+                                        tintColor = Color(0xFF141B28),
+                                        tintAlpha = if (!isDeckCollapsed) 0.60f else 0.22f,
                                         interactionSource = aesToggleInteraction,
                                         shape = CircleShape
                                     )
@@ -9433,7 +9499,7 @@ fun CameraScreen(
                 }
 
                         CameraDeckKind.PRO -> {
-                            // B) PRO & IR LAB Liquid Glass Kontrol Paneli (Yönlü Drill-Down + Slider Sürüklerken %100 Saydam!)
+                            // B) PRO & IR LAB iOS 26 Liquid Glass Kontrol Paneli (Canlı Mercek Kırılması + Slider Sürüklerken %100 Saydam!)
                             val proDeckRoute = remember(isDeckCollapsed, activeTab, isColorSubPanelOpen, colorPanelMode) {
                                 val depth = when {
                                     isDeckCollapsed -> 0
@@ -9446,13 +9512,15 @@ fun CameraScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .liquidGlassPanel(
-                                        cornerRadius = 18.dp,
-                                        tintColor = Color(0xFF10131A),
-                                        tintAlpha = 0.58f,
+                                        cornerRadius = 24.dp,
+                                        tintColor = Color(0xFF0E131D),
+                                        tintAlpha = 0.26f,
                                         visibility = deckBgAlpha,
-                                        elevated = true
+                                        elevated = true,
+                                        blurRadius = 15.dp,
+                                        refractStrength = 22.dp
                                     )
-                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                    .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 AnimatedContent(
@@ -9513,8 +9581,8 @@ fun CameraScreen(
                                                         .liquidGlassButton(
                                                             cornerRadius = 50.dp,
                                                             selected = false,
-                                                            tintColor = Color(0xFF1E222C),
-                                                            tintAlpha = 0.56f,
+                                                            tintColor = Color(0xFF141B28),
+                                                            tintAlpha = 0.22f,
                                                             interactionSource = backInteraction
                                                         )
                                                         .clickable(
@@ -9532,7 +9600,7 @@ fun CameraScreen(
                                                                 isExposureBoxPicking = false
                                                             }
                                                         }
-                                                        .padding(horizontal = 9.dp, vertical = 4.dp),
+                                                        .padding(horizontal = 10.dp, vertical = 4.5.dp),
                                                     verticalAlignment = Alignment.CenterVertically,
                                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                                 ) {
@@ -9553,7 +9621,7 @@ fun CameraScreen(
                                                                 cornerRadius = 50.dp,
                                                                 selected = true,
                                                                 accentColor = LightroomTokens.AccentBlue,
-                                                                tintAlpha = 0.78f,
+                                                                tintAlpha = 0.62f,
                                                                 interactionSource = doneInteraction
                                                             )
                                                             .clickable(
@@ -9564,7 +9632,7 @@ fun CameraScreen(
                                                                 isDeckCollapsed = true
                                                                 isColorPipetteActive = false
                                                             }
-                                                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                                                            .padding(horizontal = 12.dp, vertical = 4.5.dp),
                                                         contentAlignment = Alignment.Center
                                                     ) {
                                                         Text(
@@ -9821,12 +9889,12 @@ fun CameraScreen(
                                             val colorBackInteraction = rememberLiquidInteractionSource()
                                             Box(
                                                 modifier = Modifier
-                                                    .size(32.dp)
+                                                    .size(34.dp)
                                                     .liquidGlassButton(
                                                         cornerRadius = 50.dp,
                                                         selected = false,
-                                                        tintColor = Color(0xFF1E222C),
-                                                        tintAlpha = 0.58f,
+                                                        tintColor = Color(0xFF141B28),
+                                                        tintAlpha = 0.22f,
                                                         interactionSource = colorBackInteraction,
                                                         shape = CircleShape
                                                     )
@@ -9851,7 +9919,7 @@ fun CameraScreen(
                                             )
                                             Row(
                                                 modifier = Modifier.weight(1f),
-                                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                                horizontalArrangement = Arrangement.spacedBy(5.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
                                                 colorEntries.forEach { (mode, lbl, mod) ->
@@ -9861,10 +9929,10 @@ fun CameraScreen(
                                                             .weight(1f)
                                                             .height(34.dp)
                                                             .liquidGlassButton(
-                                                                cornerRadius = 10.dp,
+                                                                cornerRadius = 50.dp,
                                                                 selected = false,
-                                                                tintColor = Color(0xFF1C202A),
-                                                                tintAlpha = 0.58f,
+                                                                tintColor = Color(0xFF141B28),
+                                                                tintAlpha = 0.22f,
                                                                 interactionSource = entryInteraction
                                                             )
                                                             .clickable(
@@ -10655,10 +10723,10 @@ fun CameraScreen(
                     Box(
                         modifier = Modifier
                             .liquidGlassButton(
-                                cornerRadius = 8.dp,
+                                cornerRadius = 50.dp,
                                 selected = is4kActive,
                                 accentColor = LightroomTokens.AccentBlue,
-                                tintAlpha = if (is4kActive) 0.72f else 0.48f,
+                                tintAlpha = if (is4kActive) 0.62f else 0.24f,
                                 interactionSource = resInteraction
                             )
                             .clickable(
@@ -10668,7 +10736,7 @@ fun CameraScreen(
                             ) {
                                 toggleVideoQuality()
                             }
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                            .padding(horizontal = 9.dp, vertical = 3.5.dp)
                     ) {
                         Text(
                             text = if (is4kActive) "4K" else "1080p",
@@ -10683,10 +10751,10 @@ fun CameraScreen(
                         Box(
                             modifier = Modifier
                                 .liquidGlassButton(
-                                    cornerRadius = 8.dp,
+                                    cornerRadius = 50.dp,
                                     selected = isHevcActive,
                                     accentColor = LightroomTokens.AccentBlue,
-                                    tintAlpha = if (isHevcActive) 0.72f else 0.48f,
+                                    tintAlpha = if (isHevcActive) 0.62f else 0.24f,
                                     interactionSource = codecInteraction
                                 )
                                 .clickable(
@@ -10696,7 +10764,7 @@ fun CameraScreen(
                                 ) {
                                     toggleVideoCodec()
                                 }
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                .padding(horizontal = 9.dp, vertical = 3.5.dp)
                         ) {
                             Text(
                                 text = if (isHevcActive) "HEVC" else "H.264",
@@ -10713,10 +10781,10 @@ fun CameraScreen(
                         Box(
                             modifier = Modifier
                                 .liquidGlassButton(
-                                    cornerRadius = 8.dp,
+                                    cornerRadius = 50.dp,
                                     selected = isNonDefaultFps,
                                     accentColor = LightroomTokens.AccentBlue,
-                                    tintAlpha = if (isNonDefaultFps) 0.72f else 0.48f,
+                                    tintAlpha = if (isNonDefaultFps) 0.62f else 0.24f,
                                     interactionSource = fpsInteraction
                                 )
                                 .clickable(
@@ -10726,7 +10794,7 @@ fun CameraScreen(
                                 ) {
                                     toggleVideoFps()
                                 }
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                .padding(horizontal = 9.dp, vertical = 3.5.dp)
                         ) {
                             Text(
                                 text = videoFps.label,
@@ -10741,10 +10809,10 @@ fun CameraScreen(
                     Box(
                         modifier = Modifier
                             .liquidGlassButton(
-                                cornerRadius = 8.dp,
+                                cornerRadius = 50.dp,
                                 selected = videoMicEnabled,
                                 accentColor = LightroomTokens.AccentBlue,
-                                tintAlpha = if (videoMicEnabled) 0.72f else 0.48f,
+                                tintAlpha = if (videoMicEnabled) 0.62f else 0.24f,
                                 interactionSource = micInteraction
                             )
                             .clickable(
@@ -10759,7 +10827,7 @@ fun CameraScreen(
                                     )
                                 )
                             }
-                            .padding(horizontal = 8.dp, vertical = 3.dp)
+                            .padding(horizontal = 9.dp, vertical = 3.5.dp)
                     ) {
                         Text(
                             text = stringResource(if (videoMicEnabled) R.string.video_mic_on else R.string.video_mic_off),
@@ -10832,7 +10900,7 @@ fun CameraScreen(
                             .background(LightroomTokens.Hairline)
                     )
 
-                    // Kompakt Liquid Glass tek tuş Video / Foto geçişi
+                    // Kompakt iOS 26 Liquid Glass tek tuş Video / Foto geçişi
                     val videoBtnInteraction = rememberLiquidInteractionSource()
                     Row(
                         modifier = Modifier
@@ -10840,8 +10908,8 @@ fun CameraScreen(
                                 cornerRadius = 50.dp,
                                 selected = isVideoMode,
                                 accentColor = LightroomTokens.Destructive,
-                                tintColor = Color(0xFF1B1E26),
-                                tintAlpha = if (isVideoMode) 0.88f else 0.58f,
+                                tintColor = Color(0xFF141B28),
+                                tintAlpha = if (isVideoMode) 0.72f else 0.24f,
                                 interactionSource = videoBtnInteraction
                             )
                             .clickable(
@@ -10851,7 +10919,7 @@ fun CameraScreen(
                             ) {
                                 switchCaptureMode(wantVideo = !isVideoMode)
                             }
-                            .padding(horizontal = 10.dp, vertical = 3.5.dp),
+                            .padding(horizontal = 11.dp, vertical = 4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
@@ -10944,12 +11012,25 @@ fun CameraScreen(
                     }
 
                     if (hasFrontCamera) {
+                        val flipInteraction = rememberLiquidInteractionSource()
                         Box(
                             modifier = Modifier
                                 .size(40.dp)
                                 .semantics { contentDescription = strFlipCameraCd }
-                                .clip(CircleShape)
-                                .clickable(enabled = cameraReady && !isRecordingVideo && !isFinalizingVideo) {
+                                .liquidGlassButton(
+                                    cornerRadius = 50.dp,
+                                    selected = useFrontCamera,
+                                    accentColor = LightroomTokens.AccentBlue,
+                                    tintColor = Color(0xFF141B28),
+                                    tintAlpha = if (useFrontCamera) 0.62f else 0.24f,
+                                    interactionSource = flipInteraction,
+                                    shape = CircleShape
+                                )
+                                .clickable(
+                                    enabled = cameraReady && !isRecordingVideo && !isFinalizingVideo,
+                                    interactionSource = flipInteraction,
+                                    indication = null
+                                ) {
                                     useFrontCamera = !useFrontCamera
                                     holder.useFrontCamera = useFrontCamera
                                     holder.hasRealAutoTransform = false
@@ -10981,18 +11062,10 @@ fun CameraScreen(
                                 },
                             contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(36.dp)
-                                    .clip(CircleShape)
-                                    .background(if (useFrontCamera) LightroomTokens.AccentBlueSoft else LightroomTokens.SubtleSurface),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                FlipCameraIcon(
-                                    tint = if (useFrontCamera) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
-                                    modifier = Modifier.size(18.dp)
-                                )
-                            }
+                            FlipCameraIcon(
+                                tint = Color.White,
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 }
@@ -11066,29 +11139,31 @@ fun CameraScreen(
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End)
                 ) {
                     if (!isAutoMode) {
+                        val resetAllInteraction = rememberLiquidInteractionSource()
                         Box(
                             modifier = Modifier
                                 .size(38.dp)
                                 .semantics { contentDescription = strResetAllCd }
-                                .clip(CircleShape)
-                                .clickable(enabled = cameraReady) { showResetAllDialog = true },
+                                .liquidGlassButton(
+                                    cornerRadius = 50.dp,
+                                    selected = hasAnyManualChange,
+                                    accentColor = LightroomTokens.AccentBlue,
+                                    tintColor = Color(0xFF141B28),
+                                    tintAlpha = if (hasAnyManualChange) 0.58f else 0.24f,
+                                    interactionSource = resetAllInteraction,
+                                    shape = CircleShape
+                                )
+                                .clickable(
+                                    enabled = cameraReady,
+                                    interactionSource = resetAllInteraction,
+                                    indication = null
+                                ) { showResetAllDialog = true },
                             contentAlignment = Alignment.Center
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(34.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (hasAnyManualChange) LightroomTokens.AccentBlueSoft
-                                        else LightroomTokens.SubtleSurface
-                                    ),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                ResetIcon(
-                                    tint = if (hasAnyManualChange) LightroomTokens.AccentBlue else LightroomTokens.TextSecondary,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
+                            ResetIcon(
+                                tint = if (hasAnyManualChange) Color.White else LightroomTokens.TextSecondary,
+                                modifier = Modifier.size(15.dp)
+                            )
                         }
                     }
 
@@ -11099,8 +11174,14 @@ fun CameraScreen(
                             Box(
                                 modifier = Modifier
                                     .size(38.dp)
-                                    .clip(CircleShape)
-                                    .background(if (isComparingAuto) LightroomTokens.AccentBlue else LightroomTokens.SubtleSurface)
+                                    .liquidGlassButton(
+                                        cornerRadius = 50.dp,
+                                        selected = isComparingAuto,
+                                        accentColor = LightroomTokens.AccentBlue,
+                                        tintColor = Color(0xFF141B28),
+                                        tintAlpha = if (isComparingAuto) 0.62f else 0.24f,
+                                        shape = CircleShape
+                                    )
                                     .pointerInput(Unit) {
                                         detectTapGestures(
                                             onPress = {
@@ -13269,10 +13350,12 @@ internal fun <T> SegmentedChoiceRow(
         modifier = modifier
             .fillMaxWidth()
             .liquidGlassPanel(
-                cornerRadius = 10.dp,
-                tintColor = Color(0xFF141821),
-                tintAlpha = 0.54f,
-                elevated = false
+                cornerRadius = 50.dp,
+                tintColor = Color(0xFF0E131D),
+                tintAlpha = 0.22f,
+                elevated = false,
+                blurRadius = 11.dp,
+                refractStrength = 16.dp
             )
             .padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -13284,13 +13367,13 @@ internal fun <T> SegmentedChoiceRow(
             Box(
                 modifier = Modifier
                     .weight(1f)
-                    .sizeIn(minHeight = 28.dp)
+                    .sizeIn(minHeight = 29.dp)
                     .liquidGlassButton(
-                        cornerRadius = 8.dp,
+                        cornerRadius = 50.dp,
                         selected = isSel,
-                        accentColor = Color(0xFF282E3B),
+                        accentColor = Color(0xFF33415C),
                         tintColor = Color.Transparent,
-                        tintAlpha = if (isSel) 0.84f else 0f,
+                        tintAlpha = if (isSel) 0.56f else 0f,
                         visibility = if (isSel) 1f else 0f,
                         interactionSource = interactionSource
                     )
@@ -13299,7 +13382,7 @@ internal fun <T> SegmentedChoiceRow(
                         interactionSource = interactionSource,
                         indication = null
                     ) { onSelect(item) }
-                    .padding(horizontal = 4.dp, vertical = 3.dp),
+                    .padding(horizontal = 6.dp, vertical = 3.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
@@ -13333,11 +13416,11 @@ internal fun ActionPillButton(
             .sizeIn(minHeight = 34.dp)
             .alpha(if (enabled) 1f else 0.42f)
             .liquidGlassButton(
-                cornerRadius = 10.dp,
+                cornerRadius = 50.dp,
                 selected = selected,
                 accentColor = accentColor,
-                tintColor = Color(0xFF1B1F29),
-                tintAlpha = if (selected) 0.78f else 0.54f,
+                tintColor = Color(0xFF141B28),
+                tintAlpha = if (selected) 0.62f else 0.22f,
                 interactionSource = interactionSource
             )
             .clickable(
@@ -13346,7 +13429,7 @@ internal fun ActionPillButton(
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(horizontal = 10.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -13384,13 +13467,13 @@ internal fun TabChip(
 
     Box(
         modifier = modifier
-            .height(40.dp)
+            .height(42.dp)
             .liquidGlassButton(
-                cornerRadius = 11.dp,
+                cornerRadius = 18.dp,
                 selected = selected,
-                accentColor = Color(0xFF232936),
-                tintColor = Color(0xFF171B24),
-                tintAlpha = if (selected) 0.80f else 0.44f,
+                accentColor = LightroomTokens.AccentBlue,
+                tintColor = Color(0xFF141B28),
+                tintAlpha = if (selected) 0.56f else 0.20f,
                 interactionSource = interactionSource
             )
             .clickable(
@@ -13398,7 +13481,7 @@ internal fun TabChip(
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 3.dp),
+            .padding(horizontal = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         Column(

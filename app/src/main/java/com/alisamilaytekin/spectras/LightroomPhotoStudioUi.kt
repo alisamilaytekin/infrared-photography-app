@@ -173,12 +173,14 @@ internal fun LightroomStudioBottomSheet(
         modifier = Modifier
             .fillMaxWidth()
             .liquidGlassPanel(
-                cornerRadius = 20.dp,
-                tintColor = Color(0xFF10131A),
-                tintAlpha = 0.86f,
+                cornerRadius = 26.dp,
+                tintColor = Color(0xFF0E131D),
+                tintAlpha = 0.34f,
                 visibility = ghostChromeAlpha,
                 elevated = true,
-                shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp)
+                blurRadius = 18.dp,
+                refractStrength = 22.dp,
+                shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
             )
             .animateContentSize(animationSpec = SpectraMotion.panelSizeSpring())
     ) {
@@ -367,18 +369,18 @@ internal fun LightroomStudioBottomSheet(
                                 modifier = Modifier
                                     .height(38.dp)
                                     .liquidGlassButton(
-                                        cornerRadius = 11.dp,
+                                        cornerRadius = 50.dp,
                                         selected = isSel,
                                         accentColor = LightroomTokens.AccentBlue,
-                                        tintColor = Color(0xFF1C2029),
-                                        tintAlpha = if (isSel) 0.84f else 0.56f,
+                                        tintColor = Color(0xFF141B28),
+                                        tintAlpha = if (isSel) 0.62f else 0.24f,
                                         interactionSource = presetInteraction
                                     )
                                     .clickable(
                                         interactionSource = presetInteraction,
                                         indication = null
                                     ) { onApplyPreset(preset) }
-                                    .padding(horizontal = 11.dp),
+                                    .padding(horizontal = 13.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
@@ -950,11 +952,11 @@ private fun LightroomColorMixSubSheet(
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
                         .liquidGlassButton(
-                            cornerRadius = 8.dp,
+                            cornerRadius = 50.dp,
                             selected = isMultiBandMode,
                             accentColor = LightroomTokens.AccentBlue,
-                            tintColor = Color(0xFF1D2028),
-                            tintAlpha = if (isMultiBandMode) 0.82f else 0.56f,
+                            tintColor = Color(0xFF141B28),
+                            tintAlpha = if (isMultiBandMode) 0.62f else 0.24f,
                             interactionSource = multiInteraction
                         )
                         .clickable(
@@ -966,7 +968,7 @@ private fun LightroomColorMixSubSheet(
                             if (!next) onSelectedBandsChange(setOf(primaryBand))
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         }
-                        .padding(horizontal = 9.dp, vertical = 7.dp)
+                        .padding(horizontal = 11.dp, vertical = 7.dp)
                 )
                 if (selectedModified || editConfig.colorBands.hasBandModification) {
                     val resetInteraction = rememberLiquidInteractionSource()
@@ -977,10 +979,10 @@ private fun LightroomColorMixSubSheet(
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier
                             .liquidGlassButton(
-                                cornerRadius = 8.dp,
+                                cornerRadius = 50.dp,
                                 selected = false,
-                                tintColor = Color(0xFF1D2028),
-                                tintAlpha = 0.56f,
+                                tintColor = Color(0xFF141B28),
+                                tintAlpha = 0.24f,
                                 interactionSource = resetInteraction
                             )
                             .clickable(
@@ -998,7 +1000,7 @@ private fun LightroomColorMixSubSheet(
                                 )
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             }
-                            .padding(horizontal = 9.dp, vertical = 7.dp)
+                            .padding(horizontal = 11.dp, vertical = 7.dp)
                     )
                 }
             }

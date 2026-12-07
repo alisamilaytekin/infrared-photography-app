@@ -3167,7 +3167,7 @@ internal fun PhotoEditorScreen(
                     modifier = Modifier
                         .fillMaxSize()
                         .padding(horizontal = 4.dp, vertical = 2.dp)
-                        .onGloballyPositioned { studioBackdropState.updateBounds(it) }
+                        .onGloballyPositioned { studioBackdropState.updateBounds(it, fitCenter = !isVideoMedia) }
                         .clipToBounds()
                         .pointerInput(isVideoMedia, showCropDialog, splitWipeActive) {
                             if (!isVideoMedia && !showCropDialog && !splitWipeActive) {
@@ -3663,11 +3663,11 @@ internal fun PhotoEditorScreen(
                                     modifier = Modifier
                                         .liquidGlassPanel(
                                             cornerRadius = 50.dp,
-                                            tintColor = Color(0xFF0E131D),
-                                            tintAlpha = 0.24f,
+                                            tintColor = Color(0xFF0A0C10),
+                                            tintAlpha = 0.14f,
                                             elevated = true,
-                                            blurRadius = 10.dp,
-                                            refractStrength = 16.dp
+                                            blurRadius = 2.dp,
+                                            refractStrength = 26.dp
                                         )
                                         .padding(horizontal = 10.dp, vertical = 5.dp)
                                 ) {

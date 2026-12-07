@@ -7562,26 +7562,56 @@ fun CameraScreen(
             cameraBackdropState.publishFrame(null)
             return@LaunchedEffect
         }
-        val bufA = Bitmap.createBitmap(270, 480, Bitmap.Config.ARGB_8888)
-        val bufB = Bitmap.createBitmap(270, 480, Bitmap.Config.ARGB_8888)
+        var bufA: Bitmap? = null
+        var bufB: Bitmap? = null
+        var curW = 0
+        var curH = 0
         var toggle = false
         try {
             while (kotlinx.coroutines.currentCoroutineContext()[kotlinx.coroutines.Job]?.isActive == true) {
                 val view = textureViewInstance
-                if (view != null && view.isAvailable && !latestScrubbing) {
-                    val dst = if (toggle) bufA else bufB
-                    toggle = !toggle
-                    try {
-                        view.getBitmap(dst)
-                        cameraBackdropState.publishFrame(dst)
-                    } catch (_: Throwable) {}
+                if (view != null && view.isAvailable && !latestScrubbing && view.width > 16 && view.height > 16) {
+                    val maxW = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) 720 else 420
+                    val minW = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) 480 else 300
+                    val scaleNum = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) 2 else 1
+                    val scaleDen = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) 3 else 2
+                    val targetW = ((view.width * scaleNum) / scaleDen).coerceIn(minW, maxW)
+                    val targetH = ((targetW.toFloat() * view.height.toFloat()) / view.width.toFloat())
+                        .roundToInt()
+                        .coerceIn(minW, 1280)
+                    if (bufA == null || bufB == null || curW != targetW || curH != targetH) {
+                        val oldA = bufA
+                        val oldB = bufB
+                        val newA = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+                        val newB = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+                        bufA = newA
+                        bufB = newB
+                        curW = targetW
+                        curH = targetH
+                        try {
+                            view.getBitmap(newA)
+                            cameraBackdropState.publishFrame(newA)
+                            toggle = false
+                        } catch (_: Throwable) {}
+                        if (oldA != null && !oldA.isRecycled) oldA.recycle()
+                        if (oldB != null && !oldB.isRecycled) oldB.recycle()
+                    } else {
+                        val dst = if (toggle) bufA else bufB
+                        toggle = !toggle
+                        if (dst != null && !dst.isRecycled) {
+                            try {
+                                view.getBitmap(dst)
+                                cameraBackdropState.publishFrame(dst)
+                            } catch (_: Throwable) {}
+                        }
+                    }
                 }
                 delay(33L)
             }
         } finally {
             cameraBackdropState.publishFrame(null)
-            if (!bufA.isRecycled) bufA.recycle()
-            if (!bufB.isRecycled) bufB.recycle()
+            bufA?.let { if (!it.isRecycled) it.recycle() }
+            bufB?.let { if (!it.isRecycled) it.recycle() }
         }
     }
 
@@ -7676,11 +7706,11 @@ fun CameraScreen(
                 modifier = Modifier
                     .liquidGlassPanel(
                         cornerRadius = 50.dp,
-                        tintColor = Color(0xFF101622),
-                        tintAlpha = 0.24f,
+                        tintColor = Color(0xFF0A0C10),
+                        tintAlpha = 0.16f,
                         elevated = true,
-                        blurRadius = 12.dp,
-                        refractStrength = 18.dp
+                        blurRadius = 3.dp,
+                        refractStrength = 28.dp
                     )
                     .padding(2.dp),
                 verticalAlignment = Alignment.CenterVertically
@@ -7738,11 +7768,11 @@ fun CameraScreen(
                 modifier = Modifier
                     .liquidGlassPanel(
                         cornerRadius = 50.dp,
-                        tintColor = Color(0xFF101622),
-                        tintAlpha = 0.24f,
+                        tintColor = Color(0xFF0A0C10),
+                        tintAlpha = 0.16f,
                         elevated = true,
-                        blurRadius = 12.dp,
-                        refractStrength = 18.dp
+                        blurRadius = 3.dp,
+                        refractStrength = 28.dp
                     )
                     .padding(horizontal = 4.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -8360,12 +8390,18 @@ fun CameraScreen(
                         verticalAlignment = Alignment.Top,
                         horizontalArrangement = Arrangement.SpaceBetween
                     ) {
-                        // Sol: İnce çerçevesiz telemetri okuma şeridi (dokununca ilgili tek alt menüye gider)
+                        // Sol: iOS 26 kristal Liquid Glass canlı telemetri kapsülü (dokununca ilgili tek alt menüye gider)
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color(0x88000000))
-                                .padding(horizontal = 6.dp),
+                                .liquidGlassPanel(
+                                    cornerRadius = 50.dp,
+                                    tintColor = Color(0xFF0A0C10),
+                                    tintAlpha = 0.14f,
+                                    elevated = true,
+                                    blurRadius = 2.dp,
+                                    refractStrength = 26.dp
+                                )
+                                .padding(horizontal = 9.dp, vertical = 2.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
                             StatusTelemetryChip(
@@ -8468,8 +8504,8 @@ fun CameraScreen(
                                         .liquidGlassButton(
                                             cornerRadius = 50.dp,
                                             selected = false,
-                                            tintColor = Color(0xFF0E131D),
-                                            tintAlpha = 0.22f,
+                                            tintColor = Color(0xFF0A0C10),
+                                            tintAlpha = 0.12f,
                                             interactionSource = histInteraction,
                                             shape = CircleShape
                                         )
@@ -8813,8 +8849,8 @@ fun CameraScreen(
                                                 cornerRadius = 50.dp,
                                                 selected = isComparingAuto,
                                                 accentColor = LightroomTokens.AccentBlue,
-                                                tintColor = Color(0xFF0E131D),
-                                                tintAlpha = if (isComparingAuto) 0.62f else 0.22f,
+                                                tintColor = Color(0xFF0A0C10),
+                                                tintAlpha = if (isComparingAuto) 0.65f else 0.12f,
                                                 shape = CircleShape
                                             )
                                             .pointerInput(cameraReady, isAutoMode) {
@@ -8844,8 +8880,8 @@ fun CameraScreen(
                                                 cornerRadius = 50.dp,
                                                 selected = splitWipeActive,
                                                 accentColor = LightroomTokens.AccentBlue,
-                                                tintColor = Color(0xFF0E131D),
-                                                tintAlpha = if (splitWipeActive) 0.62f else 0.22f,
+                                                tintColor = Color(0xFF0A0C10),
+                                                tintAlpha = if (splitWipeActive) 0.65f else 0.12f,
                                                 interactionSource = splitInteraction,
                                                 shape = CircleShape
                                             )
@@ -8882,11 +8918,11 @@ fun CameraScreen(
                                 modifier = Modifier
                                     .liquidGlassPanel(
                                         cornerRadius = 50.dp,
-                                        tintColor = Color(0xFF0E1015),
-                                        tintAlpha = 0.26f,
+                                        tintColor = Color(0xFF0A0C10),
+                                        tintAlpha = 0.14f,
                                         elevated = true,
-                                        blurRadius = 18.dp,
-                                        refractStrength = 7.dp
+                                        blurRadius = 2.dp,
+                                        refractStrength = 26.dp
                                     )
                                     .padding(3.dp),
                                 horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -8942,11 +8978,11 @@ fun CameraScreen(
                                     modifier = Modifier
                                         .liquidGlassPanel(
                                             cornerRadius = 50.dp,
-                                            tintColor = Color(0xFF0E131D),
-                                            tintAlpha = 0.24f,
+                                            tintColor = Color(0xFF0A0C10),
+                                            tintAlpha = 0.14f,
                                             elevated = true,
-                                            blurRadius = 10.dp,
-                                            refractStrength = 16.dp
+                                            blurRadius = 2.dp,
+                                            refractStrength = 26.dp
                                         )
                                         .padding(horizontal = 9.dp, vertical = 4.5.dp)
                                 ) {
@@ -8994,12 +9030,12 @@ fun CameraScreen(
                             .fillMaxWidth()
                             .liquidGlassPanel(
                                 cornerRadius = 22.dp,
-                                tintColor = Color(0xFF0E131D),
-                                tintAlpha = 0.24f,
+                                tintColor = Color(0xFF0A0C10),
+                                tintAlpha = 0.18f,
                                 visibility = deckBgAlpha,
                                 elevated = true,
-                                blurRadius = 14.dp,
-                                refractStrength = 20.dp
+                                blurRadius = 3.5.dp,
+                                refractStrength = 30.dp
                             )
                             .padding(horizontal = 8.dp, vertical = 2.dp),
                         verticalAlignment = Alignment.CenterVertically,
@@ -9251,12 +9287,12 @@ fun CameraScreen(
                                     .fillMaxWidth()
                                     .liquidGlassPanel(
                                         cornerRadius = 24.dp,
-                                        tintColor = Color(0xFF0E1015),
-                                        tintAlpha = 0.28f,
+                                        tintColor = Color(0xFF0A0C10),
+                                        tintAlpha = 0.18f,
                                         visibility = deckBgAlpha,
                                         elevated = true,
-                                        blurRadius = 22.dp,
-                                        refractStrength = 8.dp
+                                        blurRadius = 3.5.dp,
+                                        refractStrength = 32.dp
                                     )
                                     .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalArrangement = Arrangement.spacedBy(6.dp)
@@ -9512,13 +9548,13 @@ fun CameraScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .liquidGlassPanel(
-                                        cornerRadius = 24.dp,
-                                        tintColor = Color(0xFF0E1015),
-                                        tintAlpha = 0.28f,
+                                        cornerRadius = if (isDeckCollapsed) 28.dp else 24.dp,
+                                        tintColor = Color(0xFF0A0C10),
+                                        tintAlpha = 0.18f,
                                         visibility = deckBgAlpha,
                                         elevated = true,
-                                        blurRadius = 22.dp,
-                                        refractStrength = 8.dp
+                                        blurRadius = 3.5.dp,
+                                        refractStrength = 32.dp
                                     )
                                     .padding(horizontal = 10.dp, vertical = 7.dp),
                                 verticalArrangement = Arrangement.spacedBy(5.dp)
@@ -13346,11 +13382,11 @@ internal fun <T> SegmentedChoiceRow(
             .fillMaxWidth()
             .liquidGlassPanel(
                 cornerRadius = 50.dp,
-                tintColor = Color(0xFF0E131D),
-                tintAlpha = 0.22f,
+                tintColor = Color(0xFF0A0C10),
+                tintAlpha = 0.16f,
                 elevated = false,
-                blurRadius = 11.dp,
-                refractStrength = 16.dp
+                blurRadius = 2.5.dp,
+                refractStrength = 26.dp
             )
             .padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),

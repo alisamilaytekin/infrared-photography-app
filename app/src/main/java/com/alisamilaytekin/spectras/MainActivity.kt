@@ -11126,46 +11126,6 @@ fun CameraScreen(
                         }
                     }
                 }
-
-                // SABİT ALT GERİ AL / SIFIRLA ÇUBUĞU (Tüm modlarda ayarlama yapılırken en altta başparmak hizasında sabit!)
-                AnimatedVisibility(
-                    visible = activeDeckKind != CameraDeckKind.NONE,
-                    enter = expandVertically(
-                        expandFrom = Alignment.Bottom,
-                        animationSpec = SpectraMotion.panelSizeSpring()
-                    ) + fadeIn(tween(SpectraMotion.PanelFadeInMs)),
-                    exit = shrinkVertically(
-                        shrinkTowards = Alignment.Bottom,
-                        animationSpec = SpectraMotion.fastEaseTween(140)
-                    ) + fadeOut(tween(SpectraMotion.PanelFadeOutMs))
-                ) {
-                    PinnedAdjustActionBar(
-                        canUndo = cameraCanUndo,
-                        canRedo = cameraCanRedo,
-                        canReset = cameraCanResetNow,
-                        onUndo = {
-                            if (cameraHistoryIdx > 0) {
-                                cameraHistoryIdx -= 1
-                                cameraUndoHistory.getOrNull(cameraHistoryIdx)?.let { snap ->
-                                    applyCameraSnapshot(snap)
-                                    showStatus(context.getString(R.string.status_undone))
-                                }
-                            }
-                        },
-                        onRedo = {
-                            if (cameraHistoryIdx >= 0 && cameraHistoryIdx < cameraUndoHistory.lastIndex) {
-                                cameraHistoryIdx += 1
-                                cameraUndoHistory.getOrNull(cameraHistoryIdx)?.let { snap ->
-                                    applyCameraSnapshot(snap)
-                                    showStatus(context.getString(R.string.status_redone))
-                                }
-                            }
-                        },
-                        onReset = { performCameraResetAll() },
-                        useGlassCapsule = true,
-                        visibility = deckBgAlpha
-                    )
-                }
             }
         }
         }
@@ -11422,22 +11382,27 @@ fun CameraScreen(
                 }
             }
 
-        // SAF 3'LÜ iPHONE DEKLANŞÖR SATIRI: Sol (🖼 Galeri/Stüdyo) · Orta (( ● Deklanşör )) · Sağ (🔄 Ön/Arka Kamera)
+        // DEKLANŞÖR SATIRI: Sol [ (🖼 Galeri) · (↶ Geri Al) ] · Orta (( ● Deklanşör )) · Sağ [ (↺ Sıfırla) · (🔄 Kamera) ]
+        val showShutterAdjustButtons = (activeDeckKind != CameraDeckKind.NONE || cameraCanUndo || cameraCanResetNow) &&
+            !isRecordingVideo && !isFinalizingVideo
+        val strUndoCd = stringResource(R.string.action_undo)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 24.dp),
+                .padding(horizontal = 20.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-                // Sol bölge: 46dp Galeri / Stüdyo önizleme dairesi (dokun: Stüdyo / Video oynat, uzun bas: Galeri)
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.CenterStart
+                // Sol bölge: Dışta 44dp Galeri/Stüdyo + Deklanşörün hemen solunda 38dp Liquid Glass Geri Al (↶)
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(end = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(46.dp)
+                            .size(44.dp)
                             .semantics { contentDescription = strGalleryCd }
                             .clip(CircleShape)
                             .background(LightroomTokens.SubtleSurface)
@@ -11489,6 +11454,58 @@ fun CameraScreen(
                             }
                         } else {
                             GalleryIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(18.dp))
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.weight(1f))
+
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = showShutterAdjustButtons,
+                        enter = fadeIn(tween(150)),
+                        exit = fadeOut(tween(120))
+                    ) {
+                        val undoInteraction = rememberLiquidInteractionSource()
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .semantics { contentDescription = strUndoCd }
+                                .alpha(if (cameraCanUndo) 1f else 0.36f)
+                                .liquidGlassButton(
+                                    cornerRadius = 50.dp,
+                                    selected = false,
+                                    tintColor = Color(0xFF0A0C10),
+                                    tintAlpha = if (cameraCanUndo) 0.22f else 0.12f,
+                                    interactionSource = undoInteraction,
+                                    shape = CircleShape
+                                )
+                                .combinedClickable(
+                                    enabled = cameraCanUndo || cameraCanRedo,
+                                    interactionSource = undoInteraction,
+                                    indication = null,
+                                    onClick = {
+                                        if (cameraHistoryIdx > 0) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                            cameraHistoryIdx -= 1
+                                            cameraUndoHistory.getOrNull(cameraHistoryIdx)?.let { snap ->
+                                                applyCameraSnapshot(snap)
+                                                showStatus(context.getString(R.string.status_undone))
+                                            }
+                                        }
+                                    },
+                                    onLongClick = {
+                                        if (cameraHistoryIdx >= 0 && cameraHistoryIdx < cameraUndoHistory.lastIndex) {
+                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            cameraHistoryIdx += 1
+                                            cameraUndoHistory.getOrNull(cameraHistoryIdx)?.let { snap ->
+                                                applyCameraSnapshot(snap)
+                                                showStatus(context.getString(R.string.status_redone))
+                                            }
+                                        }
+                                    }
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            LrUndoIcon(tint = Color.White, modifier = Modifier.size(16.dp))
                         }
                     }
                 }
@@ -11555,11 +11572,52 @@ fun CameraScreen(
                     }
                 }
 
-                // Sağ bölge: Simetrik 44dp Liquid Glass Ön/Arka Kamera değiştirme dairesi
-                Box(
-                    modifier = Modifier.weight(1f),
-                    contentAlignment = Alignment.CenterEnd
+                // Sağ bölge: Deklanşörün hemen sağında 38dp Liquid Glass Sıfırla (↺) + Dışta 44dp Ön/Arka Kamera
+                Row(
+                    modifier = Modifier
+                        .weight(1f)
+                        .padding(start = 14.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    androidx.compose.animation.AnimatedVisibility(
+                        visible = showShutterAdjustButtons,
+                        enter = fadeIn(tween(150)),
+                        exit = fadeOut(tween(120))
+                    ) {
+                        val resetInteraction = rememberLiquidInteractionSource()
+                        Box(
+                            modifier = Modifier
+                                .size(38.dp)
+                                .semantics { contentDescription = strResetAllCd }
+                                .alpha(if (cameraCanResetNow) 1f else 0.36f)
+                                .liquidGlassButton(
+                                    cornerRadius = 50.dp,
+                                    selected = cameraCanResetNow,
+                                    accentColor = LightroomTokens.Destructive,
+                                    tintColor = Color(0xFF0A0C10),
+                                    tintAlpha = if (cameraCanResetNow) 0.42f else 0.12f,
+                                    interactionSource = resetInteraction,
+                                    shape = CircleShape
+                                )
+                                .clickable(
+                                    enabled = cameraCanResetNow,
+                                    interactionSource = resetInteraction,
+                                    indication = null
+                                ) {
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    performCameraResetAll()
+                                },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            ResetIcon(
+                                tint = if (cameraCanResetNow) Color.White else LightroomTokens.TextPrimary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.weight(1f))
+
                     if (hasFrontCamera) {
                         val flipInteraction = rememberLiquidInteractionSource()
                         Box(
@@ -11616,6 +11674,8 @@ fun CameraScreen(
                                 modifier = Modifier.size(19.dp)
                             )
                         }
+                    } else {
+                        Spacer(modifier = Modifier.size(44.dp))
                     }
                 }
         }

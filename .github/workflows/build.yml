@@ -44,13 +44,7 @@ jobs:
           tags_out = subprocess.check_output(["git", "tag", "--list", "v*"], text=True).splitlines()
           tag_vers = [p for t in tags_out if (p := parse_ver(t)) is not None]
 
-          apk_vers = []
-          for p in Path(".").glob("SpectraS-v*.apk"):
-              m = re.match(r"^SpectraS-v(\d+)\.(\d+)\.apk$", p.name)
-              if m:
-                  apk_vers.append((int(m.group(1)), int(m.group(2))))
-
-          highest_existing = max(tag_vers + apk_vers, default=(5, 1))
+          highest_existing = max(tag_vers, default=(5, 1))
 
           ver_file = Path("VERSION")
           file_ver = parse_ver(ver_file.read_text(encoding="utf-8")) if ver_file.exists() else None
@@ -77,17 +71,41 @@ jobs:
           print(f"Computed next version: {tag_str} (highest existing: v{highest_existing[0]}.{highest_existing[1]})")
           PY
 
-      - name: Prepare Play Store Upload Keystore (if configured in Secrets)
+      - name: Prepare Play Store Upload Keystore
         env:
           PLAY_KEYSTORE_BASE64: ${{ secrets.PLAY_KEYSTORE_BASE64 }}
+          PLAY_KEYSTORE_PASSWORD: ${{ secrets.PLAY_KEYSTORE_PASSWORD }}
+          PLAY_KEY_PASSWORD: ${{ secrets.PLAY_KEY_PASSWORD }}
         run: |
-          if [ -n "$PLAY_KEYSTORE_BASE64" ]; then
-            echo "$PLAY_KEYSTORE_BASE64" | base64 --decode > app/play-upload.jks
-            echo "PLAY_KEYSTORE_PATH=play-upload.jks" >> "$GITHUB_ENV"
-            echo "Using private Play Store upload keystore from GitHub Secrets."
-          else
-            echo "PLAY_KEYSTORE_BASE64 secret not set; using default project signing keystore."
+          if [ -z "$PLAY_KEYSTORE_BASE64" ]; then
+            echo "::error::PLAY_KEYSTORE_BASE64 secret is required for release builds."
+            exit 1
           fi
+          if [ -z "$PLAY_KEYSTORE_PASSWORD" ]; then
+            echo "::error::PLAY_KEYSTORE_PASSWORD secret is required for release builds."
+            exit 1
+          fi
+          if [ -z "$PLAY_KEY_PASSWORD" ]; then
+            echo "::error::PLAY_KEY_PASSWORD secret is required for release builds."
+            exit 1
+          fi
+          echo "$PLAY_KEYSTORE_BASE64" | base64 --decode > app/play-upload.jks
+          echo "PLAY_KEYSTORE_PATH=play-upload.jks" >> "$GITHUB_ENV"
+          echo "Using private Play Store upload keystore from GitHub Secrets."
+
+      - name: Run Unit Tests & Strict Android Lint
+        run: |
+          gradle testDebugUnitTest --no-daemon
+          gradle lintRelease --no-daemon
+
+      - name: Upload Android Lint Report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: SpectraS-Android-Lint-Report-${{ env.RELEASE_TAG }}
+          path: app/build/reports/lint-results-release.*
+          if-no-files-found: ignore
+          retention-days: 14
 
       - name: Build Release APK & Play Store AAB
         env:
@@ -95,7 +113,6 @@ jobs:
           PLAY_KEY_ALIAS: ${{ secrets.PLAY_KEY_ALIAS }}
           PLAY_KEY_PASSWORD: ${{ secrets.PLAY_KEY_PASSWORD }}
         run: |
-          gradle testDebugUnitTest --no-daemon
           gradle assembleRelease bundleRelease --no-daemon
           mkdir -p app/build/outputs/apk/release_named
           cp app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release_named/${APK_FILENAME}"
@@ -115,49 +132,14 @@ jobs:
           path: app/build/outputs/bundle/release/${{ env.AAB_FILENAME }}
           retention-days: 30
 
-      - name: Run Official Android Lint Audit
+      - name: Update Repository VERSION
         run: |
-          gradle lintRelease --no-daemon --continue || true
-
-      - name: Upload Android Lint Report
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: SpectraS-Android-Lint-Report-${{ env.RELEASE_TAG }}
-          path: app/build/reports/lint-results-release.*
-          if-no-files-found: ignore
-          retention-days: 14
-
-      - name: Commit Versioned APK to Repository Root (Keep Current + 3 Old Versions)
-        run: |
-          cp "app/build/outputs/apk/release_named/${APK_FILENAME}" "./${APK_FILENAME}"
           printf "%s\n" "${APP_VERSION_NAME}" > VERSION
-          git rm -f --ignore-unmatch app-debug.apk || true
-
-          python3 - <<'PY'
-          import re, subprocess
-          from pathlib import Path
-
-          apks = []
-          for p in Path(".").glob("SpectraS-v*.apk"):
-              m = re.match(r"^SpectraS-v(\d+)\.(\d+)\.apk$", p.name)
-              if m:
-                  apks.append(((int(m.group(1)), int(m.group(2))), p.name))
-
-          # Keep current newest version + 3 previous old versions (= 4 total)
-          apks.sort(key=lambda x: x[0], reverse=True)
-          to_delete = [name for _, name in apks[4:]]
-          print("Keeping APKs:", [name for _, name in apks[:4]])
-          print("Pruning older APKs:", to_delete)
-          for old_apk in to_delete:
-              subprocess.run(["git", "rm", "-f", "--ignore-unmatch", old_apk], check=False)
-          PY
-
           git config user.name "alisamilaytekin"
           git config user.email "alisamilaytekin@gmail.com"
-          git add VERSION "${APK_FILENAME}"
+          git add VERSION
           if ! git diff --staged --quiet; then
-            git commit -m "Release SpectraS ${RELEASE_TAG} compiled APK [skip ci]"
+            git commit -m "Bump SpectraS VERSION to ${RELEASE_TAG} [skip ci]"
             git push origin main
           fi
 

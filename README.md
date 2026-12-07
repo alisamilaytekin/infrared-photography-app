@@ -6,7 +6,7 @@
 
 **SpectraS** (`com.alisamilaytekin.spectras`) is an advanced offline Android Camera2 RAW (DNG) camera and built-in **Live Photo Editor Studio** built for both **Infrared / Aerochrome photographers** and creative mobile colorists.
 
-👉 **[Download SpectraS v5.0 APK](https://github.com/alisamilaytekin/infrared-photography-app/releases/download/v5.0/SpectraS-v5.0.apk)** · **[All Releases & Play Store AAB](https://github.com/alisamilaytekin/infrared-photography-app/releases/latest)** · **[Privacy Policy](https://alisamilaytekin.github.io/infrared-photography-app/privacy-policy.html)**
+👉 **[Download Latest SpectraS APK & Play Store AAB](https://github.com/alisamilaytekin/infrared-photography-app/releases/latest)** · **[Privacy Policy](https://alisamilaytekin.github.io/infrared-photography-app/privacy-policy.html)**
 
 ---
 

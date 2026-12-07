@@ -208,11 +208,7 @@ internal enum class AppLanguage(val code: String, val nativeName: String, val sh
     KO("ko", "한국어", "KO"),
     ZH("zh-CN", "简体中文", "中文");
 
-    fun toLocale(): Locale = when (code) {
-        "zh-CN" -> Locale("zh", "CN")
-        "in" -> Locale("in")
-        else -> Locale(code)
-    }
+    fun toLocale(): Locale = Locale.forLanguageTag(if (code == "in") "id" else code)
 
     companion object {
         const val PREF_KEY = "app_language_code"

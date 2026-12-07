@@ -9,3 +9,8 @@ captures/
 .secrets-local/
 spectras-upload.jks
 play-upload.jks
+*.jks
+*.keystore
+*.apk
+*.aab
+.kotlin/

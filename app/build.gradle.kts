@@ -1,3 +1,5 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -20,6 +22,7 @@ android {
         targetSdk = 36
         versionCode = explicitVersionCode ?: (200 + ciRunNumber)
         versionName = resolvedVersionName
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 
     signingConfigs {
@@ -27,22 +30,18 @@ android {
             val envStorePath = System.getenv("PLAY_KEYSTORE_PATH")
             val envStoreFile = envStorePath?.takeIf { it.isNotBlank() }?.let { file(it) }
             val envStorePassword = System.getenv("PLAY_KEYSTORE_PASSWORD")
+            val envKeyPassword = System.getenv("PLAY_KEY_PASSWORD")?.takeIf { it.isNotBlank() } ?: envStorePassword
             val localUploadKeystore = file("../.secrets-local/spectras-upload.jks")
-            if (envStoreFile != null && envStoreFile.exists()) {
+            if (envStoreFile != null && envStoreFile.exists() && !envStorePassword.isNullOrBlank() && !envKeyPassword.isNullOrBlank()) {
                 storeFile = envStoreFile
-                storePassword = envStorePassword ?: ""
-                keyAlias = System.getenv("PLAY_KEY_ALIAS") ?: "spectras"
-                keyPassword = System.getenv("PLAY_KEY_PASSWORD") ?: ""
-            } else if (!envStorePassword.isNullOrBlank() && localUploadKeystore.exists()) {
+                storePassword = envStorePassword
+                keyAlias = System.getenv("PLAY_KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "spectras"
+                keyPassword = envKeyPassword
+            } else if (!envStorePassword.isNullOrBlank() && !envKeyPassword.isNullOrBlank() && localUploadKeystore.exists()) {
                 storeFile = localUploadKeystore
                 storePassword = envStorePassword
-                keyAlias = System.getenv("PLAY_KEY_ALIAS") ?: "spectras"
-                keyPassword = System.getenv("PLAY_KEY_PASSWORD") ?: envStorePassword
-            } else {
-                storeFile = file("kameras-release.jks")
-                storePassword = "kameras123"
-                keyAlias = "kameras"
-                keyPassword = "kameras123"
+                keyAlias = System.getenv("PLAY_KEY_ALIAS")?.takeIf { it.isNotBlank() } ?: "spectras"
+                keyPassword = envKeyPassword
             }
             enableV1Signing = true
             enableV2Signing = true
@@ -58,13 +57,11 @@ android {
 
     buildTypes {
         debug {
-            isMinifyEnabled = true
-            isShrinkResources = true
-            signingConfig = signingConfigs.getByName("spectrasRelease")
-            proguardFiles(
-                getDefaultProguardFile("proguard-android-optimize.txt"),
-                "proguard-rules.pro"
-            )
+            isMinifyEnabled = false
+            isShrinkResources = false
+            applicationIdSuffix = ".debug"
+            versionNameSuffix = "-debug"
+            signingConfig = signingConfigs.getByName("debug")
         }
         release {
             isMinifyEnabled = true
@@ -85,10 +82,6 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
 
-    kotlinOptions {
-        jvmTarget = "17"
-    }
-
     buildFeatures {
         compose = true
     }
@@ -104,31 +97,53 @@ android {
     }
 }
 
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
+}
+
 gradle.taskGraph.whenReady {
-    val bundlingPlayStore = allTasks.any { it.name.contains("bundleRelease", ignoreCase = true) }
-    if (bundlingPlayStore) {
-        val releaseStore = android.signingConfigs.getByName("spectrasRelease").storeFile
-        if (releaseStore == null || !releaseStore.exists() || releaseStore.name == "kameras-release.jks") {
+    val packagingRelease = allTasks.any { task ->
+        val n = task.name
+        n.equals("assembleRelease", ignoreCase = true) ||
+            n.equals("bundleRelease", ignoreCase = true) ||
+            n.contains("packageRelease", ignoreCase = true) ||
+            n.contains("signRelease", ignoreCase = true) ||
+            n.contains("validateSigningRelease", ignoreCase = true)
+    }
+    if (packagingRelease) {
+        val releaseConfig = android.signingConfigs.getByName("spectrasRelease")
+        val releaseStore = releaseConfig.storeFile
+        if (
+            releaseStore == null ||
+            !releaseStore.exists() ||
+            releaseConfig.storePassword.isNullOrBlank() ||
+            releaseConfig.keyPassword.isNullOrBlank()
+        ) {
             throw org.gradle.api.GradleException(
-                "bundleRelease requires a private upload keystore (set PLAY_KEYSTORE_PATH / PLAY_KEYSTORE_PASSWORD). " +
-                    "Refusing to sign Play Store AAB with public kameras-release.jks."
+                "Release packaging/signing requires a valid private keystore " +
+                    "(set PLAY_KEYSTORE_PATH / PLAY_KEYSTORE_PASSWORD / PLAY_KEY_PASSWORD or configure .secrets-local/spectras-upload.jks)."
             )
         }
     }
 }
 
 dependencies {
-    implementation("androidx.core:core-ktx:1.15.0")
-    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
-    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.8.7")
-    implementation("androidx.activity:activity-compose:1.9.3")
-    implementation(platform("androidx.compose:compose-bom:2024.10.01"))
+    implementation("androidx.core:core-ktx:1.17.0")
+    implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.9.4")
+    implementation("androidx.lifecycle:lifecycle-runtime-compose:2.9.4")
+    implementation("androidx.lifecycle:lifecycle-viewmodel-compose:2.9.4")
+    implementation("androidx.activity:activity-compose:1.11.0")
+    implementation(platform("androidx.compose:compose-bom:2025.12.00"))
     implementation("androidx.compose.ui:ui")
     implementation("androidx.compose.ui:ui-graphics")
     implementation("androidx.compose.material3:material3")
-    implementation("androidx.fragment:fragment:1.8.5")
+    implementation("androidx.fragment:fragment:1.8.9")
     implementation("com.google.android.play:review-ktx:2.0.2")
     implementation("com.google.zxing:core:3.5.3")
     testImplementation("junit:junit:4.13.2")
     testImplementation("org.json:json:20240303")
+    androidTestImplementation("androidx.test:runner:1.7.0")
+    androidTestImplementation("androidx.test.ext:junit:1.3.0")
 }

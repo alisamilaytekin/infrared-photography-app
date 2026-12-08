@@ -4890,6 +4890,25 @@ fun CameraScreen(
                     )
                 }
 
+                // Color Swap moduna geçildiğinde henüz renk seçilmediyse etkileşime teşvik eden dokunma işareti + yazı
+                val showColorSwapTapPrompt = cameraReady &&
+                    !isStudioMode &&
+                    !showExperienceWelcome &&
+                    !showColorSwapShowcase &&
+                    experienceMode == ExperienceMode.COLOR_SWAP &&
+                    !targetedColorConfig.isActive &&
+                    !isRecordingVideo &&
+                    !isPickerActive &&
+                    !isExposureBoxPicking &&
+                    !showSettingsDialog &&
+                    !showPresetsListDialog &&
+                    !showQuickToolsDrawer &&
+                    timerCountdown == 0
+                ColorSwapTapPromptOverlay(
+                    visible = showColorSwapTapPrompt,
+                    modifier = Modifier.align(Alignment.Center)
+                )
+
                 // Zamanlayıcı geri sayım göstergesi
                 if (timerCountdown > 0) {
                     Box(

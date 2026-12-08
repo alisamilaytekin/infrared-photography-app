@@ -9,6 +9,7 @@ import android.os.Build
 import android.widget.ImageView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
@@ -19,6 +20,8 @@ import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.scaleOut
 import androidx.compose.animation.slideInVertically
 import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
@@ -51,8 +54,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.StrokeCap
+import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
@@ -1121,3 +1128,187 @@ internal fun ColorSwapShowcaseScreen(
         }
     }
 }
+
+/**
+ * Non-blocking interactive tap invitation overlay shown on the Color Swap viewfinder before a color
+ * has been picked. Does NOT consume touch events so tapping directly on the prompt picks the color
+ * right underneath it.
+ */
+@Composable
+internal fun ColorSwapTapPromptOverlay(
+    visible: Boolean,
+    modifier: Modifier = Modifier
+) {
+    AnimatedVisibility(
+        visible = visible,
+        modifier = modifier,
+        enter = fadeIn(tween(260)) + scaleIn(initialScale = 0.88f, animationSpec = tween(260)),
+        exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.90f, animationSpec = tween(180))
+    ) {
+        val infiniteTransition = rememberInfiniteTransition(label = "colorSwapTapPrompt")
+        val wave1 by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1900, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "tapWave1"
+        )
+        val wave2 by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 1f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 1900, delayMillis = 650, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "tapWave2"
+        )
+        val breathe by infiniteTransition.animateFloat(
+            initialValue = 0.95f,
+            targetValue = 1.05f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(durationMillis = 950, easing = FastOutSlowInEasing),
+                repeatMode = RepeatMode.Reverse
+            ),
+            label = "tapBreathe"
+        )
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Box(
+                modifier = Modifier.size(96.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                // Pulsing prismatic rainbow ripple waves
+                Canvas(modifier = Modifier.fillMaxSize()) {
+                    val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                    val maxR = size.minDimension * 0.48f
+                    val minR = size.minDimension * 0.24f
+                    val prismBrush = Brush.sweepGradient(
+                        colors = listOf(
+                            Color(0xFF4DF0FF),
+                            Color(0xFF9C7CFF),
+                            Color(0xFFFF5FD2),
+                            Color(0xFFFFD15C),
+                            Color(0xFF4DF0FF)
+                        ),
+                        center = center
+                    )
+
+                    val r1 = minR + (maxR - minR) * wave1
+                    val a1 = (1f - wave1).coerceIn(0f, 1f) * 0.80f
+                    if (a1 > 0.01f) {
+                        drawCircle(
+                            brush = prismBrush,
+                            radius = r1,
+                            center = center,
+                            alpha = a1,
+                            style = Stroke(width = 2.dp.toPx())
+                        )
+                    }
+
+                    val r2 = minR + (maxR - minR) * wave2
+                    val a2 = (1f - wave2).coerceIn(0f, 1f) * 0.65f
+                    if (a2 > 0.01f) {
+                        drawCircle(
+                            brush = prismBrush,
+                            radius = r2,
+                            center = center,
+                            alpha = a2,
+                            style = Stroke(width = 1.6.dp.toPx())
+                        )
+                    }
+                }
+
+                // Central crystal Liquid Glass tap droplet with vector finger-tap icon
+                Box(
+                    modifier = Modifier
+                        .size(46.dp)
+                        .graphicsLayer {
+                            scaleX = breathe
+                            scaleY = breathe
+                        }
+                        .liquidGlassButton(
+                            cornerRadius = 50.dp,
+                            selected = true,
+                            tintColor = Color(0xFF0A0C10),
+                            tintAlpha = 0.14f,
+                            shape = CircleShape
+                        ),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Canvas(modifier = Modifier.size(22.dp)) {
+                        val w = size.width
+                        val h = size.height
+                        val strokePx = 1.75.dp.toPx()
+
+                        // Top touch-impact arc around fingertip
+                        drawArc(
+                            color = Color.White.copy(alpha = 0.85f),
+                            startAngle = 205f,
+                            sweepAngle = 130f,
+                            useCenter = false,
+                            topLeft = Offset(w * 0.22f, h * 0.04f),
+                            size = androidx.compose.ui.geometry.Size(w * 0.56f, h * 0.40f),
+                            style = Stroke(width = strokePx * 0.85f, cap = StrokeCap.Round)
+                        )
+
+                        // Minimalist vector tapping hand / index finger silhouette
+                        val handPath = Path().apply {
+                            moveTo(w * 0.44f, h * 0.56f)
+                            lineTo(w * 0.44f, h * 0.24f)
+                            cubicTo(w * 0.44f, h * 0.16f, w * 0.56f, h * 0.16f, w * 0.56f, h * 0.24f)
+                            lineTo(w * 0.56f, h * 0.50f)
+                            lineTo(w * 0.64f, h * 0.47f)
+                            cubicTo(w * 0.70f, h * 0.45f, w * 0.74f, h * 0.50f, w * 0.74f, h * 0.56f)
+                            lineTo(w * 0.74f, h * 0.68f)
+                            cubicTo(w * 0.74f, h * 0.84f, w * 0.64f, h * 0.92f, w * 0.50f, h * 0.92f)
+                            cubicTo(w * 0.37f, h * 0.92f, w * 0.29f, h * 0.82f, w * 0.26f, h * 0.68f)
+                            lineTo(w * 0.24f, h * 0.60f)
+                            cubicTo(w * 0.23f, h * 0.54f, w * 0.29f, h * 0.50f, w * 0.34f, h * 0.54f)
+                            lineTo(w * 0.44f, h * 0.62f)
+                        }
+                        drawPath(
+                            path = handPath,
+                            color = Color.White,
+                            style = Stroke(
+                                width = strokePx,
+                                cap = StrokeCap.Round,
+                                join = StrokeJoin.Round
+                            )
+                        )
+                    }
+                }
+            }
+
+            // Prismatic Liquid Glass "Tap a color" / "Bir renge dokun" CTA pill
+            Row(
+                modifier = Modifier
+                    .height(LiquidGlassSizes.CompactPillHeight)
+                    .liquidGlassButton(
+                        cornerRadius = 50.dp,
+                        selected = true,
+                        tintColor = Color(0xFF0A0C10),
+                        tintAlpha = 0.18f
+                    )
+                    .padding(horizontal = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                PipetteIcon(tint = Color.White, modifier = Modifier.size(13.dp))
+                Text(
+                    text = stringResource(R.string.color_swap_tap_cta),
+                    color = Color.White,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
+}
+

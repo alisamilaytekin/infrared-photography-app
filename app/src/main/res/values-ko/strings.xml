@@ -506,4 +506,5 @@
     <string name="a11y_video_pause">동영상 일시 정지</string>
     <string name="a11y_video_mute">음소거</string>
     <string name="a11y_video_unmute">음소거 해제</string>
+    <string name="color_swap_tap_cta">색상을 탭하세요</string>
 </resources>

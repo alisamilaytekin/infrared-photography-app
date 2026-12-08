@@ -506,4 +506,5 @@
     <string name="a11y_video_pause">إيقاف الفيديو مؤقتا</string>
     <string name="a11y_video_mute">كتم صوت الفيديو</string>
     <string name="a11y_video_unmute">إلغاء كتم صوت الفيديو</string>
+    <string name="color_swap_tap_cta">المس لوناً</string>
 </resources>

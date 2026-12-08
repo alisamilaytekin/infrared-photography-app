@@ -506,4 +506,5 @@
     <string name="a11y_video_pause">Mettre la vidéo en pause</string>
     <string name="a11y_video_mute">Couper le son</string>
     <string name="a11y_video_unmute">Activer le son</string>
+    <string name="color_swap_tap_cta">Touchez une couleur</string>
 </resources>

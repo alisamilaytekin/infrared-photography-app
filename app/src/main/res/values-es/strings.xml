@@ -506,4 +506,5 @@
     <string name="a11y_video_pause">Pausar vídeo</string>
     <string name="a11y_video_mute">Silenciar audio</string>
     <string name="a11y_video_unmute">Activar audio</string>
+    <string name="color_swap_tap_cta">Toca un color</string>
 </resources>

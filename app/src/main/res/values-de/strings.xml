@@ -506,4 +506,5 @@
     <string name="a11y_video_pause">Video anhalten</string>
     <string name="a11y_video_mute">Ton stummschalten</string>
     <string name="a11y_video_unmute">Ton einschalten</string>
+    <string name="color_swap_tap_cta">Farbe antippen</string>
 </resources>

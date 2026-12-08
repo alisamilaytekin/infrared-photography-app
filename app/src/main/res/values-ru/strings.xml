@@ -506,4 +506,5 @@
     <string name="a11y_video_pause">Приостановить видео</string>
     <string name="a11y_video_mute">Выключить звук</string>
     <string name="a11y_video_unmute">Включить звук</string>
+    <string name="color_swap_tap_cta">Нажмите на цвет</string>
 </resources>

@@ -506,4 +506,5 @@
     <string name="a11y_video_pause">動画を一時停止</string>
     <string name="a11y_video_mute">ミュート</string>
     <string name="a11y_video_unmute">ミュート解除</string>
+    <string name="color_swap_tap_cta">色をタップ</string>
 </resources>

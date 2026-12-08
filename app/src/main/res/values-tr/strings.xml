@@ -506,4 +506,5 @@
     <string name="a11y_video_pause">Videoyu duraklat</string>
     <string name="a11y_video_mute">Sesini kapat</string>
     <string name="a11y_video_unmute">Sesini aç</string>
+    <string name="color_swap_tap_cta">Bir renge dokun</string>
 </resources>

@@ -506,4 +506,5 @@
     <string name="a11y_video_pause">वीडियो रोकें</string>
     <string name="a11y_video_mute">ऑडियो म्यूट करें</string>
     <string name="a11y_video_unmute">ऑडियो चालू करें</string>
+    <string name="color_swap_tap_cta">रंग पर टैप करें</string>
 </resources>

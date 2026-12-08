@@ -506,4 +506,5 @@
     <string name="a11y_video_pause">Jeda video</string>
     <string name="a11y_video_mute">Bisukan audio</string>
     <string name="a11y_video_unmute">Aktifkan audio</string>
+    <string name="color_swap_tap_cta">Ketuk warna</string>
 </resources>

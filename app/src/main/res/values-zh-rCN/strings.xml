@@ -506,4 +506,5 @@
     <string name="a11y_video_pause">暂停视频</string>
     <string name="a11y_video_mute">静音</string>
     <string name="a11y_video_unmute">取消静音</string>
+    <string name="color_swap_tap_cta">轻触选择颜色</string>
 </resources>

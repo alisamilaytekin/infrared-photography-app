@@ -157,7 +157,7 @@ private fun computeEditorWbGains(kelvin: Float, tint: Float): Triple<Float, Floa
     return Triple(rRaw / lumNorm, gRaw / lumNorm, bRaw / lumNorm)
 }
 
-private const val EDITOR_FULL_SKSL = """
+internal const val EDITOR_FULL_SKSL = """
     uniform shader uContent;
     uniform shader uLut;
     uniform shader uCurveLut;

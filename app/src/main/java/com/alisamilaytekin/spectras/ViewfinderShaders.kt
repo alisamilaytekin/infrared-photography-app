@@ -54,6 +54,7 @@ import android.view.Surface
 import android.view.TextureView
 import android.view.WindowManager
 import android.widget.Toast
+import androidx.annotation.RequiresApi
 import androidx.activity.ComponentActivity
 import androidx.activity.SystemBarStyle
 import androidx.activity.compose.BackHandler
@@ -771,6 +772,153 @@ internal const val HSL_SKSL = """
     }
 """
 
+@RequiresApi(Build.VERSION_CODES.TIRAMISU)
+internal fun buildHslRuntimeShader(
+    width: Float,
+    height: Float,
+    config: TargetedColorConfig,
+    colorBands: ColorBandsConfig = ColorBandsConfig(),
+    channelSwap: Boolean = false,
+    lookGrade: LookGradeParams = LookGradeParams(),
+    bypass: Boolean = false,
+    focusPeaking: Boolean = false,
+    activeLut: CubeLutData? = null,
+    lutIntensity: Float = 1f,
+    splitWipePos: Float = -1f,
+    maskPreview: Boolean = false,
+    maskPreviewSlotIndex: Int = 0
+): RuntimeShader {
+    val activeMaskSlot = if (maskPreview) MultiSlotColorHelper.getSlot(config, maskPreviewSlotIndex) else config
+    val activeMaskPreview = !bypass && activeMaskSlot.isActive && maskPreview
+    val hasPoint = !bypass && (config.hasEffect || activeMaskPreview)
+    val hasBandMod = !bypass && colorBands.hasBandModification
+    val hasZones = !bypass && colorBands.colorZones.isModified
+    val hasLook = !bypass && lookGrade.isActive
+    val activeSwap = !bypass && channelSwap
+    val hasLut = !bypass && activeLut != null && lutIntensity > 0.004f
+
+    val shader = RuntimeShader(HSL_SKSL)
+    shader.setInputShader("uLut", CubeLutEngine.createAgslLutShader(if (hasLut) activeLut else null))
+    val hasCurve = hasLook && lookGrade.toneCurve.isModified
+    shader.setInputShader(
+        "uCurveLut",
+        if (hasCurve) CurveTextureCache.createAgslCurveShader(lookGrade.toneCurve)
+        else CurveTextureCache.DUMMY_CURVE_SHADER
+    )
+    shader.setInputShader(
+        "uZonesLut",
+        if (hasZones) ColorZonesTextureCache.createAgslZonesShader(colorBands.colorZones)
+        else ColorZonesTextureCache.DUMMY_ZONES_SHADER
+    )
+    shader.setFloatUniform(
+        "uResolution",
+        width.coerceAtLeast(1f),
+        height.coerceAtLeast(1f)
+    )
+    val (wbR, wbG, wbB) = if (hasLook) computeLookWbGains(lookGrade.tempShift, lookGrade.tintShift) else Triple(1f, 1f, 1f)
+    val hasSplit = hasLook && lookGrade.hasSplitToning
+    val (shR, shG, shB) = if (hasSplit) computeSplitWheelTint(lookGrade.shadowHue, lookGrade.shadowSat) else Triple(0f, 0f, 0f)
+    val (midR, midG, midB) = if (hasSplit) computeSplitWheelTint(lookGrade.midtoneHue, lookGrade.midtoneSat) else Triple(0f, 0f, 0f)
+    val (hiR, hiG, hiB) = if (hasSplit) computeSplitWheelTint(lookGrade.highlightHue, lookGrade.highlightSat) else Triple(0f, 0f, 0f)
+
+    shader.setFloatUniform("uLookActive", if (hasLook) 1.0f else 0.0f)
+    shader.setFloatUniform("uLookSharpness", if (hasLook) lookGrade.sharpness else 0.0f)
+    shader.setFloatUniform("uClarity", if (hasLook) lookGrade.clarity else 0.0f)
+    shader.setFloatUniform("uLookWbGains", wbR, wbG, wbB)
+    shader.setFloatUniform("uLookExpScale", if (hasLook) 2.0f.pow(lookGrade.exposureEv) else 1.0f)
+    shader.setFloatUniform("uLookContrast", if (hasLook) lookGrade.contrast else 0.0f)
+    shader.setFloatUniform("uLookHighlights", if (hasLook) lookGrade.highlights else 0.0f)
+    shader.setFloatUniform("uLookShadows", if (hasLook) lookGrade.shadows else 0.0f)
+    shader.setFloatUniform("uLookWhites", if (hasLook) lookGrade.whites else 0.0f)
+    shader.setFloatUniform("uLookBlacks", if (hasLook) lookGrade.blacks else 0.0f)
+    shader.setFloatUniform("uDehaze", if (hasLook) lookGrade.dehaze else 0.0f)
+    shader.setFloatUniform("uCurveActive", if (hasCurve) 1.0f else 0.0f)
+    shader.setFloatUniform("uLookVibrance", if (hasLook) lookGrade.vibrance else 0.0f)
+    shader.setFloatUniform("uLookSat", if (hasLook) lookGrade.saturation else 0.0f)
+    shader.setFloatUniform("uSplitActive", if (hasSplit) 1.0f else 0.0f)
+    shader.setFloatUniform("uSplitShadow", shR, shG, shB)
+    shader.setFloatUniform("uSplitMid", midR, midG, midB)
+    shader.setFloatUniform("uSplitHigh", hiR, hiG, hiB)
+    shader.setFloatUniform("uMonoMix", if (hasLook) lookGrade.monochromeMix else 0.0f)
+    shader.setFloatUniform("uBwWeights", lookGrade.bwWeightR, lookGrade.bwWeightG, lookGrade.bwWeightB)
+    shader.setFloatUniform("uHalation", if (hasLook) lookGrade.halation else 0.0f)
+    shader.setFloatUniform("uGrain", if (hasLook) lookGrade.grain else 0.0f)
+    shader.setFloatUniform("uVignette", if (hasLook) lookGrade.vignette else 0.0f)
+    shader.setFloatUniform("uLutIntensity", if (hasLut) lutIntensity.coerceIn(0f, 1f) else 0.0f)
+    shader.setFloatUniform("uSplitWipePos", if (!bypass) splitWipePos else -1.0f)
+
+    val slot0UniformSrc = if (activeMaskPreview) activeMaskSlot else config
+    shader.setFloatUniform("uChannelSwap", if (activeSwap) 1.0f else 0.0f)
+    shader.setFloatUniform("uTargetHue", slot0UniformSrc.targetHue)
+    shader.setFloatUniform(
+        "uHueBounds",
+        slot0UniformSrc.effectiveHueWidthLow,
+        slot0UniformSrc.effectiveHueWidthHigh,
+        slot0UniformSrc.effectiveHueFeatherLow,
+        slot0UniformSrc.effectiveHueFeatherHigh
+    )
+    shader.setFloatUniform("uSatLumMask", slot0UniformSrc.satMin, slot0UniformSrc.satMax, slot0UniformSrc.lumMin, slot0UniformSrc.lumMax)
+    shader.setFloatUniform("uSatLumFeather", slot0UniformSrc.satFeather, slot0UniformSrc.lumFeather)
+    shader.setFloatUniform("uDeltaHue", config.deltaHue)
+    shader.setFloatUniform("uDeltaSat", config.deltaSat)
+    shader.setFloatUniform("uDeltaLum", config.deltaLum)
+    shader.setFloatUniform("uColorPop", if (config.colorPop) 1.0f else 0.0f)
+    shader.setFloatUniform("uMaskPreview", if (activeMaskPreview) 1.0f else 0.0f)
+    shader.setFloatUniform(
+        "uPointModifiers",
+        if (slot0UniformSrc.invertMask) 1.0f else 0.0f,
+        if (slot0UniformSrc.skinProtect) 1.0f else 0.0f,
+        slot0UniformSrc.uniformity.coerceIn(0f, 1f)
+    )
+    shader.setFloatUniform("uPerceptualMode", if (config.perceptualMode) 1.0f else 0.0f)
+    shader.setFloatUniform(
+        "uSpatialMask",
+        config.spatialCenterX,
+        config.spatialCenterY,
+        config.spatialRadius,
+        config.spatialFeather
+    )
+    shader.setFloatUniform(
+        "uSpatialMode",
+        if (!config.spatialEnabled) 0.0f else if (config.spatialInvert) -1.0f else 1.0f
+    )
+    val extras = config.extraSlots
+    shader.setFloatUniform("uExtraSlotCount", extras.size.coerceAtMost(3).toFloat())
+    fun bindExtraSlot(idx: Int, name: String) {
+        val s = extras.getOrNull(idx)
+        if (s != null && s.isActive) {
+            shader.setFloatUniform("${name}A", s.targetHue, s.deltaHue, s.deltaSat, s.deltaLum)
+            shader.setFloatUniform("${name}B", s.effectiveHueWidthLow, s.effectiveHueWidthHigh, s.effectiveHueFeatherLow, s.effectiveHueFeatherHigh)
+            shader.setFloatUniform("${name}C", s.satMin, s.satMax, s.lumMin, s.lumMax)
+            shader.setFloatUniform("${name}D", s.satFeather, s.lumFeather, MultiSlotColorHelper.packSlotFlags(s), s.uniformity.coerceIn(0f, 1f))
+        } else {
+            shader.setFloatUniform("${name}A", 0f, 0f, 0f, 0f)
+            shader.setFloatUniform("${name}B", 22f, 22f, 18f, 18f)
+            shader.setFloatUniform("${name}C", 0.06f, 1f, 0.04f, 0.99f)
+            shader.setFloatUniform("${name}D", 0.14f, 0.10f, 0f, 0f)
+        }
+    }
+    bindExtraSlot(0, "uSlot1")
+    bindExtraSlot(1, "uSlot2")
+    bindExtraSlot(2, "uSlot3")
+    shader.setFloatUniform("uActive", if (hasPoint) 1.0f else 0.0f)
+    shader.setFloatUniform("uBandsActive", if (hasBandMod) 1.0f else 0.0f)
+    shader.setFloatUniform("uZonesActive", if (hasZones) 1.0f else 0.0f)
+    val b = colorBands.bands
+    fun bd(idx: Int) = b.getOrElse(idx) { BandHslAdjustment() }
+    shader.setFloatUniform("uBandHueA", bd(0).deltaHue, bd(1).deltaHue, bd(2).deltaHue, bd(3).deltaHue)
+    shader.setFloatUniform("uBandHueB", bd(4).deltaHue, bd(5).deltaHue, bd(6).deltaHue, bd(7).deltaHue)
+    shader.setFloatUniform("uBandHueC", bd(8).deltaHue, bd(9).deltaHue, bd(10).deltaHue, bd(11).deltaHue)
+    shader.setFloatUniform("uBandSatA", bd(0).deltaSat, bd(1).deltaSat, bd(2).deltaSat, bd(3).deltaSat)
+    shader.setFloatUniform("uBandSatB", bd(4).deltaSat, bd(5).deltaSat, bd(6).deltaSat, bd(7).deltaSat)
+    shader.setFloatUniform("uBandSatC", bd(8).deltaSat, bd(9).deltaSat, bd(10).deltaSat, bd(11).deltaSat)
+    shader.setFloatUniform("uBandLumA", bd(0).deltaLum, bd(1).deltaLum, bd(2).deltaLum, bd(3).deltaLum)
+    shader.setFloatUniform("uBandLumB", bd(4).deltaLum, bd(5).deltaLum, bd(6).deltaLum, bd(7).deltaLum)
+    shader.setFloatUniform("uBandLumC", bd(8).deltaLum, bd(9).deltaLum, bd(10).deltaLum, bd(11).deltaLum)
+    shader.setFloatUniform("uFocusPeaking", if (focusPeaking) 1.0f else 0.0f)
+    return shader
+}
+
 internal fun updateTextureViewShader(
     view: TextureView?,
     config: TargetedColorConfig,
@@ -803,125 +951,21 @@ internal fun updateTextureViewShader(
                 view.setRenderEffect(null)
                 return
             }
-            val shader = RuntimeShader(HSL_SKSL)
-            shader.setInputShader("uLut", CubeLutEngine.createAgslLutShader(if (hasLut) activeLut else null))
-            val hasCurve = hasLook && lookGrade.toneCurve.isModified
-            shader.setInputShader(
-                "uCurveLut",
-                if (hasCurve) CurveTextureCache.createAgslCurveShader(lookGrade.toneCurve)
-                else CurveTextureCache.DUMMY_CURVE_SHADER
+            val shader = buildHslRuntimeShader(
+                width = view.width.coerceAtLeast(1).toFloat(),
+                height = view.height.coerceAtLeast(1).toFloat(),
+                config = config,
+                colorBands = colorBands,
+                channelSwap = channelSwap,
+                lookGrade = lookGrade,
+                bypass = bypass,
+                focusPeaking = focusPeaking,
+                activeLut = activeLut,
+                lutIntensity = lutIntensity,
+                splitWipePos = splitWipePos,
+                maskPreview = maskPreview,
+                maskPreviewSlotIndex = maskPreviewSlotIndex
             )
-            shader.setInputShader(
-                "uZonesLut",
-                if (hasZones) ColorZonesTextureCache.createAgslZonesShader(colorBands.colorZones)
-                else ColorZonesTextureCache.DUMMY_ZONES_SHADER
-            )
-            shader.setFloatUniform(
-                "uResolution",
-                view.width.coerceAtLeast(1).toFloat(),
-                view.height.coerceAtLeast(1).toFloat()
-            )
-            val (wbR, wbG, wbB) = if (hasLook) computeLookWbGains(lookGrade.tempShift, lookGrade.tintShift) else Triple(1f, 1f, 1f)
-            val hasSplit = hasLook && lookGrade.hasSplitToning
-            val (shR, shG, shB) = if (hasSplit) computeSplitWheelTint(lookGrade.shadowHue, lookGrade.shadowSat) else Triple(0f, 0f, 0f)
-            val (midR, midG, midB) = if (hasSplit) computeSplitWheelTint(lookGrade.midtoneHue, lookGrade.midtoneSat) else Triple(0f, 0f, 0f)
-            val (hiR, hiG, hiB) = if (hasSplit) computeSplitWheelTint(lookGrade.highlightHue, lookGrade.highlightSat) else Triple(0f, 0f, 0f)
-
-            shader.setFloatUniform("uLookActive", if (hasLook) 1.0f else 0.0f)
-            shader.setFloatUniform("uLookSharpness", if (hasLook) lookGrade.sharpness else 0.0f)
-            shader.setFloatUniform("uClarity", if (hasLook) lookGrade.clarity else 0.0f)
-            shader.setFloatUniform("uLookWbGains", wbR, wbG, wbB)
-            shader.setFloatUniform("uLookExpScale", if (hasLook) 2.0f.pow(lookGrade.exposureEv) else 1.0f)
-            shader.setFloatUniform("uLookContrast", if (hasLook) lookGrade.contrast else 0.0f)
-            shader.setFloatUniform("uLookHighlights", if (hasLook) lookGrade.highlights else 0.0f)
-            shader.setFloatUniform("uLookShadows", if (hasLook) lookGrade.shadows else 0.0f)
-            shader.setFloatUniform("uLookWhites", if (hasLook) lookGrade.whites else 0.0f)
-            shader.setFloatUniform("uLookBlacks", if (hasLook) lookGrade.blacks else 0.0f)
-            shader.setFloatUniform("uDehaze", if (hasLook) lookGrade.dehaze else 0.0f)
-            shader.setFloatUniform("uCurveActive", if (hasCurve) 1.0f else 0.0f)
-            shader.setFloatUniform("uLookVibrance", if (hasLook) lookGrade.vibrance else 0.0f)
-            shader.setFloatUniform("uLookSat", if (hasLook) lookGrade.saturation else 0.0f)
-            shader.setFloatUniform("uSplitActive", if (hasSplit) 1.0f else 0.0f)
-            shader.setFloatUniform("uSplitShadow", shR, shG, shB)
-            shader.setFloatUniform("uSplitMid", midR, midG, midB)
-            shader.setFloatUniform("uSplitHigh", hiR, hiG, hiB)
-            shader.setFloatUniform("uMonoMix", if (hasLook) lookGrade.monochromeMix else 0.0f)
-            shader.setFloatUniform("uBwWeights", lookGrade.bwWeightR, lookGrade.bwWeightG, lookGrade.bwWeightB)
-            shader.setFloatUniform("uHalation", if (hasLook) lookGrade.halation else 0.0f)
-            shader.setFloatUniform("uGrain", if (hasLook) lookGrade.grain else 0.0f)
-            shader.setFloatUniform("uVignette", if (hasLook) lookGrade.vignette else 0.0f)
-            shader.setFloatUniform("uLutIntensity", if (hasLut) lutIntensity.coerceIn(0f, 1f) else 0.0f)
-            shader.setFloatUniform("uSplitWipePos", if (!bypass) splitWipePos else -1.0f)
-
-            val slot0UniformSrc = if (activeMaskPreview) activeMaskSlot else config
-            shader.setFloatUniform("uChannelSwap", if (activeSwap) 1.0f else 0.0f)
-            shader.setFloatUniform("uTargetHue", slot0UniformSrc.targetHue)
-            shader.setFloatUniform(
-                "uHueBounds",
-                slot0UniformSrc.effectiveHueWidthLow,
-                slot0UniformSrc.effectiveHueWidthHigh,
-                slot0UniformSrc.effectiveHueFeatherLow,
-                slot0UniformSrc.effectiveHueFeatherHigh
-            )
-            shader.setFloatUniform("uSatLumMask", slot0UniformSrc.satMin, slot0UniformSrc.satMax, slot0UniformSrc.lumMin, slot0UniformSrc.lumMax)
-            shader.setFloatUniform("uSatLumFeather", slot0UniformSrc.satFeather, slot0UniformSrc.lumFeather)
-            shader.setFloatUniform("uDeltaHue", config.deltaHue)
-            shader.setFloatUniform("uDeltaSat", config.deltaSat)
-            shader.setFloatUniform("uDeltaLum", config.deltaLum)
-            shader.setFloatUniform("uColorPop", if (config.colorPop) 1.0f else 0.0f)
-            shader.setFloatUniform("uMaskPreview", if (activeMaskPreview) 1.0f else 0.0f)
-            shader.setFloatUniform(
-                "uPointModifiers",
-                if (slot0UniformSrc.invertMask) 1.0f else 0.0f,
-                if (slot0UniformSrc.skinProtect) 1.0f else 0.0f,
-                slot0UniformSrc.uniformity.coerceIn(0f, 1f)
-            )
-            shader.setFloatUniform("uPerceptualMode", if (config.perceptualMode) 1.0f else 0.0f)
-            shader.setFloatUniform(
-                "uSpatialMask",
-                config.spatialCenterX,
-                config.spatialCenterY,
-                config.spatialRadius,
-                config.spatialFeather
-            )
-            shader.setFloatUniform(
-                "uSpatialMode",
-                if (!config.spatialEnabled) 0.0f else if (config.spatialInvert) -1.0f else 1.0f
-            )
-            val extras = config.extraSlots
-            shader.setFloatUniform("uExtraSlotCount", extras.size.coerceAtMost(3).toFloat())
-            fun bindExtraSlot(idx: Int, name: String) {
-                val s = extras.getOrNull(idx)
-                if (s != null && s.isActive) {
-                    shader.setFloatUniform("${name}A", s.targetHue, s.deltaHue, s.deltaSat, s.deltaLum)
-                    shader.setFloatUniform("${name}B", s.effectiveHueWidthLow, s.effectiveHueWidthHigh, s.effectiveHueFeatherLow, s.effectiveHueFeatherHigh)
-                    shader.setFloatUniform("${name}C", s.satMin, s.satMax, s.lumMin, s.lumMax)
-                    shader.setFloatUniform("${name}D", s.satFeather, s.lumFeather, MultiSlotColorHelper.packSlotFlags(s), s.uniformity.coerceIn(0f, 1f))
-                } else {
-                    shader.setFloatUniform("${name}A", 0f, 0f, 0f, 0f)
-                    shader.setFloatUniform("${name}B", 22f, 22f, 18f, 18f)
-                    shader.setFloatUniform("${name}C", 0.06f, 1f, 0.04f, 0.99f)
-                    shader.setFloatUniform("${name}D", 0.14f, 0.10f, 0f, 0f)
-                }
-            }
-            bindExtraSlot(0, "uSlot1")
-            bindExtraSlot(1, "uSlot2")
-            bindExtraSlot(2, "uSlot3")
-            shader.setFloatUniform("uActive", if (hasPoint) 1.0f else 0.0f)
-            shader.setFloatUniform("uBandsActive", if (hasBandMod) 1.0f else 0.0f)
-            shader.setFloatUniform("uZonesActive", if (hasZones) 1.0f else 0.0f)
-            val b = colorBands.bands
-            fun bd(idx: Int) = b.getOrElse(idx) { BandHslAdjustment() }
-            shader.setFloatUniform("uBandHueA", bd(0).deltaHue, bd(1).deltaHue, bd(2).deltaHue, bd(3).deltaHue)
-            shader.setFloatUniform("uBandHueB", bd(4).deltaHue, bd(5).deltaHue, bd(6).deltaHue, bd(7).deltaHue)
-            shader.setFloatUniform("uBandHueC", bd(8).deltaHue, bd(9).deltaHue, bd(10).deltaHue, bd(11).deltaHue)
-            shader.setFloatUniform("uBandSatA", bd(0).deltaSat, bd(1).deltaSat, bd(2).deltaSat, bd(3).deltaSat)
-            shader.setFloatUniform("uBandSatB", bd(4).deltaSat, bd(5).deltaSat, bd(6).deltaSat, bd(7).deltaSat)
-            shader.setFloatUniform("uBandSatC", bd(8).deltaSat, bd(9).deltaSat, bd(10).deltaSat, bd(11).deltaSat)
-            shader.setFloatUniform("uBandLumA", bd(0).deltaLum, bd(1).deltaLum, bd(2).deltaLum, bd(3).deltaLum)
-            shader.setFloatUniform("uBandLumB", bd(4).deltaLum, bd(5).deltaLum, bd(6).deltaLum, bd(7).deltaLum)
-            shader.setFloatUniform("uBandLumC", bd(8).deltaLum, bd(9).deltaLum, bd(10).deltaLum, bd(11).deltaLum)
-            shader.setFloatUniform("uFocusPeaking", if (focusPeaking) 1.0f else 0.0f)
             val effect = RenderEffect.createRuntimeShaderEffect(shader, "uContent")
             view.setRenderEffect(effect)
         } catch (e: Throwable) {

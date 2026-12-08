@@ -14,7 +14,6 @@ import android.content.pm.PackageManager
 import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color as AndroidColor
 import android.graphics.ImageFormat
 import android.graphics.Matrix
 import android.graphics.Rect
@@ -297,7 +296,7 @@ internal fun targetedColorToJson(tc: TargetedColorConfig): JSONObject = JSONObje
 internal fun jsonToTargetedColor(obj: JSONObject?): TargetedColorConfig {
     if (obj == null) return TargetedColorConfig()
     val th = obj.optDouble("th", 0.0).toFloat().coerceIn(0f, 360f)
-    val preview = if (obj.has("col")) obj.optInt("col") else AndroidColor.HSVToColor(floatArrayOf(th, 0.85f, 0.9f))
+    val preview = if (obj.has("col")) obj.optInt("col") else hsvToArgbInt(th, 0.85f, 0.9f)
     val hw = obj.optDouble("hw", 22.0).toFloat().coerceIn(2f, 90f)
     val hf = obj.optDouble("hf", 18.0).toFloat().coerceIn(1f, 90f)
     val spArr = obj.optJSONArray("sp")
@@ -374,27 +373,54 @@ internal fun jsonArrayToColorBands(bandsArr: JSONArray?, cz: ColorZonesConfig): 
     }
 }
 
-internal fun encodePresetShareCode(preset: CameraPreset): String {
-    val obj = JSONObject().apply {
-        put("n", preset.name.take(24))
-        put("k", preset.kelvin.roundToInt())
-        if (abs(preset.tint) >= 0.5f) put("t", ((preset.tint * 10f).roundToInt()) / 10.0)
-        if (abs(preset.contrast - DEFAULT_CONTRAST) >= 0.005f) put("c", ((preset.contrast * 100f).roundToInt()) / 100.0)
-        if (abs(preset.saturation - DEFAULT_SATURATION) >= 0.005f) put("s", ((preset.saturation * 100f).roundToInt()) / 100.0)
-        if (preset.channelSwap) put("sw", true)
-        if (preset.colorBands.hasBandModification) {
-            put("b", colorBandsToJsonArray(preset.colorBands))
-        }
-        if (preset.colorBands.colorZones.isModified) {
-            put("cz", colorZonesToJson(preset.colorBands.colorZones))
-        }
-        if (preset.lookGrade.isActive || preset.lookGrade.dateStampEnabled) {
-            put("lg", lookGradeToJson(preset.lookGrade))
-        }
-        if (preset.targetedColor.hasEffect) {
-            put("tc", targetedColorToJson(preset.targetedColor))
-        }
+internal fun presetToJson(preset: CameraPreset): JSONObject = JSONObject().apply {
+    put("n", preset.name.take(24))
+    put("k", preset.kelvin.roundToInt())
+    if (abs(preset.tint) >= 0.5f) put("t", ((preset.tint * 10f).roundToInt()) / 10.0)
+    if (abs(preset.contrast - DEFAULT_CONTRAST) >= 0.005f) put("c", ((preset.contrast * 100f).roundToInt()) / 100.0)
+    if (abs(preset.saturation - DEFAULT_SATURATION) >= 0.005f) put("s", ((preset.saturation * 100f).roundToInt()) / 100.0)
+    if (preset.channelSwap) put("sw", true)
+    if (preset.colorBands.hasBandModification) {
+        put("b", colorBandsToJsonArray(preset.colorBands))
     }
+    if (preset.colorBands.colorZones.isModified) {
+        put("cz", colorZonesToJson(preset.colorBands.colorZones))
+    }
+    if (preset.lookGrade.isActive || preset.lookGrade.dateStampEnabled) {
+        put("lg", lookGradeToJson(preset.lookGrade))
+    }
+    if (preset.targetedColor.hasEffect) {
+        put("tc", targetedColorToJson(preset.targetedColor))
+    }
+}
+
+internal fun jsonToPreset(obj: JSONObject): CameraPreset {
+    val name = (obj.optString("n").ifBlank { obj.optString("name") }).trim().ifBlank { "Imported" }.take(24)
+    val kelvin = (if (obj.has("k")) obj.optDouble("k", 5500.0) else obj.optDouble("kelvin", 5500.0)).toFloat().coerceIn(KELVIN_MIN, KELVIN_MAX)
+    val tint = (if (obj.has("t")) obj.optDouble("t", 0.0) else obj.optDouble("tint", 0.0)).toFloat().coerceIn(-100f, 100f)
+    val contrast = (if (obj.has("c")) obj.optDouble("c", DEFAULT_CONTRAST.toDouble()) else obj.optDouble("contrast", DEFAULT_CONTRAST.toDouble())).toFloat().coerceIn(0.5f, 2.0f)
+    val sat = (if (obj.has("s")) obj.optDouble("s", DEFAULT_SATURATION.toDouble()) else obj.optDouble("saturation", DEFAULT_SATURATION.toDouble())).toFloat().coerceIn(0f, 2.2f)
+    val swap = if (obj.has("sw")) obj.optBoolean("sw", false) else obj.optBoolean("channelSwap", false)
+    val bandsArr = obj.optJSONArray("b") ?: obj.optJSONArray("colorBands")
+    val cz = jsonToColorZones(obj.optJSONObject("cz"))
+    val bands = jsonArrayToColorBands(bandsArr, cz)
+    val lg = jsonToLookGrade(obj.optJSONObject("lg"))
+    val tc = jsonToTargetedColor(obj.optJSONObject("tc"))
+    return CameraPreset(
+        name = name,
+        kelvin = kelvin,
+        tint = tint,
+        contrast = contrast,
+        saturation = sat,
+        channelSwap = swap,
+        colorBands = bands,
+        lookGrade = lg,
+        targetedColor = tc
+    )
+}
+
+internal fun encodePresetShareCode(preset: CameraPreset): String {
+    val obj = presetToJson(preset)
     val b64 = Base64.encodeToString(obj.toString().toByteArray(Charsets.UTF_8), Base64.NO_WRAP)
     return "SPECTRAS2:$b64"
 }
@@ -413,29 +439,7 @@ internal fun decodePresetShareCode(raw: String): CameraPreset? {
             trimmed.startsWith("{") -> trimmed
             else -> return null
         }
-        val obj = JSONObject(jsonStr)
-        val name = (obj.optString("n").ifBlank { obj.optString("name") }).trim().ifBlank { "Imported" }.take(24)
-        val kelvin = (if (obj.has("k")) obj.optDouble("k", 5500.0) else obj.optDouble("kelvin", 5500.0)).toFloat().coerceIn(KELVIN_MIN, KELVIN_MAX)
-        val tint = (if (obj.has("t")) obj.optDouble("t", 0.0) else obj.optDouble("tint", 0.0)).toFloat().coerceIn(-100f, 100f)
-        val contrast = (if (obj.has("c")) obj.optDouble("c", DEFAULT_CONTRAST.toDouble()) else obj.optDouble("contrast", DEFAULT_CONTRAST.toDouble())).toFloat().coerceIn(0.5f, 2.0f)
-        val sat = (if (obj.has("s")) obj.optDouble("s", DEFAULT_SATURATION.toDouble()) else obj.optDouble("saturation", DEFAULT_SATURATION.toDouble())).toFloat().coerceIn(0f, 2.2f)
-        val swap = if (obj.has("sw")) obj.optBoolean("sw", false) else obj.optBoolean("channelSwap", false)
-        val bandsArr = obj.optJSONArray("b") ?: obj.optJSONArray("colorBands")
-        val cz = jsonToColorZones(obj.optJSONObject("cz"))
-        val bands = jsonArrayToColorBands(bandsArr, cz)
-        val lg = jsonToLookGrade(obj.optJSONObject("lg"))
-        val tc = jsonToTargetedColor(obj.optJSONObject("tc"))
-        CameraPreset(
-            name = name,
-            kelvin = kelvin,
-            tint = tint,
-            contrast = contrast,
-            saturation = sat,
-            channelSwap = swap,
-            colorBands = bands,
-            lookGrade = lg,
-            targetedColor = tc
-        )
+        jsonToPreset(JSONObject(jsonStr))
     } catch (_: Throwable) {
         null
     }
@@ -536,13 +540,43 @@ internal fun computeLookWbGains(tempShift: Float, tintShift: Float): Triple<Floa
     return Triple(rRaw / lum, gRaw / lum, bRaw / lum)
 }
 
+internal fun hsvToRgb01(hueDeg: Float, sat: Float, value: Float, outRgb: FloatArray) {
+    val h = (((hueDeg % 360f) + 360f) % 360f) / 60f
+    val s = sat.coerceIn(0f, 1f)
+    val v = value.coerceIn(0f, 1f)
+    val c = v * s
+    val x = c * (1f - abs(h % 2f - 1f))
+    val m = v - c
+    val (r1, g1, b1) = when {
+        h < 1f -> Triple(c, x, 0f)
+        h < 2f -> Triple(x, c, 0f)
+        h < 3f -> Triple(0f, c, x)
+        h < 4f -> Triple(0f, x, c)
+        h < 5f -> Triple(x, 0f, c)
+        else -> Triple(c, 0f, x)
+    }
+    outRgb[0] = (r1 + m).coerceIn(0f, 1f)
+    outRgb[1] = (g1 + m).coerceIn(0f, 1f)
+    outRgb[2] = (b1 + m).coerceIn(0f, 1f)
+}
+
+internal fun hsvToArgbInt(hueDeg: Float, sat: Float, value: Float): Int {
+    val rgb = FloatArray(3)
+    hsvToRgb01(hueDeg, sat, value, rgb)
+    val ri = (rgb[0] * 255f).roundToInt().coerceIn(0, 255)
+    val gi = (rgb[1] * 255f).roundToInt().coerceIn(0, 255)
+    val bi = (rgb[2] * 255f).roundToInt().coerceIn(0, 255)
+    return (0xFF shl 24) or (ri shl 16) or (gi shl 8) or bi
+}
+
 internal fun computeSplitWheelTint(hueDeg: Float, sat: Float): Triple<Float, Float, Float> {
     if (sat <= 0.001f) return Triple(0f, 0f, 0f)
     val h = ((hueDeg % 360f) + 360f) % 360f
-    val c = AndroidColor.HSVToColor(floatArrayOf(h, 1f, 1f))
-    val r = ((c ushr 16) and 0xFF) / 255f
-    val g = ((c ushr 8) and 0xFF) / 255f
-    val b = (c and 0xFF) / 255f
+    val rgb = FloatArray(3)
+    hslToRgb01(h, 1f, 0.5f, rgb)
+    val r = rgb[0]
+    val g = rgb[1]
+    val b = rgb[2]
     val l = 0.2126f * r + 0.7152f * g + 0.0722f * b
     return Triple((r - l) * sat, (g - l) * sat, (b - l) * sat)
 }

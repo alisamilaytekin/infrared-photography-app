@@ -619,6 +619,268 @@ class SpectraSEngineUnitTest {
         assertEquals(0f, SpatialMaskMath.computeRadialWeight(0.95f, 0.95f, 1f, 0.5f, 0.5f, 0.25f, 0.10f, false), 1e-4f)
         assertEquals(1f, SpatialMaskMath.computeRadialWeight(0.95f, 0.95f, 1f, 0.5f, 0.5f, 0.25f, 0.10f, true), 1e-4f)
     }
+
+    @Test
+    fun gradeArgbBuffer_12BandHslAltersRedAndPreservesBlueAndNeutral() {
+        val pixels = intArrayOf(
+            0xFFEC2424.toInt(), // red
+            0xFF2050EE.toInt(), // blue
+            0xFF808080.toInt()  // neutral gray
+        )
+        val bands = ColorBandsConfig().update(ColorBand.RED) {
+            it.copy(deltaHue = 120f, deltaSat = 0.20f, deltaLum = -0.10f)
+        }
+        val out = gradeArgbBuffer(
+            pixels = pixels,
+            w = 3,
+            h = 1,
+            colorBands = bands
+        )
+        val redR = (out[0] ushr 16) and 0xFF
+        val redG = (out[0] ushr 8) and 0xFF
+        assertTrue("Expected shifted red to move strongly toward green (R=$redR, G=$redG)", redG > redR + 40)
+
+        val blueDiffR = kotlin.math.abs(((out[1] ushr 16) and 0xFF) - 0x20)
+        val blueDiffG = kotlin.math.abs(((out[1] ushr 8) and 0xFF) - 0x50)
+        val blueDiffB = kotlin.math.abs((out[1] and 0xFF) - 0xEE)
+        assertTrue("Expected blue pixel to stay nearly untouched ($blueDiffR,$blueDiffG,$blueDiffB)", maxOf(blueDiffR, maxOf(blueDiffG, blueDiffB)) <= 2)
+
+        val grayR = (out[2] ushr 16) and 0xFF
+        val grayG = (out[2] ushr 8) and 0xFF
+        val grayB = out[2] and 0xFF
+        assertTrue("Expected neutral gray to remain neutral ($grayR,$grayG,$grayB)", kotlin.math.abs(grayR - grayG) <= 1 && kotlin.math.abs(grayG - grayB) <= 1)
+    }
+
+    @Test
+    fun gradeArgbBuffer_dehazePositiveDeepensAndNegativeLiftsHaze() {
+        val hazyPixel = intArrayOf(0xFF969696.toInt(), 0xFF907070.toInt())
+        val clearOut = gradeArgbBuffer(
+            pixels = hazyPixel,
+            w = 2,
+            h = 1,
+            lookGrade = LookGradeParams(dehaze = 0.6f)
+        )
+        val veilOut = gradeArgbBuffer(
+            pixels = hazyPixel,
+            w = 2,
+            h = 1,
+            lookGrade = LookGradeParams(dehaze = -0.5f)
+        )
+        val clearR = (clearOut[0] ushr 16) and 0xFF
+        val veilR = (veilOut[0] ushr 16) and 0xFF
+        assertTrue("Positive dehaze should deepen hazy gray ($clearR < 0x96)", clearR < 0x96)
+        assertTrue("Negative dehaze should lift hazy gray toward veil ($veilR > 0x96)", veilR > 0x96)
+
+        val clearChroma = ((clearOut[1] ushr 16) and 0xFF) - (clearOut[1] and 0xFF)
+        val origChroma = 0x90 - 0x70
+        assertTrue("Positive dehaze should boost local chroma ($clearChroma > $origChroma)", clearChroma > origChroma)
+    }
+
+    @Test
+    fun gradeArgbBuffer_clarityAdjustsMidtoneLocalContrastOn9x9Patch() {
+        val w = 9
+        val h = 9
+        val pixels = IntArray(w * h) { idx ->
+            val x = idx % w
+            val y = idx / w
+            if (x in 3..5 && y in 3..5) 0xFF969696.toInt() else 0xFF484848.toInt()
+        }
+        val posOut = gradeArgbBuffer(pixels, w, h, lookGrade = LookGradeParams(clarity = 0.7f))
+        val negOut = gradeArgbBuffer(pixels, w, h, lookGrade = LookGradeParams(clarity = -0.7f))
+
+        val centerIdx = 4 * w + 4
+        val origCenterR = (pixels[centerIdx] ushr 16) and 0xFF
+        val posCenterR = (posOut[centerIdx] ushr 16) and 0xFF
+        val negCenterR = (negOut[centerIdx] ushr 16) and 0xFF
+        assertTrue("Positive clarity should boost bright center ($posCenterR > $origCenterR)", posCenterR > origCenterR + 8)
+        assertTrue("Negative clarity should soften bright center ($negCenterR < $origCenterR)", negCenterR < origCenterR - 8)
+    }
+
+    @Test
+    fun gradeArgbBuffer_channelSwapAndMonochromeChannelMixerWork() {
+        val src = intArrayOf(0xFFCC4411.toInt(), 0xFFCC6622.toInt())
+        val swapped = gradeArgbBuffer(src, w = 2, h = 1, channelSwap = true)
+        assertEquals(0xFF1144CC.toInt(), swapped[0])
+        assertEquals(0xFF2266CC.toInt(), swapped[1])
+
+        val monoOut = gradeArgbBuffer(
+            src,
+            w = 2,
+            h = 1,
+            lookGrade = LookGradeParams(
+                monochromeMix = 1.0f,
+                bwWeightR = 0.50f,
+                bwWeightG = 0.35f,
+                bwWeightB = 0.15f
+            )
+        )
+        val r0 = (monoOut[0] ushr 16) and 0xFF
+        val g0 = (monoOut[0] ushr 8) and 0xFF
+        val b0 = monoOut[0] and 0xFF
+        assertEquals(r0, g0)
+        assertEquals(g0, b0)
+        val expectedLuma = ((0xCC / 255f * 0.50f + 0x44 / 255f * 0.35f + 0x11 / 255f * 0.15f) * 255f)
+        assertEquals(expectedLuma, r0.toFloat(), 1.5f)
+    }
+
+    @Test
+    fun computeSplitWheelTint_producesZeroLumaChromaOffsets() {
+        val zero = computeSplitWheelTint(hueDeg = 45f, sat = 0f)
+        assertEquals(0f, zero.first, 1e-6f)
+        assertEquals(0f, zero.second, 1e-6f)
+        assertEquals(0f, zero.third, 1e-6f)
+
+        for (hue in listOf(0f, 60f, 120f, 240f, 315f)) {
+            val (r, g, b) = computeSplitWheelTint(hue, 0.5f)
+            val netLuma = 0.2126f * r + 0.7152f * g + 0.0722f * b
+            assertEquals("Zero-luma split tint violated at hue=$hue", 0f, netLuma, 1e-4f)
+        }
+        val (redR, _, redB) = computeSplitWheelTint(0f, 0.5f)
+        assertTrue(redR > 0f && redB < 0f)
+        val (blueR, _, blueB) = computeSplitWheelTint(240f, 0.5f)
+        assertTrue(blueB > 0f && blueR < 0f)
+    }
+
+    @Test
+    fun allBuiltInPresets_surviveJsonRoundTripCleanly() {
+        val allBuiltIns = (
+            AESTHETIC_PRESETS +
+                getAllBuiltInPresetsForMode(ExperienceMode.COLOR_SWAP) +
+                getAllBuiltInPresetsForMode(ExperienceMode.AESTHETIC) +
+                getAllBuiltInPresetsForMode(ExperienceMode.PRO)
+            ).distinctBy { it.name }
+        assertTrue("Expected at least 20 distinct built-in presets (got ${allBuiltIns.size})", allBuiltIns.size >= 20)
+
+        for (preset in allBuiltIns) {
+            val jsonObj = presetToJson(preset)
+            val parsed = jsonToPreset(jsonObj)
+            val viaRawShare = decodePresetShareCode(jsonObj.toString())
+            assertNotNull("decodePresetShareCode failed for ${preset.name}", viaRawShare)
+
+            val expectedName = preset.name.take(24)
+            assertEquals(expectedName, parsed.name)
+            assertEquals(preset.kelvin.coerceIn(KELVIN_MIN, KELVIN_MAX), parsed.kelvin, 1f)
+            assertEquals(preset.tint.coerceIn(-100f, 100f), parsed.tint, 1f)
+            assertEquals(preset.contrast.coerceIn(0.5f, 2.0f), parsed.contrast, 0.02f)
+            assertEquals(preset.saturation.coerceIn(0f, 2.2f), parsed.saturation, 0.02f)
+            assertEquals(preset.channelSwap, parsed.channelSwap)
+            assertEquals(preset.colorBands.hasAnyModification, parsed.colorBands.hasAnyModification)
+            assertEquals(preset.lookGrade.isActive, parsed.lookGrade.isActive)
+            assertEquals(parsed.name, viaRawShare!!.name)
+        }
+    }
+
+    @Test
+    fun studioSessionAndUndoHistory_jsonRoundTripPreservesState() {
+        val cfg = PhotoEditConfig(
+            kelvin = 6100f,
+            tint = -12.5f,
+            exposureEv = 0.45f,
+            saturation = 1.25f,
+            contrast = 1.15f,
+            channelSwap = true,
+            colorBands = ColorBandsConfig().update(ColorBand.GREEN) { it.copy(deltaHue = -90f, deltaSat = 0.35f) },
+            targetedColor = TargetedColorConfig(targetHue = 45f, deltaHue = 30f, isActive = true),
+            lookGrade = LookGradeParams(dehaze = 0.25f, vignette = 0.30f)
+        )
+        val crop = StudioCropConfig(
+            rotationQuarterTurns = 1,
+            flipHorizontal = true,
+            straightenDegrees = 2.5f,
+            aspectPreset = CropAspectPreset.STORY_9_16,
+            cropLeft = 0.08f,
+            cropTop = 0.05f,
+            cropRight = 0.92f,
+            cropBottom = 0.95f
+        )
+        val session = StudioSession(
+            isActive = true,
+            sourceUri = "content://media/external/images/media/42",
+            cachedPhotoPath = "/data/user/0/com.alisamilaytekin.spectras/cache/studio_session_source.jpg",
+            isDemoSample = false,
+            isVideoMedia = true,
+            editConfig = cfg,
+            activePresetName = "Aerochrome",
+            activeLutId = "lut_7",
+            lutIntensity = 0.72f,
+            cropConfig = crop,
+            videoTrimStartMs = 1200L,
+            videoTrimEndMs = 8400L,
+            videoMuted = true,
+            hasUnsavedChanges = true
+        )
+        val restoredSession = jsonToStudioSession(studioSessionToJson(session))
+        assertNotNull(restoredSession)
+        restoredSession!!
+        assertEquals(session.isActive, restoredSession.isActive)
+        assertEquals(session.sourceUri, restoredSession.sourceUri)
+        assertEquals(session.cachedPhotoPath, restoredSession.cachedPhotoPath)
+        assertEquals(session.isVideoMedia, restoredSession.isVideoMedia)
+        assertEquals(session.activePresetName, restoredSession.activePresetName)
+        assertEquals(session.activeLutId, restoredSession.activeLutId)
+        assertEquals(session.lutIntensity, restoredSession.lutIntensity, 0.02f)
+        assertEquals(session.videoTrimStartMs, restoredSession.videoTrimStartMs)
+        assertEquals(session.videoTrimEndMs, restoredSession.videoTrimEndMs)
+        assertEquals(session.videoMuted, restoredSession.videoMuted)
+        assertEquals(session.hasUnsavedChanges, restoredSession.hasUnsavedChanges)
+        assertEquals(crop.rotationQuarterTurns, restoredSession.cropConfig.rotationQuarterTurns)
+        assertEquals(crop.aspectPreset, restoredSession.cropConfig.aspectPreset)
+        assertEquals(cfg.kelvin, restoredSession.editConfig.kelvin, 1f)
+        assertEquals(cfg.channelSwap, restoredSession.editConfig.channelSwap)
+        assertTrue(restoredSession.editConfig.colorBands.hasBandModification)
+
+        val entries = listOf(
+            StudioHistorySnapshot(PhotoEditConfig(), null, null, 1f, StudioCropConfig()),
+            StudioHistorySnapshot(cfg, "Aerochrome", "lut_7", 0.72f, crop)
+        )
+        val decodedHistory = jsonToUndoHistory(undoHistoryToJson(entries, cursor = 1))
+        assertNotNull(decodedHistory)
+        assertEquals(2, decodedHistory!!.first.size)
+        assertEquals(1, decodedHistory.second)
+        assertEquals("Aerochrome", decodedHistory.first[1].activePresetName)
+        assertEquals(CropAspectPreset.STORY_9_16, decodedHistory.first[1].cropConfig.aspectPreset)
+    }
+
+    @Test
+    fun diagnosticsRingBuffer_evictsOldestAndClearsCleanly() {
+        val ring = DiagnosticsRingBuffer(capacity = 3)
+        for (i in 1..5) {
+            ring.append("W", "CamTag", "msg-$i", throwableSummary = "Err$i", timestampUtc = "2026-01-01T00:00:0${i}Z")
+        }
+        assertEquals(3, ring.size())
+        val lines = ring.snapshot()
+        assertEquals(3, lines.size)
+        assertTrue(lines[0].contains("msg-3"))
+        assertTrue(lines[2].contains("[W/CamTag] msg-5 | Err5"))
+        assertEquals(lines.joinToString("\n"), ring.renderText())
+
+        ring.clear()
+        assertEquals(0, ring.size())
+        assertTrue(ring.snapshot().isEmpty())
+    }
+
+    @Test
+    fun cameraOrientationHelpers_computeRotationAspectAndJpegDegrees() {
+        assertEquals(0, displayRotationToDegrees(0))
+        assertEquals(90, displayRotationToDegrees(1))
+        assertEquals(180, displayRotationToDegrees(2))
+        assertEquals(270, displayRotationToDegrees(3))
+
+        assertEquals(1080f / 1920f, computeEffectivePreviewAspectRatio(1920, 1080, 90, 0), 1e-4f)
+        assertEquals(1920f / 1080f, computeEffectivePreviewAspectRatio(1920, 1080, 90, 90), 1e-4f)
+        assertEquals(1920f / 1080f, computeEffectivePreviewAspectRatio(1920, 1080, 90, 270), 1e-4f)
+
+        // Back camera (sensor 90)
+        assertEquals(90, computeCaptureJpegOrientation(90, 0, 0, isFrontCamera = false))
+        assertEquals(180, computeCaptureJpegOrientation(90, 90, 0, isFrontCamera = false))
+        assertEquals(270, computeCaptureJpegOrientation(90, 180, 0, isFrontCamera = false))
+        assertEquals(0, computeCaptureJpegOrientation(90, 270, 0, isFrontCamera = false))
+        // Front camera (sensor 270)
+        assertEquals(270, computeCaptureJpegOrientation(270, 0, 0, isFrontCamera = true))
+        assertEquals(180, computeCaptureJpegOrientation(270, 90, 0, isFrontCamera = true))
+        assertEquals(0, computeCaptureJpegOrientation(270, -1, 90, isFrontCamera = true))
+        assertEquals(0, computeCaptureJpegOrientation(90, -1, 90, isFrontCamera = false))
+    }
 }
 
 

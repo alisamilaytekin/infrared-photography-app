@@ -88,5 +88,19 @@ IRCHROME FİLTER
 720nm FILTER
 <img width="3000" height="4000" alt="IMG_1780236262974" src="https://github.com/user-attachments/assets/db32ca29-6efa-450b-81c9-aa2e6cadb13c" />
 
+---
 
+## 🧪 Testing
 
+* **JVM Unit Tests** (color math, pure-JVM pixel grading `gradeArgbBuffer`, tone curves, `.cube` LUT parser, presets/session serialization, rotation math, and diagnostics log ring buffer):
+  ```bash
+  gradle testDebugUnitTest
+  ```
+* **Build Instrumented Test APK** (`GpuCpuParityInstrumentedTest` comparing CPU `applyTargetedHslToBitmap` against OpenGL ES 2.0 `GlesGradingShaderProgram` and API 33+ AGSL `RuntimeShader`):
+  ```bash
+  gradle assembleDebugAndroidTest
+  ```
+* **Run GPU/CPU Parity Instrumented Tests on Connected Device / Emulator**:
+  ```bash
+  gradle connectedDebugAndroidTest
+  ```

@@ -656,6 +656,53 @@ internal fun hslToRgb01(hDeg: Float, s: Float, l: Float, out: FloatArray) {
  * Skin-Safe Smart Vibrance + Lightroom 3-Way Split Toning + R↔B Channel Swap +
  * Bell-Curve 12-Band HSL + Point Pipette + True B&W Channel Mixer.
  */
+internal fun gradeArgbBuffer(
+    pixels: IntArray,
+    w: Int,
+    h: Int,
+    config: TargetedColorConfig = TargetedColorConfig(),
+    colorBands: ColorBandsConfig = ColorBandsConfig(),
+    channelSwap: Boolean = false,
+    lookGrade: LookGradeParams = LookGradeParams(),
+    activeLut: CubeLutData? = null,
+    lutIntensity: Float = 1f,
+    maskPreview: Boolean = false,
+    maskPreviewSlotIndex: Int = 0
+): IntArray {
+    if (pixels.isEmpty() || w <= 0 || h <= 0) return pixels
+    val out = pixels.copyOf()
+    val activeMaskSlot = if (maskPreview) MultiSlotColorHelper.getSlot(config, maskPreviewSlotIndex) else config
+    val hasPoint = config.hasEffect || (activeMaskSlot.isActive && maskPreview)
+    val hasBandMod = colorBands.hasBandModification
+    val hasZones = colorBands.colorZones.isModified
+    val hasBands = hasBandMod || hasZones
+    val hasLook = lookGrade.isActive
+    val doLut = activeLut != null && lutIntensity > 0.004f
+    if (!hasLook && !channelSwap && !hasPoint && !hasBands && !doLut) {
+        return out
+    }
+    gradeArgbStrips(
+        w = w,
+        h = h,
+        config = config,
+        colorBands = colorBands,
+        channelSwap = channelSwap,
+        lookGrade = lookGrade,
+        activeLut = activeLut,
+        lutIntensity = lutIntensity,
+        maskPreview = maskPreview,
+        maskPreviewSlotIndex = maskPreviewSlotIndex,
+        halationField = null,
+        readStrip = { dst, startY, rowCount ->
+            System.arraycopy(pixels, startY * w, dst, 0, rowCount * w)
+        },
+        writeStrip = { src, startY, rowCount ->
+            System.arraycopy(src, 0, out, startY * w, rowCount * w)
+        }
+    )
+    return out
+}
+
 internal fun applyTargetedHslToBitmap(
     bitmap: Bitmap,
     config: TargetedColorConfig,
@@ -670,7 +717,6 @@ internal fun applyTargetedHslToBitmap(
 ): Bitmap {
     val activeMaskSlot = if (maskPreview) MultiSlotColorHelper.getSlot(config, maskPreviewSlotIndex) else config
     val hasPoint = config.hasEffect || (activeMaskSlot.isActive && maskPreview)
-    val isColorPop = config.colorPop
     val hasBandMod = colorBands.hasBandModification
     val hasZones = colorBands.colorZones.isModified
     val hasBands = hasBandMod || hasZones
@@ -688,6 +734,56 @@ internal fun applyTargetedHslToBitmap(
     val halationField = if (hasLook && lookGrade.halation > 0.004f) {
         HalationBlurField.fromBitmap(work, lookGrade.halation)
     } else null
+
+    gradeArgbStrips(
+        w = w,
+        h = h,
+        config = config,
+        colorBands = colorBands,
+        channelSwap = channelSwap,
+        lookGrade = lookGrade,
+        activeLut = activeLut,
+        lutIntensity = lutIntensity,
+        maskPreview = maskPreview,
+        maskPreviewSlotIndex = maskPreviewSlotIndex,
+        halationField = halationField,
+        readStrip = { dst, startY, rowCount ->
+            work.getPixels(dst, 0, w, 0, startY, w, rowCount)
+        },
+        writeStrip = { src, startY, rowCount ->
+            work.setPixels(src, 0, w, 0, startY, w, rowCount)
+        }
+    )
+    if (doDate) {
+        FilmOpticsAndDateStamp.drawRetroQuartzDateStamp(android.graphics.Canvas(work), w, h)
+    }
+    return work
+}
+
+private inline fun gradeArgbStrips(
+    w: Int,
+    h: Int,
+    config: TargetedColorConfig,
+    colorBands: ColorBandsConfig,
+    channelSwap: Boolean,
+    lookGrade: LookGradeParams,
+    activeLut: CubeLutData?,
+    lutIntensity: Float,
+    maskPreview: Boolean,
+    maskPreviewSlotIndex: Int,
+    halationField: HalationBlurField?,
+    readStrip: (dst: IntArray, startY: Int, rowCount: Int) -> Unit,
+    writeStrip: (src: IntArray, startY: Int, rowCount: Int) -> Unit
+) {
+    val activeMaskSlot = if (maskPreview) MultiSlotColorHelper.getSlot(config, maskPreviewSlotIndex) else config
+    val hasPoint = config.hasEffect || (activeMaskSlot.isActive && maskPreview)
+    val isColorPop = config.colorPop
+    val hasBandMod = colorBands.hasBandModification
+    val hasZones = colorBands.colorZones.isModified
+    val hasBands = hasBandMod || hasZones
+    val hasLook = lookGrade.isActive
+    val doLut = activeLut != null && lutIntensity > 0.004f
+
     val doHalation = halationField != null
     val doVignette = hasLook && lookGrade.vignette > 0.004f
     val doGrain = hasLook && lookGrade.grain > 0.004f
@@ -749,7 +845,7 @@ internal fun applyTargetedHslToBitmap(
         val topPad = minOf(padRadius, y)
         val botPad = minOf(padRadius, h - (y + rows))
         val totalPadRows = rows + topPad + botPad
-        work.getPixels(padBuf, 0, w, 0, y - topPad, w, totalPadRows)
+        readStrip(padBuf, y - topPad, totalPadRows)
 
         if (needLumaPad) {
             val totalPx = w * totalPadRows
@@ -1178,13 +1274,9 @@ internal fun applyTargetedHslToBitmap(
                 outBuf[outRowOff + rx] = a or (ri shl 16) or (gi shl 8) or bi
             }
         }
-        work.setPixels(outBuf, 0, w, 0, y, w, rows)
+        writeStrip(outBuf, y, rows)
         y += rows
     }
-    if (doDate) {
-        FilmOpticsAndDateStamp.drawRetroQuartzDateStamp(android.graphics.Canvas(work), w, h)
-    }
-    return work
 }
 
 internal data class AutoContrastResult(

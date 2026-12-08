@@ -7401,22 +7401,29 @@ fun CameraScreen(
 
             val renderModeItem: @Composable (ExperienceMode, String) -> Unit = { mode, label ->
                 val isSel = experienceMode == mode
-                val indicatorWidth by animateDpAsState(
-                    targetValue = if (isSel) 18.dp else 0.dp,
-                    animationSpec = SpectraMotion.panelSizeSpring(),
-                    label = "modeIndW"
-                )
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                val modeInteraction = rememberLiquidInteractionSource()
+                Box(
+                    contentAlignment = Alignment.Center,
                     modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .clip(RoundedCornerShape(6.dp))
+                        .height(LiquidGlassSizes.CompactPillHeight)
+                        .liquidGlassButton(
+                            cornerRadius = 50.dp,
+                            selected = isSel,
+                            accentColor = LightroomTokens.AccentBlue,
+                            tintColor = Color(0xFF141B28),
+                            tintAlpha = if (isSel) 0.62f else 0.22f,
+                            interactionSource = modeInteraction
+                        )
                         .semantics(mergeDescendants = true) {
                             role = Role.Tab
                             selected = isSel
                         }
-                        .clickable(enabled = !isRecordingVideo && !isFinalizingVideo, role = Role.Tab) {
+                        .clickable(
+                            enabled = !isRecordingVideo && !isFinalizingVideo,
+                            interactionSource = modeInteraction,
+                            indication = null,
+                            role = Role.Tab
+                        ) {
                             if (experienceMode != mode) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 isDeckCollapsed = true
@@ -7424,22 +7431,16 @@ fun CameraScreen(
                                 switchExperienceMode(mode, announce = true)
                             }
                         }
-                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                        .padding(horizontal = 10.dp)
                 ) {
                     Text(
                         text = label.uppercase(appLocale),
-                        color = if (isSel) Color.White else LightroomTokens.TextMuted,
-                        fontSize = 10.sp,
-                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
-                        letterSpacing = 0.5.sp,
-                        maxLines = 1
-                    )
-                    Box(
-                        modifier = Modifier
-                            .width(indicatorWidth)
-                            .height(1.8.dp)
-                            .clip(RoundedCornerShape(1.dp))
-                            .background(if (isSel) LightroomTokens.AccentBlue else Color.Transparent)
+                        color = if (isSel) Color.White else LightroomTokens.TextSecondary,
+                        fontSize = 9.5.sp,
+                        fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold,
+                        letterSpacing = 0.4.sp,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
             }
@@ -7697,13 +7698,13 @@ fun CameraScreen(
                             }
                         }
 
-                        // TEK SATIRLI KOMPAKT MOD + FOTO/VİDEO ŞERİDİ (ayrı Foto/Video satırı tamamen kaldırıldı!)
+                        // TEK SATIRLI KOMPAKT LIQUID GLASS MOD + FOTO/VİDEO ŞERİDİ
                         if (!isRecordingVideo && !isFinalizingVideo) {
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .padding(horizontal = 12.dp),
-                                horizontalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterHorizontally),
+                                    .padding(horizontal = 8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 renderModeItem(ExperienceMode.COLOR_SWAP, stringResource(R.string.mode_color_swap_short))
@@ -7714,7 +7715,7 @@ fun CameraScreen(
                                 Box(
                                     modifier = Modifier
                                         .width(0.8.dp)
-                                        .height(12.dp)
+                                        .height(14.dp)
                                         .background(LightroomTokens.Hairline)
                                 )
 

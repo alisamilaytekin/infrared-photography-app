@@ -103,6 +103,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -131,8 +132,15 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
@@ -216,9 +224,14 @@ internal fun SettingsToggleRow(
     Row(
         modifier = Modifier
             .fillMaxWidth()
+            .minimumInteractiveComponentSize()
             .clip(RoundedCornerShape(10.dp))
             .background(Color.White.copy(alpha = 0.05f))
-            .clickable(onClick = onToggle)
+            .semantics(mergeDescendants = true) {
+                role = Role.Switch
+                selected = checked
+            }
+            .clickable(role = Role.Switch, onClick = onToggle)
             .padding(horizontal = 12.dp, vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -226,7 +239,7 @@ internal fun SettingsToggleRow(
         Text(text = label, color = IrPalette.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
         Switch(
             checked = checked,
-            onCheckedChange = { onToggle() },
+            onCheckedChange = null,
             colors = SwitchDefaults.colors(
                 checkedThumbColor = Color.Black,
                 checkedTrackColor = accentColor,
@@ -253,6 +266,7 @@ internal fun ModeSegmentItem(
     )
     Box(
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .sizeIn(minWidth = 36.dp, minHeight = 28.dp)
             .liquidGlassButton(
                 cornerRadius = 50.dp,
@@ -263,10 +277,15 @@ internal fun ModeSegmentItem(
                 visibility = if (selected) 1f else 0f,
                 interactionSource = interactionSource
             )
+            .semantics(mergeDescendants = true) {
+                role = Role.Tab
+                this.selected = selected
+            }
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
                 indication = null,
+                role = Role.Tab,
                 onClick = onClick
             )
             .padding(horizontal = 9.dp),
@@ -293,10 +312,15 @@ internal fun TopBadgeButton(
 ) {
     Box(
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .sizeIn(minWidth = 34.dp, minHeight = 32.dp)
             .clip(RoundedCornerShape(50))
             .background(if (active) accentColor.copy(alpha = 0.28f) else Color.Transparent)
-            .clickable(enabled = enabled, onClick = onClick)
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                selected = active
+            }
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
             .padding(horizontal = 7.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
@@ -323,11 +347,15 @@ internal fun TopIconButton(
     // Halide/Lightroom borderless monochrome top icon (no circular ring clutter!)
     Box(
         modifier = Modifier
+            .minimumInteractiveComponentSize()
             .size(34.dp)
-            .semantics { contentDescription = contentDesc }
+            .semantics {
+                contentDescription = contentDesc
+                role = Role.Button
+            }
             .clip(CircleShape)
             .background(if (active) LightroomTokens.AccentBlueSoft else Color.Transparent)
-            .clickable(onClick = onClick),
+            .clickable(role = Role.Button, onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         icon(if (active) accentColor else LightroomTokens.TextPrimary)
@@ -1280,8 +1308,22 @@ internal fun ProGradientSliderRow(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
+                .minimumInteractiveComponentSize()
                 .height(34.dp)
-                .semantics { contentDescription = "$label $valueBadge" }
+                .semantics {
+                    contentDescription = label
+                    stateDescription = valueBadge
+                    progressBarRangeInfo = ProgressBarRangeInfo(
+                        current = clampedVal,
+                        range = valueRange
+                    )
+                    setProgress { target ->
+                        if (!enabled) false else {
+                            currentOnValueChange(target.coerceIn(valueRange.start, valueRange.endInclusive))
+                            true
+                        }
+                    }
+                }
                 .pointerInput(enabled, valueRange, defaultValue, snapTolerance) {
                     if (!enabled) return@pointerInput
                     val padPx = 12.dp.toPx()

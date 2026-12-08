@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.Stable
@@ -53,6 +54,16 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.ProgressBarRangeInfo
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.progressBarRangeInfo
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.setProgress
+import androidx.compose.ui.semantics.stateDescription
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
@@ -266,7 +277,30 @@ internal fun LightroomSlider(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(30.dp)
+                .minimumInteractiveComponentSize()
+                .height(34.dp)
+                .semantics {
+                    contentDescription = label
+                    stateDescription = valueText
+                    progressBarRangeInfo = ProgressBarRangeInfo(
+                        current = value.coerceIn(valueRange.start, valueRange.endInclusive),
+                        range = valueRange
+                    )
+                    setProgress { target ->
+                        if (!latestEnabled) {
+                            false
+                        } else {
+                            val clamped = target.coerceIn(valueRange.start, valueRange.endInclusive)
+                            val snapped = if (snapTolerance > 0f && abs(clamped - defaultValue) <= snapTolerance) {
+                                defaultValue
+                            } else {
+                                clamped
+                            }
+                            latestOnChange(snapped)
+                            true
+                        }
+                    }
+                }
                 .pointerInput(valueRange.start, valueRange.endInclusive, defaultValue, snapTolerance) {
                     awaitEachGesture {
                         val down = awaitFirstDown(requireUnconsumed = false)
@@ -406,7 +440,12 @@ internal fun <T> LightroomUnderlineTabBar(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .clickable(enabled = enabled) {
+                        .minimumInteractiveComponentSize()
+                        .semantics {
+                            role = Role.Tab
+                            this.selected = isSel
+                        }
+                        .clickable(enabled = enabled, role = Role.Tab) {
                             onSelect(key)
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         }
@@ -482,7 +521,9 @@ internal fun LightroomSubSheetHeader(
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f, fill = false)
+            modifier = Modifier
+                .weight(1f, fill = false)
+                .semantics { heading() }
         )
         Row(
             verticalAlignment = Alignment.CenterVertically,
@@ -491,6 +532,7 @@ internal fun LightroomSubSheetHeader(
             trailingActions()
             Box(
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .height(34.dp)
                     .liquidGlassButton(
                         cornerRadius = 50.dp,
@@ -502,7 +544,8 @@ internal fun LightroomSubSheetHeader(
                     )
                     .clickable(
                         interactionSource = doneInteraction,
-                        indication = null
+                        indication = null,
+                        role = Role.Button
                     ) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onDone()
@@ -540,6 +583,7 @@ internal fun LightroomActionButton(
     val fg = LightroomTokens.TextPrimary
     Row(
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .height(36.dp)
             .alpha(if (enabled) 1f else 0.42f)
             .liquidGlassButton(
@@ -550,10 +594,15 @@ internal fun LightroomActionButton(
                 tintAlpha = if (selected) 0.62f else 0.24f,
                 interactionSource = interactionSource
             )
+            .semantics {
+                role = Role.Button
+                this.selected = selected
+            }
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
-                indication = null
+                indication = null,
+                role = Role.Button
             ) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
@@ -586,17 +635,33 @@ internal fun LightroomColorRingSwatch(
     selected: Boolean,
     hasModification: Boolean = false,
     size: Dp = 26.dp,
-    onClick: () -> Unit
+    contentDescription: String? = null,
+    onClick: (() -> Unit)? = null
 ) {
     val haptic = LocalHapticFeedback.current
-    Box(
-        modifier = Modifier
+    val baseMod = if (onClick != null) {
+        Modifier
+            .minimumInteractiveComponentSize()
             .size(size + 8.dp)
             .clip(CircleShape)
-            .clickable {
+            .semantics {
+                role = Role.RadioButton
+                this.selected = selected
+                if (contentDescription != null) {
+                    this.contentDescription = contentDescription
+                }
+            }
+            .clickable(role = Role.RadioButton) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
-            },
+            }
+    } else {
+        Modifier
+            .size(size + 8.dp)
+            .clip(CircleShape)
+    }
+    Box(
+        modifier = baseMod,
         contentAlignment = Alignment.Center
     ) {
         Canvas(modifier = Modifier.size(size)) {
@@ -629,6 +694,7 @@ internal fun LightroomBottomNavItem(
     useBlueTileWhenSelected: Boolean = false,
     enabled: Boolean = true,
     modifier: Modifier = Modifier,
+    contentDescription: String? = null,
     icon: @Composable (Color) -> Unit,
     onClick: () -> Unit
 ) {
@@ -639,8 +705,10 @@ internal fun LightroomBottomNavItem(
         else -> LightroomTokens.TextSecondary
     }
     val showGlass = selected && (useBlueTileWhenSelected || label != null)
+    val resolvedDesc = contentDescription ?: label
     Column(
         modifier = modifier
+            .minimumInteractiveComponentSize()
             .liquidGlassButton(
                 cornerRadius = 18.dp,
                 selected = selected && useBlueTileWhenSelected,
@@ -650,10 +718,18 @@ internal fun LightroomBottomNavItem(
                 visibility = if (showGlass) 1f else 0f,
                 interactionSource = interactionSource
             )
+            .semantics(mergeDescendants = true) {
+                role = Role.Tab
+                this.selected = selected
+                if (resolvedDesc != null) {
+                    this.contentDescription = resolvedDesc
+                }
+            }
             .clickable(
                 enabled = enabled,
                 interactionSource = interactionSource,
-                indication = null
+                indication = null,
+                role = Role.Tab
             ) {
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
@@ -692,8 +768,9 @@ internal fun LightroomBottomNavItem(
 // ============================================================================
 
 @Composable
-internal fun LrBackIcon(tint: Color, modifier: Modifier = Modifier.size(22.dp)) {
-    Canvas(modifier = modifier) {
+internal fun LrBackIcon(tint: Color, modifier: Modifier = Modifier.size(22.dp), contentDescription: String? = null) {
+    val semMod = if (contentDescription != null) modifier.semantics { this.contentDescription = contentDescription } else modifier
+    Canvas(modifier = semMod) {
         val w = size.width
         val h = size.height
         val sw = 1.9.dp.toPx()
@@ -709,8 +786,9 @@ internal fun LrBackIcon(tint: Color, modifier: Modifier = Modifier.size(22.dp)) 
 }
 
 @Composable
-internal fun LrUndoIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp)) {
-    Canvas(modifier = modifier) {
+internal fun LrUndoIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp), contentDescription: String? = null) {
+    val semMod = if (contentDescription != null) modifier.semantics { this.contentDescription = contentDescription } else modifier
+    Canvas(modifier = semMod) {
         val w = size.width
         val h = size.height
         val sw = 1.8.dp.toPx()
@@ -731,8 +809,9 @@ internal fun LrUndoIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp)) 
 }
 
 @Composable
-internal fun LrRedoIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp)) {
-    Canvas(modifier = modifier) {
+internal fun LrRedoIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp), contentDescription: String? = null) {
+    val semMod = if (contentDescription != null) modifier.semantics { this.contentDescription = contentDescription } else modifier
+    Canvas(modifier = semMod) {
         val w = size.width
         val h = size.height
         val sw = 1.8.dp.toPx()
@@ -753,8 +832,9 @@ internal fun LrRedoIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp)) 
 }
 
 @Composable
-internal fun LrDownloadSaveIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp)) {
-    Canvas(modifier = modifier) {
+internal fun LrDownloadSaveIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp), contentDescription: String? = null) {
+    val semMod = if (contentDescription != null) modifier.semantics { this.contentDescription = contentDescription } else modifier
+    Canvas(modifier = semMod) {
         val w = size.width
         val h = size.height
         val sw = 1.8.dp.toPx()
@@ -776,8 +856,9 @@ internal fun LrDownloadSaveIcon(tint: Color, modifier: Modifier = Modifier.size(
 }
 
 @Composable
-internal fun LrMoreVertIcon(tint: Color, modifier: Modifier = Modifier.size(20.dp)) {
-    Canvas(modifier = modifier) {
+internal fun LrMoreVertIcon(tint: Color, modifier: Modifier = Modifier.size(20.dp), contentDescription: String? = null) {
+    val semMod = if (contentDescription != null) modifier.semantics { this.contentDescription = contentDescription } else modifier
+    Canvas(modifier = semMod) {
         val cx = size.width * 0.5f
         val r = 1.7.dp.toPx()
         drawCircle(tint, r, Offset(cx, size.height * 0.24f))
@@ -787,8 +868,9 @@ internal fun LrMoreVertIcon(tint: Color, modifier: Modifier = Modifier.size(20.d
 }
 
 @Composable
-internal fun LrPresetsIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp)) {
-    Canvas(modifier = modifier) {
+internal fun LrPresetsIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp), contentDescription: String? = null) {
+    val semMod = if (contentDescription != null) modifier.semantics { this.contentDescription = contentDescription } else modifier
+    Canvas(modifier = semMod) {
         val w = size.width
         val h = size.height
         val sw = 1.6.dp.toPx()
@@ -799,8 +881,9 @@ internal fun LrPresetsIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp
 }
 
 @Composable
-internal fun LrCropIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp)) {
-    Canvas(modifier = modifier) {
+internal fun LrCropIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp), contentDescription: String? = null) {
+    val semMod = if (contentDescription != null) modifier.semantics { this.contentDescription = contentDescription } else modifier
+    Canvas(modifier = semMod) {
         val w = size.width
         val h = size.height
         val sw = 1.7.dp.toPx()
@@ -820,8 +903,9 @@ internal fun LrCropIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp)) 
 }
 
 @Composable
-internal fun LrSlidersEditIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp)) {
-    Canvas(modifier = modifier) {
+internal fun LrSlidersEditIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp), contentDescription: String? = null) {
+    val semMod = if (contentDescription != null) modifier.semantics { this.contentDescription = contentDescription } else modifier
+    Canvas(modifier = semMod) {
         val w = size.width
         val h = size.height
         val sw = 1.65.dp.toPx()
@@ -838,8 +922,9 @@ internal fun LrSlidersEditIcon(tint: Color, modifier: Modifier = Modifier.size(2
 }
 
 @Composable
-internal fun LrColorSwapIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp)) {
-    Canvas(modifier = modifier) {
+internal fun LrColorSwapIcon(tint: Color, modifier: Modifier = Modifier.size(21.dp), contentDescription: String? = null) {
+    val semMod = if (contentDescription != null) modifier.semantics { this.contentDescription = contentDescription } else modifier
+    Canvas(modifier = semMod) {
         val w = size.width
         val h = size.height
         val sw = 1.65.dp.toPx()
@@ -981,8 +1066,9 @@ internal fun LrGradingCirclesIcon(tint: Color, modifier: Modifier = Modifier.siz
 }
 
 @Composable
-internal fun LrCloseXIcon(tint: Color, modifier: Modifier = Modifier.size(16.dp)) {
-    Canvas(modifier = modifier) {
+internal fun LrCloseXIcon(tint: Color, modifier: Modifier = Modifier.size(16.dp), contentDescription: String? = null) {
+    val semMod = if (contentDescription != null) modifier.semantics { this.contentDescription = contentDescription } else modifier
+    Canvas(modifier = semMod) {
         val pad = size.width * 0.24f
         val sw = 1.75.dp.toPx()
         drawLine(tint, Offset(pad, pad), Offset(size.width - pad, size.height - pad), sw, cap = StrokeCap.Round)
@@ -991,8 +1077,9 @@ internal fun LrCloseXIcon(tint: Color, modifier: Modifier = Modifier.size(16.dp)
 }
 
 @Composable
-internal fun LrVolumeIcon(muted: Boolean, tint: Color, modifier: Modifier = Modifier.size(18.dp)) {
-    Canvas(modifier = modifier) {
+internal fun LrVolumeIcon(muted: Boolean, tint: Color, modifier: Modifier = Modifier.size(18.dp), contentDescription: String? = null) {
+    val semMod = if (contentDescription != null) modifier.semantics { this.contentDescription = contentDescription } else modifier
+    Canvas(modifier = semMod) {
         val w = size.width
         val h = size.height
         val sw = 1.6.dp.toPx()
@@ -1020,8 +1107,9 @@ internal fun LrVolumeIcon(muted: Boolean, tint: Color, modifier: Modifier = Modi
 }
 
 @Composable
-internal fun LrPlayPauseIcon(isPlaying: Boolean, tint: Color, modifier: Modifier = Modifier.size(16.dp)) {
-    Canvas(modifier = modifier) {
+internal fun LrPlayPauseIcon(isPlaying: Boolean, tint: Color, modifier: Modifier = Modifier.size(16.dp), contentDescription: String? = null) {
+    val semMod = if (contentDescription != null) modifier.semantics { this.contentDescription = contentDescription } else modifier
+    Canvas(modifier = semMod) {
         val w = size.width
         val h = size.height
         if (isPlaying) {
@@ -1087,18 +1175,26 @@ internal fun PinnedAdjustActionBar(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
+        val strUndoCd = stringResource(R.string.cd_undo)
+        val strRedoCd = stringResource(R.string.cd_redo)
+        val strResetCd = stringResource(R.string.cd_reset_all)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             Row(
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .height(30.dp)
                     .clip(RoundedCornerShape(50))
                     .background(
                         if (canUndo) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.04f)
                     )
-                    .clickable(enabled = canUndo) {
+                    .semantics(mergeDescendants = true) {
+                        role = Role.Button
+                        contentDescription = strUndoCd
+                    }
+                    .clickable(enabled = canUndo, role = Role.Button) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onUndo()
                     }
@@ -1118,12 +1214,17 @@ internal fun PinnedAdjustActionBar(
 
             Box(
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .size(30.dp)
                     .clip(CircleShape)
                     .background(
                         if (canRedo) Color.White.copy(alpha = 0.11f) else Color.White.copy(alpha = 0.04f)
                     )
-                    .clickable(enabled = canRedo) {
+                    .semantics {
+                        role = Role.Button
+                        contentDescription = strRedoCd
+                    }
+                    .clickable(enabled = canRedo, role = Role.Button) {
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onRedo()
                     },
@@ -1135,12 +1236,17 @@ internal fun PinnedAdjustActionBar(
 
         Row(
             modifier = Modifier
+                .minimumInteractiveComponentSize()
                 .height(30.dp)
                 .clip(RoundedCornerShape(50))
                 .background(
                     if (canReset) LightroomTokens.Destructive.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.04f)
                 )
-                .clickable(enabled = canReset) {
+                .semantics(mergeDescendants = true) {
+                    role = Role.Button
+                    contentDescription = strResetCd
+                }
+                .clickable(enabled = canReset, role = Role.Button) {
                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     onReset()
                 }

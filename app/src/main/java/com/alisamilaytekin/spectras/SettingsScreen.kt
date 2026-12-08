@@ -103,6 +103,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -131,7 +132,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -761,7 +765,9 @@ internal fun CameraSettingsDialog(
                             color = IrPalette.IrCyan,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(top = 6.dp)
+                            modifier = Modifier
+                                .padding(top = 6.dp)
+                                .semantics { heading() }
                         )
                     }
                     item(key = "tool_lang") {
@@ -771,7 +777,7 @@ internal fun CameraSettingsDialog(
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(Color.White.copy(alpha = 0.06f))
                                 .border(0.8.dp, IrPalette.IrCyan.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                                .clickable { onOpenLanguageDialog() }
+                                .clickable(role = Role.Button) { onOpenLanguageDialog() }
                                 .padding(horizontal = 12.dp, vertical = 11.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
@@ -803,7 +809,9 @@ internal fun CameraSettingsDialog(
                             color = IrPalette.TextSecondary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(top = 6.dp)
+                            modifier = Modifier
+                                .padding(top = 6.dp)
+                                .semantics { heading() }
                         )
                     }
                     item(key = "tool_grid") {
@@ -917,17 +925,20 @@ internal fun CameraSettingsDialog(
                             color = IrPalette.TextSecondary,
                             fontSize = 11.sp,
                             fontWeight = FontWeight.Bold,
-                            modifier = Modifier.padding(top = 6.dp)
+                            modifier = Modifier
+                                .padding(top = 6.dp)
+                                .semantics { heading() }
                         )
                     }
                     item(key = "tool_rate_app") {
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(IrPalette.IrAmber.copy(alpha = 0.12f))
                                 .border(0.8.dp, IrPalette.IrAmber.copy(alpha = 0.40f), RoundedCornerShape(10.dp))
-                                .clickable {
+                                .clickable(role = Role.Button) {
                                     InAppReviewHelper.openPlayStoreListing(context)
                                 }
                                 .padding(horizontal = 12.dp, vertical = 11.dp),
@@ -952,9 +963,10 @@ internal fun CameraSettingsDialog(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(Color.White.copy(alpha = 0.05f))
-                                .clickable {
+                                .clickable(role = Role.Button) {
                                     try {
                                         val intent = Intent(
                                             Intent.ACTION_VIEW,

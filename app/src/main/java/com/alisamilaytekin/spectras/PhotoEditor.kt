@@ -24,6 +24,7 @@ import android.util.Log
 import android.view.Surface
 import android.view.TextureView
 import android.widget.ImageView
+import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -50,6 +51,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,7 +75,10 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
@@ -1908,6 +1913,8 @@ internal fun PhotoEditorScreen(
     var lastExportedUri by remember { mutableStateOf<Uri?>(null) }
     var showSavePresetDialog by remember { mutableStateOf(false) }
     var presetNameInput by remember { mutableStateOf("") }
+    var showStudioMoreMenu by remember { mutableStateOf(false) }
+    var showUnsavedExitDialog by remember { mutableStateOf(false) }
 
     val undoStack = remember { StudioUndoStack(maxDepth = 40) }
     var historyVersion by remember { mutableIntStateOf(0) }
@@ -2584,7 +2591,7 @@ internal fun PhotoEditorScreen(
         liveHistogram = hist
     }
 
-    fun exportPhoto(andShare: Boolean, styleOverride: ExportLayoutStyle? = null) {
+    fun exportPhoto(andShare: Boolean, styleOverride: ExportLayoutStyle? = null, onSavedSuccess: (() -> Unit)? = null) {
         val uri = currentUri
         if (isVideoMedia || (uri == null && !usingSamplePhoto)) return
         if (isSavingPhoto || isBatchExporting) return
@@ -2726,6 +2733,7 @@ internal fun PhotoEditorScreen(
                         SpectraLog.w("PhotoEditor", "Failed to open photo share sheet", t)
                     }
                 }
+                onSavedSuccess?.invoke()
             } else {
                 showEditorStatus(
                     context.getString(
@@ -2813,7 +2821,7 @@ internal fun PhotoEditorScreen(
         }
     }
 
-    fun exportGalleryVideo(andShare: Boolean) {
+    fun exportGalleryVideo(andShare: Boolean, onSavedSuccess: (() -> Unit)? = null) {
         val uri = currentUri
         if (!isVideoMedia || uri == null || isExportingVideo || isSavingPhoto) return
         val cancelFlag = AtomicBoolean(false)
@@ -2888,6 +2896,7 @@ internal fun PhotoEditorScreen(
                         )
                     } catch (_: Exception) {}
                 }
+                onSavedSuccess?.invoke()
             } else if (wasCancelled) {
                 showEditorStatus(context.getString(R.string.status_video_export_cancelled))
             } else {
@@ -2927,6 +2936,41 @@ internal fun PhotoEditorScreen(
     val strCancelPick = stringResource(R.string.action_cancel_pick)
     val strCompareBanner = stringResource(R.string.editor_compare_banner)
 
+    fun requestExitStudio() {
+        if (hasUnsavedChanges && hasMedia && (editConfig.hasAnyEdit || cropConfig.isModified || (activeLut != null && lutIntensity > 0.004f))) {
+            showUnsavedExitDialog = true
+        } else {
+            onSwitchToCamera(experienceMode == ExperienceMode.PRO)
+        }
+    }
+
+    BackHandler(enabled = true) {
+        when {
+            isExportingVideo -> {
+                isCancellingVideoExport = true
+                videoExportCancelFlag?.set(true)
+            }
+            isSavingPhoto || isExportingReel || isBatchExporting || isExportingLut -> Unit
+            showUnsavedExitDialog -> showUnsavedExitDialog = false
+            showSavePresetDialog -> showSavePresetDialog = false
+            showExportStyleDialog -> showExportStyleDialog = false
+            showCropDialog -> showCropDialog = false
+            showStudioMoreMenu -> showStudioMoreMenu = false
+            isPipetteActive || isSpotWbActive -> {
+                isPipetteActive = false
+                isSpotWbActive = false
+            }
+            splitWipeActive -> splitWipeActive = false
+            studioFocusedSubSheet != StudioFocusedSubSheet.NONE -> {
+                studioFocusedSubSheet = StudioFocusedSubSheet.NONE
+            }
+            studioPrimaryMode != StudioPrimaryMode.NONE -> {
+                studioPrimaryMode = StudioPrimaryMode.NONE
+            }
+            else -> requestExitStudio()
+        }
+    }
+
     KeepScreenOn(
         enabled = isSavingPhoto || isExportingVideo || isExportingReel || isBatchExporting || isExportingLut || (isVideoMedia && isVideoPlaying)
     )
@@ -2943,10 +2987,16 @@ internal fun PhotoEditorScreen(
             .navigationBarsPadding()
     ) {
         // 1) ÜST BAR (Birebir Lightroom Android): [←]   [↶] [↷] [👁] [Paylaş] [Kaydet] [⋮]
-        var showStudioMoreMenu by remember { mutableStateOf(false) }
         val topCanUndo = historyVersion >= 0 && undoStack.canUndo
         val topCanRedo = historyVersion >= 0 && undoStack.canRedo
         val canResetStudio = editConfig.hasAnyEdit || activeLut != null || cropConfig.isModified
+        val strBackCd = stringResource(R.string.cd_back)
+        val strTopUndoCd = stringResource(R.string.cd_undo)
+        val strTopRedoCd = stringResource(R.string.cd_redo)
+        val strCompareCd = stringResource(R.string.cd_compare_original)
+        val strShareCd = stringResource(R.string.editor_share_chooser)
+        val strSaveExportCd = stringResource(R.string.cd_save_export)
+        val strMoreOptionsCd = stringResource(R.string.cd_more_options)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -2959,10 +3009,15 @@ internal fun PhotoEditorScreen(
             // Sol: Kameraya geri dön (←)
             Box(
                 modifier = Modifier
+                    .minimumInteractiveComponentSize()
                     .size(44.dp)
                     .clip(CircleShape)
-                    .clickable {
-                        onSwitchToCamera(experienceMode == ExperienceMode.PRO)
+                    .semantics(mergeDescendants = true) {
+                        role = Role.Button
+                        contentDescription = strBackCd
+                    }
+                    .clickable(role = Role.Button) {
+                        requestExitStudio()
                     },
                 contentAlignment = Alignment.Center
             ) {
@@ -2977,9 +3032,14 @@ internal fun PhotoEditorScreen(
                 if (hasMedia) {
                     Box(
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .size(40.dp)
                             .clip(CircleShape)
-                            .clickable(enabled = topCanUndo) {
+                            .semantics(mergeDescendants = true) {
+                                role = Role.Button
+                                contentDescription = strTopUndoCd
+                            }
+                            .clickable(enabled = topCanUndo, role = Role.Button) {
                                 undoStack.undo()?.let { snap ->
                                     applyHistorySnapshot(snap)
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -2995,9 +3055,14 @@ internal fun PhotoEditorScreen(
                     }
                     Box(
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .size(40.dp)
                             .clip(CircleShape)
-                            .clickable(enabled = topCanRedo) {
+                            .semantics(mergeDescendants = true) {
+                                role = Role.Button
+                                contentDescription = strTopRedoCd
+                            }
+                            .clickable(enabled = topCanRedo, role = Role.Button) {
                                 undoStack.redo()?.let { snap ->
                                     applyHistorySnapshot(snap)
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -3014,8 +3079,17 @@ internal fun PhotoEditorScreen(
                     // Basılı tutarak Önce/Sonra karşılaştırma
                     Box(
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .size(40.dp)
                             .clip(CircleShape)
+                            .semantics(mergeDescendants = true) {
+                                role = Role.Button
+                                contentDescription = strCompareCd
+                                onClick(label = strCompareCd) {
+                                    isComparingOriginal = !isComparingOriginal
+                                    true
+                                }
+                            }
                             .pointerInput(Unit) {
                                 detectTapGestures(
                                     onPress = {
@@ -3035,9 +3109,17 @@ internal fun PhotoEditorScreen(
                     // Paylaş
                     Box(
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .size(40.dp)
                             .clip(CircleShape)
-                            .clickable(enabled = !isSavingPhoto && !isExportingVideo && !isBatchExporting) {
+                            .semantics(mergeDescendants = true) {
+                                role = Role.Button
+                                contentDescription = strShareCd
+                            }
+                            .clickable(
+                                enabled = !isSavingPhoto && !isExportingVideo && !isBatchExporting,
+                                role = Role.Button
+                            ) {
                                 if (isVideoMedia) exportGalleryVideo(andShare = true)
                                 else exportPhoto(andShare = true)
                             },
@@ -3048,9 +3130,17 @@ internal fun PhotoEditorScreen(
                     // Kaydet (Lightroom indirme ikonu)
                     Box(
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .size(40.dp)
                             .clip(CircleShape)
-                            .clickable(enabled = !isSavingPhoto && !isExportingVideo && !isBatchExporting) {
+                            .semantics(mergeDescendants = true) {
+                                role = Role.Button
+                                contentDescription = strSaveExportCd
+                            }
+                            .clickable(
+                                enabled = !isSavingPhoto && !isExportingVideo && !isBatchExporting,
+                                role = Role.Button
+                            ) {
                                 if (isVideoMedia) exportGalleryVideo(andShare = false)
                                 else exportPhoto(andShare = false)
                             },
@@ -3072,9 +3162,14 @@ internal fun PhotoEditorScreen(
                 Box {
                     Box(
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .size(40.dp)
                             .clip(CircleShape)
-                            .clickable { showStudioMoreMenu = true },
+                            .semantics(mergeDescendants = true) {
+                                role = Role.Button
+                                contentDescription = strMoreOptionsCd
+                            }
+                            .clickable(role = Role.Button) { showStudioMoreMenu = true },
                         contentAlignment = Alignment.Center
                     ) {
                         LrMoreVertIcon(tint = LightroomTokens.TextPrimary, modifier = Modifier.size(20.dp))
@@ -3881,10 +3976,16 @@ internal fun PhotoEditorScreen(
                                 }
                             }
                             if (isVideoMedia) {
+                                val playCd = stringResource(if (isVideoPlaying) R.string.a11y_video_pause else R.string.a11y_video_play)
                                 val playInteraction = rememberLiquidInteractionSource()
                                 Box(
                                     modifier = Modifier
+                                        .minimumInteractiveComponentSize()
                                         .size(38.dp)
+                                        .semantics(mergeDescendants = true) {
+                                            role = Role.Button
+                                            contentDescription = playCd
+                                        }
                                         .liquidGlassButton(
                                             cornerRadius = 50.dp,
                                             selected = false,
@@ -3895,7 +3996,8 @@ internal fun PhotoEditorScreen(
                                         )
                                         .clickable(
                                             interactionSource = playInteraction,
-                                            indication = null
+                                            indication = null,
+                                            role = Role.Button
                                         ) { isVideoPlaying = !isVideoPlaying },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -3905,10 +4007,16 @@ internal fun PhotoEditorScreen(
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
+                                val muteCd = stringResource(if (isVideoMuted) R.string.a11y_video_unmute else R.string.a11y_video_mute)
                                 val muteInteraction = rememberLiquidInteractionSource()
                                 Box(
                                     modifier = Modifier
+                                        .minimumInteractiveComponentSize()
                                         .size(38.dp)
+                                        .semantics(mergeDescendants = true) {
+                                            role = Role.Button
+                                            contentDescription = muteCd
+                                        }
                                         .liquidGlassButton(
                                             cornerRadius = 50.dp,
                                             selected = isVideoMuted,
@@ -3920,7 +4028,8 @@ internal fun PhotoEditorScreen(
                                         )
                                         .clickable(
                                             interactionSource = muteInteraction,
-                                            indication = null
+                                            indication = null,
+                                            role = Role.Button
                                         ) { isVideoMuted = !isVideoMuted },
                                     contentAlignment = Alignment.Center
                                 ) {
@@ -4218,16 +4327,21 @@ internal fun PhotoEditorScreen(
                         fontWeight = FontWeight.ExtraBold
                     )
                     if (!isExportingReel) {
-                        Text(
-                            text = "✕",
-                            color = IrPalette.TextSecondary,
-                            fontSize = 15.sp,
-                            fontWeight = FontWeight.Bold,
+                        val strCloseExportCd = stringResource(R.string.cd_close)
+                        Box(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
+                                .size(32.dp)
                                 .clip(CircleShape)
-                                .clickable { showExportStyleDialog = false }
-                                .padding(horizontal = 8.dp, vertical = 4.dp)
-                        )
+                                .semantics(mergeDescendants = true) {
+                                    role = Role.Button
+                                    contentDescription = strCloseExportCd
+                                }
+                                .clickable(role = Role.Button) { showExportStyleDialog = false },
+                            contentAlignment = Alignment.Center
+                        ) {
+                            LrCloseXIcon(tint = IrPalette.TextSecondary, modifier = Modifier.size(16.dp))
+                        }
                     }
                 }
 
@@ -4757,6 +4871,76 @@ internal fun PhotoEditorScreen(
                 }
             }
         }
+    }
+
+    if (showUnsavedExitDialog) {
+        AlertDialog(
+            onDismissRequest = { showUnsavedExitDialog = false },
+            containerColor = IrPalette.SurfaceElevated,
+            titleContentColor = IrPalette.TextPrimary,
+            textContentColor = IrPalette.TextSecondary,
+            title = {
+                Text(
+                    text = stringResource(R.string.dialog_unsaved_exit_title),
+                    fontSize = 18.sp,
+                    fontWeight = FontWeight.Bold
+                )
+            },
+            text = {
+                Text(
+                    text = stringResource(R.string.dialog_unsaved_exit_message),
+                    fontSize = 13.5.sp
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showUnsavedExitDialog = false
+                        val wantPro = experienceMode == ExperienceMode.PRO
+                        if (isVideoMedia) {
+                            exportGalleryVideo(andShare = false) {
+                                onSwitchToCamera(wantPro)
+                            }
+                        } else {
+                            exportPhoto(andShare = false) {
+                                onSwitchToCamera(wantPro)
+                            }
+                        }
+                    },
+                    enabled = !isSavingPhoto && !isExportingVideo && !isBatchExporting,
+                    colors = ButtonDefaults.buttonColors(containerColor = LightroomTokens.AccentBlue)
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_save_exit),
+                        color = Color.White,
+                        fontWeight = FontWeight.Bold
+                    )
+                }
+            },
+            dismissButton = {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    TextButton(onClick = { showUnsavedExitDialog = false }) {
+                        Text(
+                            text = stringResource(R.string.action_stay),
+                            color = IrPalette.TextSecondary
+                        )
+                    }
+                    TextButton(
+                        onClick = {
+                            showUnsavedExitDialog = false
+                            hasUnsavedChanges = false
+                            onSwitchToCamera(experienceMode == ExperienceMode.PRO)
+                        }
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_discard_exit),
+                            color = IrPalette.IrCoral,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
+                }
+            }
+        )
     }
     }
 }

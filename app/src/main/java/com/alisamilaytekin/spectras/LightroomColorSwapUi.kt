@@ -28,6 +28,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -44,6 +45,11 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -227,11 +233,18 @@ internal fun LightroomColorSwapWorkbench(
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 items(QUICK_SOURCE_COLORS, key = { "lr_ring_${it.hue}" }) { src ->
+                    val srcLabel = stringResource(src.labelRes)
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .clip(RoundedCornerShape(8.dp))
-                            .clickable(enabled = enabled) {
+                            .semantics(mergeDescendants = true) {
+                                role = Role.RadioButton
+                                selected = false
+                                contentDescription = srcLabel
+                            }
+                            .clickable(enabled = enabled, role = Role.RadioButton) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onQuickSelectSource(src)
                             }
@@ -241,10 +254,10 @@ internal fun LightroomColorSwapWorkbench(
                             color = Color(src.previewColorInt),
                             selected = false,
                             size = 22.dp,
-                            onClick = { onQuickSelectSource(src) }
+                            onClick = null
                         )
                         Text(
-                            text = stringResource(src.labelRes),
+                            text = srcLabel,
                             color = LightroomTokens.TextSecondary,
                             fontSize = 9.5.sp,
                             maxLines = 1
@@ -326,11 +339,16 @@ internal fun LightroomColorSwapWorkbench(
                                 fontWeight = FontWeight.SemiBold
                             )
                             if (isSel && slotCount > 1) {
+                                val strRemoveSlotCd = stringResource(R.string.cd_close)
                                 Box(
                                     modifier = Modifier
                                         .size(18.dp)
                                         .clip(CircleShape)
-                                        .clickable(enabled = enabled) {
+                                        .semantics(mergeDescendants = true) {
+                                            role = Role.Button
+                                            contentDescription = "$strRemoveSlotCd ${i + 1}"
+                                        }
+                                        .clickable(enabled = enabled, role = Role.Button) {
                                             val (nextRoot, nextIdx) = MultiSlotColorHelper.removeSlot(targetedColor, i)
                                             onUpdateTargetedColor(nextRoot)
                                             onSelectSlot(nextIdx)
@@ -480,24 +498,36 @@ internal fun LightroomColorSwapWorkbench(
                 }
 
                 // Minimal monochrome pipette button
+                val strPipetteCd = stringResource(R.string.cd_pipette)
                 Box(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .size(32.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(LightroomTokens.SubtleSurface)
-                        .clickable(enabled = enabled, onClick = onActivatePipette),
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Button
+                            contentDescription = strPipetteCd
+                        }
+                        .clickable(enabled = enabled, role = Role.Button, onClick = onActivatePipette),
                     contentAlignment = Alignment.Center
                 ) {
                     PipetteIcon(tint = LightroomTokens.TextPrimary, modifier = Modifier.size(15.dp))
                 }
 
                 // Minimal monochrome clear button
+                val strClearSwapCd = stringResource(R.string.cd_close)
                 Box(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .size(32.dp)
                         .clip(RoundedCornerShape(8.dp))
                         .background(LightroomTokens.SubtleSurface)
-                        .clickable(enabled = enabled) {
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Button
+                            contentDescription = strClearSwapCd
+                        }
+                        .clickable(enabled = enabled, role = Role.Button) {
                             onMaskPreviewChange(false)
                             onSelectSlot(0)
                             activeProTab = ColorSwapProTab.COLOR

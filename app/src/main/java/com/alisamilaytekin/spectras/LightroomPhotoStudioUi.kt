@@ -900,11 +900,16 @@ internal fun LightroomStudioBottomSheet(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
+                val strLooksTab = stringResource(R.string.editor_tab_looks)
+                val strCropTab = stringResource(R.string.crop_btn_short)
+                val strEditTab = stringResource(R.string.lr_nav_edit)
+                val strColorSwapTab = stringResource(R.string.mode_color_swap_short)
                 LightroomBottomNavItem(
-                    label = if (compactPrimaryBar) null else stringResource(R.string.editor_tab_looks),
+                    label = if (compactPrimaryBar) null else strLooksTab,
                     selected = primaryMode == StudioPrimaryMode.PRESETS,
                     useBlueTileWhenSelected = compactPrimaryBar,
                     modifier = Modifier.weight(1f),
+                    contentDescription = strLooksTab,
                     icon = { tint -> LrPresetsIcon(tint = tint) },
                     onClick = {
                         onPrimaryModeChange(
@@ -915,20 +920,22 @@ internal fun LightroomStudioBottomSheet(
                 )
                 if (!isVideoMedia) {
                     LightroomBottomNavItem(
-                        label = if (compactPrimaryBar) null else stringResource(R.string.crop_btn_short),
+                        label = if (compactPrimaryBar) null else strCropTab,
                         selected = false,
                         hasIndicatorDot = cropModified,
                         modifier = Modifier.weight(1f),
+                        contentDescription = stringResource(R.string.cd_crop),
                         icon = { tint -> LrCropIcon(tint = tint) },
                         onClick = onOpenCrop
                     )
                 }
                 LightroomBottomNavItem(
-                    label = if (compactPrimaryBar) null else stringResource(R.string.lr_nav_edit),
+                    label = if (compactPrimaryBar) null else strEditTab,
                     selected = primaryMode == StudioPrimaryMode.EDIT,
                     hasIndicatorDot = editConfig.isWbModified || editConfig.isExposureModified || editConfig.colorBands.hasBandModification || editConfig.lookGrade.isActive || activeLut != null,
                     useBlueTileWhenSelected = true,
                     modifier = Modifier.weight(1f),
+                    contentDescription = strEditTab,
                     icon = { tint -> LrSlidersEditIcon(tint = tint) },
                     onClick = {
                         onFocusedSubSheetChange(StudioFocusedSubSheet.NONE)
@@ -939,10 +946,11 @@ internal fun LightroomStudioBottomSheet(
                     }
                 )
                 LightroomBottomNavItem(
-                    label = if (compactPrimaryBar) null else stringResource(R.string.mode_color_swap_short),
+                    label = if (compactPrimaryBar) null else strColorSwapTab,
                     selected = false,
                     hasIndicatorDot = editConfig.targetedColor.hasEffect || editConfig.colorBands.colorZones.isModified,
                     modifier = Modifier.weight(1f),
+                    contentDescription = strColorSwapTab,
                     icon = { tint -> LrColorSwapIcon(tint = tint) },
                     onClick = {
                         onFocusedSubSheetChange(StudioFocusedSubSheet.NONE)
@@ -1076,11 +1084,17 @@ private fun LightroomColorMixSubSheet(
             items(ColorBand.entries, key = { "lr_mix_${it.name}" }) { band ->
                 val isSel = band in activeBands
                 val isMod = editConfig.colorBands.get(band).isModified
+                val bandName = stringResource(band.labelRes)
+                val bandDesc = stringResource(
+                    if (isMod) R.string.cd_color_band_modified_fmt else R.string.cd_color_band_fmt,
+                    bandName
+                )
                 LightroomColorRingSwatch(
                     color = band.swatchColor,
                     selected = isSel,
                     hasModification = isMod,
                     size = 26.dp,
+                    contentDescription = bandDesc,
                     onClick = {
                         if (isMultiBandMode) {
                             onSelectedBandsChange(

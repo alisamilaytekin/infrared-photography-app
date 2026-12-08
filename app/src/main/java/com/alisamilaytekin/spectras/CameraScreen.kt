@@ -106,6 +106,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -135,7 +136,10 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.PlatformTextStyle
 import androidx.compose.ui.text.TextStyle
@@ -2738,20 +2742,49 @@ fun CameraScreen(
     // Note: currentIsStudioMode declared near top of CameraScreen so closeCameraInternal/startCameraInternal can read it safely
     var prevStudioMode by remember { mutableStateOf(isStudioMode) }
 
-    BackHandler(enabled = isStudioMode) {
-        isStudioMode = false
-    }
+    val hasCameraBackTarget = !isStudioMode && (
+        showLanguageDialog ||
+            showSettingsDialog ||
+            showResolutionDialog ||
+            showPresetsListDialog ||
+            showSaveDialog ||
+            showResetAllDialog ||
+            showExperienceWelcome ||
+            showColorSwapShowcase ||
+            showQuickToolsDrawer ||
+            isPickerActive ||
+            isColorPipetteActive ||
+            isExposureBoxPicking ||
+            focusLoupeEnabled ||
+            splitWipeActive ||
+            showBottomToolsDeck ||
+            (experienceMode == ExperienceMode.PRO && !isAutoMode && (!isDeckCollapsed || isColorSubPanelOpen))
+        )
 
-    BackHandler(
-        enabled = !isStudioMode &&
-            !showExperienceWelcome &&
-            !showColorSwapShowcase &&
-            (showQuickToolsDrawer || showBottomToolsDeck || (experienceMode == ExperienceMode.PRO && !isAutoMode && !isDeckCollapsed))
-    ) {
+    BackHandler(enabled = hasCameraBackTarget) {
         when {
-            showQuickToolsDrawer -> {
-                showQuickToolsDrawer = false
+            showLanguageDialog -> showLanguageDialog = false
+            showSettingsDialog -> showSettingsDialog = false
+            showResolutionDialog -> showResolutionDialog = false
+            showPresetsListDialog -> showPresetsListDialog = false
+            showSaveDialog -> showSaveDialog = false
+            showResetAllDialog -> showResetAllDialog = false
+            showExperienceWelcome -> {
+                showExperienceWelcome = false
+                sharedPrefs.edit { putBoolean("color_showcase_seen_v2", true) }
             }
+            showColorSwapShowcase -> {
+                showColorSwapShowcase = false
+                sharedPrefs.edit { putBoolean("color_showcase_seen_v2", true) }
+            }
+            showQuickToolsDrawer -> showQuickToolsDrawer = false
+            isPickerActive || isColorPipetteActive || isExposureBoxPicking -> {
+                isPickerActive = false
+                isColorPipetteActive = false
+                isExposureBoxPicking = false
+            }
+            focusLoupeEnabled -> focusLoupeEnabled = false
+            splitWipeActive -> splitWipeActive = false
             experienceMode == ExperienceMode.PRO && !isAutoMode && activeTab == ControlTab.RENK && isColorSubPanelOpen -> {
                 isColorSubPanelOpen = false
                 isColorPipetteActive = false
@@ -3022,9 +3055,7 @@ fun CameraScreen(
     val strResFallback = stringResource(R.string.label_res_fallback)
     val strGridCd = stringResource(R.string.cd_grid_toggle)
     val strPanelCd = stringResource(R.string.cd_panel_toggle)
-    val strFlashCd = stringResource(R.string.cd_flash_toggle)
     val strFlipCameraCd = stringResource(R.string.cd_flip_camera)
-    val strShutterCd = stringResource(R.string.cd_shutter)
     val strAllReset = stringResource(R.string.status_all_reset)
     val strHighlightOn = stringResource(R.string.status_highlight_on)
     val strHighlightOff = stringResource(R.string.status_highlight_off)
@@ -3763,10 +3794,16 @@ fun CameraScreen(
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 if (hasFlash) {
+                    val flashModeText = when (flashMode) {
+                        FlashMode.OFF -> stringResource(R.string.flash_off)
+                        FlashMode.AUTO -> stringResource(R.string.flash_auto)
+                        FlashMode.ON -> stringResource(R.string.flash_on)
+                        FlashMode.TORCH -> stringResource(R.string.flash_torch)
+                    }
                     TopIconButton(
                         active = flashMode != FlashMode.OFF,
                         accentColor = LightroomTokens.AccentBlue,
-                        contentDesc = strFlashCd,
+                        contentDesc = stringResource(R.string.cd_flash_mode_fmt, flashModeText),
                         onClick = {
                             flashMode = when (flashMode) {
                                 FlashMode.OFF -> FlashMode.AUTO
@@ -3792,7 +3829,7 @@ fun CameraScreen(
                     TopIconButton(
                         active = showQuickToolsDrawer,
                         accentColor = LightroomTokens.AccentBlue,
-                        contentDesc = stringResource(R.string.settings_tools_section),
+                        contentDesc = stringResource(R.string.cd_quick_tools),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             showQuickToolsDrawer = !showQuickToolsDrawer
@@ -6971,6 +7008,14 @@ fun CameraScreen(
             val is4kActive = videoQuality == VideoQualityOption.UHD_4K && supports4kVideo
             val isHevcActive = videoCodec == VideoCodecOption.HEVC && supportsHevcVideo
 
+            val strShutterCaptureCd = stringResource(R.string.cd_shutter_capture)
+            val strShutterStartRecCd = stringResource(R.string.cd_shutter_record_start)
+            val strShutterStopRecCd = stringResource(R.string.cd_shutter_record_stop)
+            val strShutterDynamicCd = when {
+                isRecordingVideo -> strShutterStopRecCd
+                isVideoMode -> strShutterStartRecCd
+                else -> strShutterCaptureCd
+            }
             val renderShutterButton: @Composable () -> Unit = {
                 val innerSize by animateDpAsState(
                     targetValue = when {
@@ -7005,13 +7050,17 @@ fun CameraScreen(
                 Box(
                     modifier = Modifier
                         .size(62.dp)
-                        .semantics { contentDescription = strShutterCd }
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Button
+                            contentDescription = strShutterDynamicCd
+                        }
                         .clip(CircleShape)
                         .border(2.5.dp, shutterBorderColor, CircleShape)
                         .clickable(
                             enabled = cameraReady && !isFinalizingVideo,
                             interactionSource = remember { MutableInteractionSource() },
-                            indication = null
+                            indication = null,
+                            role = Role.Button
                         ) {
                             triggerCaptureWithTimer()
                         },
@@ -7037,13 +7086,18 @@ fun CameraScreen(
             val renderGalleryButton: @Composable () -> Unit = {
                 Box(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .size(44.dp)
-                        .semantics { contentDescription = strGalleryCd }
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Button
+                            contentDescription = strGalleryCd
+                        }
                         .clip(CircleShape)
                         .background(LightroomTokens.SubtleSurface)
                         .border(1.dp, LightroomTokens.ButtonBorder, CircleShape)
                         .combinedClickable(
                             enabled = !isRecordingVideo && !isFinalizingVideo,
+                            role = Role.Button,
                             onClick = {
                                 if (lastCapturedIsVideo && lastCapturedUri != null) {
                                     if (!openGallerySafely(context, lastCapturedUri)) {
@@ -7068,7 +7122,7 @@ fun CameraScreen(
                     if (thumb != null) {
                         Image(
                             bitmap = thumb,
-                            contentDescription = strGalleryCd,
+                            contentDescription = null,
                             contentScale = ContentScale.Crop,
                             modifier = Modifier.fillMaxSize().clip(CircleShape)
                         )
@@ -7097,8 +7151,12 @@ fun CameraScreen(
                 val undoInteraction = rememberLiquidInteractionSource()
                 Box(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .size(38.dp)
-                        .semantics { contentDescription = strUndoCd }
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Button
+                            contentDescription = strUndoCd
+                        }
                         .alpha(if (cameraCanUndo) 1f else 0.36f)
                         .liquidGlassButton(
                             cornerRadius = 50.dp,
@@ -7112,6 +7170,7 @@ fun CameraScreen(
                             enabled = cameraCanUndo || cameraCanRedo,
                             interactionSource = undoInteraction,
                             indication = null,
+                            role = Role.Button,
                             onClick = {
                                 if (cameraHistoryIdx > 0) {
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -7143,8 +7202,12 @@ fun CameraScreen(
                 val resetInteraction = rememberLiquidInteractionSource()
                 Box(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .size(38.dp)
-                        .semantics { contentDescription = strResetAllCd }
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Button
+                            contentDescription = strResetAllCd
+                        }
                         .alpha(if (cameraCanResetNow) 1f else 0.36f)
                         .liquidGlassButton(
                             cornerRadius = 50.dp,
@@ -7158,7 +7221,8 @@ fun CameraScreen(
                         .clickable(
                             enabled = cameraCanResetNow,
                             interactionSource = resetInteraction,
-                            indication = null
+                            indication = null,
+                            role = Role.Button
                         ) {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             performCameraResetAll()
@@ -7177,8 +7241,12 @@ fun CameraScreen(
                     val flipInteraction = rememberLiquidInteractionSource()
                     Box(
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .size(44.dp)
-                            .semantics { contentDescription = strFlipCameraCd }
+                            .semantics(mergeDescendants = true) {
+                                role = Role.Button
+                                contentDescription = strFlipCameraCd
+                            }
                             .liquidGlassButton(
                                 cornerRadius = 50.dp,
                                 selected = useFrontCamera,
@@ -7191,7 +7259,8 @@ fun CameraScreen(
                             .clickable(
                                 enabled = cameraReady && !isRecordingVideo && !isFinalizingVideo,
                                 interactionSource = flipInteraction,
-                                indication = null
+                                indication = null,
+                                role = Role.Button
                             ) {
                                 useFrontCamera = !useFrontCamera
                                 holder.useFrontCamera = useFrontCamera
@@ -7238,6 +7307,7 @@ fun CameraScreen(
                 val videoBtnInteraction = rememberLiquidInteractionSource()
                 Row(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .liquidGlassButton(
                             cornerRadius = 50.dp,
                             selected = isVideoMode,
@@ -7246,10 +7316,15 @@ fun CameraScreen(
                             tintAlpha = if (isVideoMode) 0.72f else 0.24f,
                             interactionSource = videoBtnInteraction
                         )
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Button
+                            selected = isVideoMode
+                        }
                         .clickable(
                             enabled = !isRecordingVideo && !isFinalizingVideo,
                             interactionSource = videoBtnInteraction,
-                            indication = null
+                            indication = null,
+                            role = Role.Button
                         ) {
                             switchCaptureMode(wantVideo = !isVideoMode)
                         }
@@ -7285,8 +7360,13 @@ fun CameraScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(2.dp),
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .clip(RoundedCornerShape(6.dp))
-                        .clickable(enabled = !isRecordingVideo && !isFinalizingVideo) {
+                        .semantics(mergeDescendants = true) {
+                            role = Role.Tab
+                            selected = isSel
+                        }
+                        .clickable(enabled = !isRecordingVideo && !isFinalizingVideo, role = Role.Tab) {
                             if (experienceMode != mode) {
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 isDeckCollapsed = true

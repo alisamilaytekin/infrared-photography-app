@@ -40,6 +40,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -58,6 +59,11 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -336,6 +342,7 @@ internal fun ContinuousColorTablePad(
         }
 
         if (showQuickSwatches) {
+            val tableContext = LocalContext.current
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
@@ -351,12 +358,17 @@ internal fun ContinuousColorTablePad(
                         item(key = "sw_color_pop") {
                             Row(
                                 modifier = Modifier
+                                    .minimumInteractiveComponentSize()
                                     .height(26.dp)
                                     .clip(RoundedCornerShape(50))
                                     .background(
                                         if (isColorPop) LightroomTokens.AccentBlue else LightroomTokens.ElevatedSurface
                                     )
-                                    .clickable(enabled = enabled) {
+                                    .semantics {
+                                        role = Role.Button
+                                        selected = isColorPop
+                                    }
+                                    .clickable(enabled = enabled, role = Role.Button) {
                                         onUserInteract()
                                         onToggleColorPop()
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -385,8 +397,10 @@ internal fun ContinuousColorTablePad(
                     items(QUICK_TARGET_SWATCHES, key = { "sw_${it.targetHue}" }) { swatch ->
                         val dist = abs(shortestHueDelta(currentTargetHue, swatch.targetHue))
                         val isSelected = !isDesaturated && dist < 14f && abs(targetedColor.deltaHue) > 2f
+                        val swatchDesc = stringResource(R.string.cd_color_band_fmt, getHueName(tableContext, swatch.targetHue))
                         Box(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .size(if (isSelected) 24.dp else 21.dp)
                                 .clip(CircleShape)
                                 .background(swatch.displayColor)
@@ -395,7 +409,12 @@ internal fun ContinuousColorTablePad(
                                     color = if (isSelected) Color.White else Color.White.copy(alpha = 0.35f),
                                     shape = CircleShape
                                 )
-                                .clickable(enabled = enabled) {
+                                .semantics {
+                                    role = Role.RadioButton
+                                    selected = isSelected
+                                    contentDescription = swatchDesc
+                                }
+                                .clickable(enabled = enabled, role = Role.RadioButton) {
                                     onUserInteract()
                                     val dHue = shortestHueDelta(targetedColor.targetHue, swatch.targetHue)
                                     onColorTransformChange(dHue, swatch.deltaSat, swatch.deltaLum)
@@ -407,12 +426,17 @@ internal fun ContinuousColorTablePad(
                     item(key = "sw_bw") {
                         Box(
                             modifier = Modifier
+                                .minimumInteractiveComponentSize()
                                 .height(26.dp)
                                 .clip(RoundedCornerShape(50))
                                 .background(
                                     if (isDesaturated) Color.White else LightroomTokens.ElevatedSurface
                                 )
-                                .clickable(enabled = enabled) {
+                                .semantics {
+                                    role = Role.Button
+                                    selected = isDesaturated
+                                }
+                                .clickable(enabled = enabled, role = Role.Button) {
                                     onUserInteract()
                                     if (isDesaturated) {
                                         onColorTransformChange(targetedColor.deltaHue, 0f, targetedColor.deltaLum)
@@ -436,6 +460,7 @@ internal fun ContinuousColorTablePad(
 
                 Box(
                     modifier = Modifier
+                        .minimumInteractiveComponentSize()
                         .height(26.dp)
                         .clip(RoundedCornerShape(50))
                         .background(
@@ -447,7 +472,11 @@ internal fun ContinuousColorTablePad(
                             color = if (isLargePad) LightroomTokens.AccentBlue else Color.White.copy(alpha = 0.16f),
                             shape = RoundedCornerShape(50)
                         )
-                        .clickable(enabled = enabled) {
+                        .semantics {
+                            role = Role.Button
+                            selected = isLargePad
+                        }
+                        .clickable(enabled = enabled, role = Role.Button) {
                             onUserInteract()
                             isLargePad = !isLargePad
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -474,7 +503,8 @@ internal fun ContinuousColorTablePad(
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
                         modifier = Modifier
-                            .clickable(enabled = enabled) {
+                            .minimumInteractiveComponentSize()
+                            .clickable(enabled = enabled, role = Role.Button) {
                                 onUserInteract()
                                 if (onResetAll != null) {
                                     onResetAll()

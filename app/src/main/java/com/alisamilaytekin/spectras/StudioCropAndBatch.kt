@@ -38,6 +38,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -56,6 +57,10 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -267,11 +272,17 @@ internal fun StudioCropDialog(
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold
                     )
+                    val strCloseCropCd = stringResource(R.string.cd_close)
                     Box(
                         modifier = Modifier
+                            .minimumInteractiveComponentSize()
                             .size(32.dp)
                             .clip(CircleShape)
-                            .clickable { onDismiss() },
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = strCloseCropCd
+                            }
+                            .clickable(role = Role.Button) { onDismiss() },
                         contentAlignment = Alignment.Center
                     ) {
                         LrCloseXIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(16.dp))

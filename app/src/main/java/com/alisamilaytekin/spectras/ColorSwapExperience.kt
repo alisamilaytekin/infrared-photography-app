@@ -58,6 +58,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -623,8 +624,9 @@ internal fun ColorSwapShowcaseScreen(
     onOpenAllModes: () -> Unit
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val baseDemoBitmap = remember {
-        BitmapFactory.decodeResource(context.resources, R.drawable.mode_color_swap)
+        BitmapFactory.decodeResource(resources, R.drawable.mode_color_swap)
     }
     val legacySmallBitmap = remember(baseDemoBitmap) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && baseDemoBitmap != null) {

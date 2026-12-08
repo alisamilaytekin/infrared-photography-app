@@ -134,6 +134,7 @@ import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -212,6 +213,7 @@ fun CameraScreen(
     onOpenAppSettings: () -> Unit = {}
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val mainHandler = remember { Handler(Looper.getMainLooper()) }
     val cameraManager = remember { context.getSystemService<CameraManager>()!! }
@@ -624,9 +626,9 @@ fun CameraScreen(
                     savedLuts.add(0, imported)
                     activeLut = imported
                     lutIntensity = 1f
-                    showStatus(context.getString(R.string.status_lut_imported, imported.name))
+                    showStatus(resources.getString(R.string.status_lut_imported, imported.name))
                 } else {
-                    showStatus(context.getString(R.string.status_lut_failed))
+                    showStatus(resources.getString(R.string.status_lut_failed))
                 }
             }
         }
@@ -661,9 +663,9 @@ fun CameraScreen(
                     targetedColorConfig = scanned.targetedColor
                     presetReloadNonce++
                     showPresetsListDialog = false
-                    showStatus(context.getString(R.string.status_qr_recipe_loaded, scanned.name))
+                    showStatus(resources.getString(R.string.status_qr_recipe_loaded, scanned.name))
                 } else {
-                    showStatus(context.getString(R.string.status_qr_recipe_not_found))
+                    showStatus(resources.getString(R.string.status_qr_recipe_not_found))
                 }
             }
         }
@@ -793,7 +795,7 @@ fun CameraScreen(
                 targetedColorConfig.hasEffect || activeLut != null
             if (hasGrading) {
                 shownPreTiramisuHslNotice = true
-                showStatus(context.getString(R.string.status_pre_tiramisu_hsl))
+                showStatus(resources.getString(R.string.status_pre_tiramisu_hsl))
             }
         }
     }
@@ -1580,7 +1582,7 @@ fun CameraScreen(
                 saturationValue = DEFAULT_SATURATION
                 updatePreviewSettings()
                 measureAndApplyExposureMetering(applyEvAdjust = true)
-                showStatus(context.getString(R.string.status_auto_cal_fmt, finalK.toInt(), formatSigned(finalT)))
+                showStatus(resources.getString(R.string.status_auto_cal_fmt, finalK.toInt(), formatSigned(finalT)))
             } finally {
                 isAutoCalibrating = false
             }
@@ -1603,7 +1605,7 @@ fun CameraScreen(
                     }
                     updatePreviewSettings()
                     val formatted = String.format(appLocale, "%.2f", res.recommendedContrast)
-                    showStatus(context.getString(R.string.status_auto_contrast_fmt, formatted))
+                    showStatus(resources.getString(R.string.status_auto_contrast_fmt, formatted))
                 }
             } finally {
                 bmp.recycle()
@@ -2127,7 +2129,7 @@ fun CameraScreen(
                                         holder.previewFallbackLevel = 0
                                         mainHandler.post {
                                             rawEnabled = false
-                                            showStatus(context.getString(R.string.status_raw_unsupported_res))
+                                            showStatus(resources.getString(R.string.status_raw_unsupported_res))
                                         }
                                         if (closeCameraInternal(releaseReader = true, pendingReopen = surfaceTexture)) {
                                             cameraHandler.post { startCameraInternal(surfaceTexture) }
@@ -2152,7 +2154,7 @@ fun CameraScreen(
                                             closeCameraInternal(releaseReader = true)
                                             mainHandler.post {
                                                 cameraReady = false
-                                                showStatus(context.getString(R.string.status_res_unsupported))
+                                                showStatus(resources.getString(R.string.status_res_unsupported))
                                             }
                                         }
                                     }
@@ -2178,7 +2180,7 @@ fun CameraScreen(
                     try { c.close() } catch (_: Exception) {}
                     if (!holder.isDisposed && !currentIsStudioMode && holder.cameraErrorRetryCount < 2) {
                         holder.cameraErrorRetryCount += 1
-                        mainHandler.post { showStatus(context.getString(R.string.status_camera_error)) }
+                        mainHandler.post { showStatus(resources.getString(R.string.status_camera_error)) }
                         cameraHandler.postDelayed({
                             if (!holder.isDisposed && !currentIsStudioMode && holder.device == null) {
                                 val tv = textureViewInstance
@@ -2195,7 +2197,7 @@ fun CameraScreen(
                             }
                         }, 650L)
                     } else if (!holder.isDisposed && !currentIsStudioMode) {
-                        mainHandler.post { showStatus(context.getString(R.string.status_camera_error)) }
+                        mainHandler.post { showStatus(resources.getString(R.string.status_camera_error)) }
                     }
                 }
 
@@ -2217,7 +2219,7 @@ fun CameraScreen(
                 holder.isClosingDevice = false
             }
             SpectraLog.e("CameraScreen", "Failed to open camera", e)
-            mainHandler.post { showStatus(context.getString(R.string.status_camera_error)) }
+            mainHandler.post { showStatus(resources.getString(R.string.status_camera_error)) }
         }
     }
 
@@ -2306,7 +2308,7 @@ fun CameraScreen(
             } catch (oom: OutOfMemoryError) {
                 SpectraLog.e("CameraScreen", "JPEG buffer allocation OOM", oom)
                 holder.isTakingPhoto = false
-                mainHandler.post { showStatus(context.getString(R.string.status_out_of_memory)) }
+                mainHandler.post { showStatus(resources.getString(R.string.status_out_of_memory)) }
                 return@setOnImageAvailableListener
             } finally {
                 image.close()
@@ -2459,7 +2461,7 @@ fun CameraScreen(
                     InAppReviewHelper.recordSuccessfulSave(context, launchedShareSheet = false)
                 } else {
                     SpectraLog.e("CameraScreen", "Failed to save captured JPEG to gallery")
-                    mainHandler.post { showStatus(context.getString(R.string.status_capture_failed)) }
+                    mainHandler.post { showStatus(resources.getString(R.string.status_capture_failed)) }
                 }
             }
         }, cameraHandler)
@@ -2483,9 +2485,9 @@ fun CameraScreen(
                         )
                         withContext(Dispatchers.Main) {
                             if (savedRaw) {
-                                showStatus(context.getString(R.string.status_raw_saved))
+                                showStatus(resources.getString(R.string.status_raw_saved))
                             } else {
-                                showStatus(context.getString(R.string.status_raw_failed_jpeg_ok))
+                                showStatus(resources.getString(R.string.status_raw_failed_jpeg_ok))
                             }
                         }
                     }
@@ -2640,7 +2642,7 @@ fun CameraScreen(
                     holder.isTakingPhoto = false
                     unlockAfterFlashCapture()
                     SpectraLog.e("CameraScreen", "Failed to capture photo even with fallback", e2)
-                    mainHandler.post { showStatus(context.getString(R.string.status_capture_failed)) }
+                    mainHandler.post { showStatus(resources.getString(R.string.status_capture_failed)) }
                 }
             }
         }
@@ -3117,9 +3119,9 @@ fun CameraScreen(
             }
             if (started) {
                 isRecordingVideo = true
-                showStatus(context.getString(R.string.status_video_rec_started))
+                showStatus(resources.getString(R.string.status_video_rec_started))
             } else {
-                showStatus(context.getString(R.string.status_video_rec_failed))
+                showStatus(resources.getString(R.string.status_video_rec_failed))
             }
         }
     }
@@ -3142,10 +3144,10 @@ fun CameraScreen(
                 lastCapturedUri = savedUri
                 lastCapturedIsVideo = true
                 if (quickThumb != null) lastCapturedThumb = quickThumb
-                showStatus(context.getString(R.string.status_video_saved))
+                showStatus(resources.getString(R.string.status_video_saved))
                 InAppReviewHelper.recordSuccessfulSave(context, launchedShareSheet = false)
             } else {
-                showStatus(context.getString(R.string.status_video_rec_failed))
+                showStatus(resources.getString(R.string.status_video_rec_failed))
             }
         }
     }
@@ -3194,7 +3196,7 @@ fun CameraScreen(
         cameraHandler.post { closeCameraInternal(releaseReader = true) }
         surfaceGeneration += 1
         showStatus(
-            context.getString(
+            resources.getString(
                 if (wantVideo) R.string.status_mode_video else R.string.status_mode_photo
             )
         )
@@ -3214,7 +3216,7 @@ fun CameraScreen(
         cameraHandler.post { closeCameraInternal(releaseReader = true) }
         surfaceGeneration += 1
         showStatus(
-            context.getString(
+            resources.getString(
                 if (next == VideoQualityOption.UHD_4K) R.string.status_video_quality_4k
                 else R.string.status_video_quality_1080p
             )
@@ -3232,7 +3234,7 @@ fun CameraScreen(
         holder.videoCodec = next
         sharedPrefs.edit { putString("video_codec", next.prefKey) }
         showStatus(
-            context.getString(
+            resources.getString(
                 if (next == VideoCodecOption.HEVC) R.string.status_video_codec_hevc
                 else R.string.status_video_codec_h264
             )
@@ -3247,7 +3249,7 @@ fun CameraScreen(
         holder.videoFps = next
         sharedPrefs.edit { putString("video_fps", next.prefKey) }
         updatePreviewSettings()
-        showStatus(context.getString(R.string.status_video_fps_fmt, next.fps))
+        showStatus(resources.getString(R.string.status_video_fps_fmt, next.fps))
     }
 
     fun triggerCaptureWithTimer() {
@@ -3361,7 +3363,7 @@ fun CameraScreen(
         targetedColorConfig = preset.targetedColor
         updatePreviewSettings()
         if (announce) {
-            showStatus(context.getString(R.string.status_preset_applied, preset.name))
+            showStatus(resources.getString(R.string.status_preset_applied, preset.name))
         }
     }
 
@@ -3425,11 +3427,11 @@ fun CameraScreen(
         }
         if (announce) {
             val modeTitle = when (newMode) {
-                ExperienceMode.COLOR_SWAP -> context.getString(R.string.exp_color_swap_title)
-                ExperienceMode.AESTHETIC -> context.getString(R.string.exp_aesthetic_title)
-                ExperienceMode.PRO -> context.getString(R.string.exp_pro_title)
+                ExperienceMode.COLOR_SWAP -> resources.getString(R.string.exp_color_swap_title)
+                ExperienceMode.AESTHETIC -> resources.getString(R.string.exp_aesthetic_title)
+                ExperienceMode.PRO -> resources.getString(R.string.exp_pro_title)
             }
-            showStatus(context.getString(R.string.status_exp_mode_changed, modeTitle))
+            showStatus(resources.getString(R.string.status_exp_mode_changed, modeTitle))
         }
     }
 
@@ -3813,12 +3815,12 @@ fun CameraScreen(
                             }
                             updatePreviewSettings()
                             val flashLabel = when (flashMode) {
-                                FlashMode.OFF -> context.getString(R.string.flash_off)
-                                FlashMode.AUTO -> context.getString(R.string.flash_auto)
-                                FlashMode.ON -> context.getString(R.string.flash_on)
-                                FlashMode.TORCH -> context.getString(R.string.flash_torch)
+                                FlashMode.OFF -> resources.getString(R.string.flash_off)
+                                FlashMode.AUTO -> resources.getString(R.string.flash_auto)
+                                FlashMode.ON -> resources.getString(R.string.flash_on)
+                                FlashMode.TORCH -> resources.getString(R.string.flash_torch)
                             }
-                            showStatus(context.getString(R.string.status_flash_set, flashLabel))
+                            showStatus(resources.getString(R.string.status_flash_set, flashLabel))
                         }
                     ) { tint ->
                         FlashIcon(mode = flashMode, tint = tint, modifier = Modifier.size(16.dp))
@@ -4001,7 +4003,7 @@ fun CameraScreen(
                                                     maskPreview = isMaskPreviewActive,
                                                     maskPreviewSlotIndex = slotIdx
                                                 )
-                                                showStatus(context.getString(R.string.status_color_picked, getHueName(context, hslSample[0])))
+                                                showStatus(resources.getString(R.string.status_color_picked, getHueName(context, hslSample[0])))
                                             } finally {
                                                 bitmap.recycle()
                                             }
@@ -4449,7 +4451,7 @@ fun CameraScreen(
                                         updatePreviewSettings()
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         showStatus(
-                                            context.getString(
+                                            resources.getString(
                                                 if (processZeroEnabled) R.string.status_process_zero_on
                                                 else R.string.status_process_zero_off
                                             )
@@ -4474,7 +4476,7 @@ fun CameraScreen(
                                         10 -> strTimer10s
                                         else -> strTimerOff
                                     }
-                                    showStatus(context.getString(R.string.status_timer_set, lbl))
+                                    showStatus(resources.getString(R.string.status_timer_set, lbl))
                                 }
                             ) { tint ->
                                 if (timerSeconds > 0) {
@@ -4499,7 +4501,7 @@ fun CameraScreen(
                                     val next = gridGuideMode.next()
                                     gridGuideMode = next
                                     sharedPrefs.edit { putString("grid_guide_mode", next.prefKey) }
-                                    showStatus("${context.getString(R.string.settings_grid)}: ${next.badgeLabel}")
+                                    showStatus("${resources.getString(R.string.settings_grid)}: ${next.badgeLabel}")
                                 }
                             ) { tint ->
                                 GridIcon(tint = tint, modifier = Modifier.size(15.dp))
@@ -4862,7 +4864,7 @@ fun CameraScreen(
                             focusLoupeZoom = if (focusLoupeZoom < 3f) 4f else 2f
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             showStatus(
-                                context.getString(
+                                resources.getString(
                                     R.string.status_focus_loupe_zoom_fmt,
                                     focusLoupeZoom.roundToInt()
                                 )
@@ -5382,7 +5384,7 @@ fun CameraScreen(
                                         focusLoupeEnabled = !focusLoupeEnabled
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         showStatus(
-                                            context.getString(
+                                            resources.getString(
                                                 if (focusLoupeEnabled) R.string.status_focus_loupe_on
                                                 else R.string.status_focus_loupe_off
                                             )
@@ -5542,7 +5544,7 @@ fun CameraScreen(
                                     )
                                     isColorPipetteActive = false
                                     isDeckCollapsed = false
-                                    showStatus(context.getString(R.string.status_color_picked, context.getString(src.labelRes)))
+                                    showStatus(resources.getString(R.string.status_color_picked, resources.getString(src.labelRes)))
                                 },
                                 onUpdateTargetedColor = { updated ->
                                     targetedColorConfig = updated
@@ -6166,7 +6168,7 @@ fun CameraScreen(
                                                 updatePreviewSettings()
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                 showStatus(
-                                                    context.getString(
+                                                    resources.getString(
                                                         if (aeLockEnabled) R.string.status_ae_lock_on
                                                         else R.string.status_ae_lock_off
                                                     )
@@ -6399,7 +6401,7 @@ fun CameraScreen(
                                                         channelSwapEnabled = !channelSwapEnabled
                                                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                                         showStatus(
-                                                            context.getString(
+                                                            resources.getString(
                                                                 if (channelSwapEnabled) R.string.status_channel_swap_on
                                                                 else R.string.status_channel_swap_off
                                                             )
@@ -6822,7 +6824,7 @@ fun CameraScreen(
                                                         previewColorInt = src.previewColorInt
                                                     )
                                                     isColorPipetteActive = false
-                                                    showStatus(context.getString(R.string.status_color_picked, context.getString(src.labelRes)))
+                                                    showStatus(resources.getString(R.string.status_color_picked, resources.getString(src.labelRes)))
                                                 },
                                                 onUpdateTargetedColor = { updated ->
                                                     targetedColorConfig = updated
@@ -7101,7 +7103,7 @@ fun CameraScreen(
                             onClick = {
                                 if (lastCapturedIsVideo && lastCapturedUri != null) {
                                     if (!openGallerySafely(context, lastCapturedUri)) {
-                                        showStatus(context.getString(R.string.status_gallery_open_failed))
+                                        showStatus(resources.getString(R.string.status_gallery_open_failed))
                                     }
                                 } else {
                                     studioPhotoUri = lastCapturedUri
@@ -7112,7 +7114,7 @@ fun CameraScreen(
                             onLongClick = {
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 if (!openGallerySafely(context, lastCapturedUri)) {
-                                    showStatus(context.getString(R.string.status_gallery_open_failed))
+                                    showStatus(resources.getString(R.string.status_gallery_open_failed))
                                 }
                             }
                         ),
@@ -7177,7 +7179,7 @@ fun CameraScreen(
                                     cameraHistoryIdx -= 1
                                     cameraUndoHistory.getOrNull(cameraHistoryIdx)?.let { snap ->
                                         applyCameraSnapshot(snap)
-                                        showStatus(context.getString(R.string.status_undone))
+                                        showStatus(resources.getString(R.string.status_undone))
                                     }
                                 }
                             },
@@ -7187,7 +7189,7 @@ fun CameraScreen(
                                     cameraHistoryIdx += 1
                                     cameraUndoHistory.getOrNull(cameraHistoryIdx)?.let { snap ->
                                         applyCameraSnapshot(snap)
-                                        showStatus(context.getString(R.string.status_redone))
+                                        showStatus(resources.getString(R.string.status_redone))
                                     }
                                 }
                             }
@@ -7283,7 +7285,7 @@ fun CameraScreen(
                                     holder.flashMode = FlashMode.OFF
                                 }
                                 showStatus(
-                                    context.getString(
+                                    resources.getString(
                                         if (useFrontCamera) R.string.status_camera_front
                                         else R.string.status_camera_back
                                     )
@@ -7630,7 +7632,7 @@ fun CameraScreen(
                                         ) {
                                             videoMicEnabled = !videoMicEnabled
                                             showStatus(
-                                                context.getString(
+                                                resources.getString(
                                                     if (videoMicEnabled) R.string.status_video_mic_on else R.string.status_video_mic_off
                                                 )
                                             )
@@ -7818,7 +7820,7 @@ fun CameraScreen(
         onDeletePreset = { preset ->
             savedPresets.remove(preset)
             savePresetsToStorage()
-            showStatus(context.getString(R.string.status_preset_deleted, preset.name))
+            showStatus(resources.getString(R.string.status_preset_deleted, preset.name))
         },
         onShowStatus = { showStatus(it) }
     )
@@ -7853,7 +7855,7 @@ fun CameraScreen(
                 savePresetsToStorage()
                 presetNameInput = ""
                 showSaveDialog = false
-                showStatus(context.getString(R.string.status_preset_saved, trimmed))
+                showStatus(resources.getString(R.string.status_preset_saved, trimmed))
             } else {
                 showStatus(strEnterName)
             }
@@ -7875,7 +7877,7 @@ fun CameraScreen(
                 holder.previewFallbackLevel = 0
                 holder.activePreviewSize = null
                 showResolutionDialog = false
-                showStatus(context.getString(R.string.status_res_fmt, formatMegapixels(res), formatAspectRatioTag(res)))
+                showStatus(resources.getString(R.string.status_res_fmt, formatMegapixels(res), formatAspectRatioTag(res)))
                 restartForResolution(res)
             },
             onDismiss = { showResolutionDialog = false }
@@ -7936,7 +7938,7 @@ fun CameraScreen(
             sharedPrefs.edit { putBoolean("process_zero_enabled", processZeroEnabled) }
             updatePreviewSettings()
             showStatus(
-                context.getString(
+                resources.getString(
                     if (processZeroEnabled) R.string.status_process_zero_on
                     else R.string.status_process_zero_off
                 )
@@ -7947,7 +7949,7 @@ fun CameraScreen(
             sharedPrefs.edit { putBoolean("stabilization_enabled", stabilizationEnabled) }
             updatePreviewSettings()
             showStatus(
-                context.getString(
+                resources.getString(
                     if (stabilizationEnabled) R.string.status_stabilization_on
                     else R.string.status_stabilization_off
                 )
@@ -7967,7 +7969,7 @@ fun CameraScreen(
                 updatePreviewSettings()
             }
             showStatus(
-                context.getString(
+                resources.getString(
                     if (manualFocusUiEnabled) R.string.status_manual_focus_on
                     else R.string.status_manual_focus_off
                 )

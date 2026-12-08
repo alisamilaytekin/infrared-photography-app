@@ -130,6 +130,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -658,6 +659,7 @@ internal fun CameraSettingsDialog(
     // Ayarlar & Deneyim Modu Değiştirme Diyalogu (üst çubuktaki ⚙ simgesinden her zaman erişilir)
     if (visible) {
         val context = LocalContext.current
+        val resources = LocalResources.current
         AlertDialog(
             onDismissRequest = onDismiss,
             containerColor = IrPalette.SurfaceElevated,
@@ -1047,7 +1049,7 @@ internal fun CameraSettingsDialog(
                                         try {
                                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                             cm?.setPrimaryClip(ClipData.newPlainText("SpectraS Camera Info", fullDiag))
-                                            onShowStatus(context.getString(R.string.status_copied_fmt, cameraDiagSummary))
+                                            onShowStatus(resources.getString(R.string.status_copied_fmt, cameraDiagSummary))
                                         } catch (_: Exception) {}
                                     }
                                     .padding(horizontal = 12.dp, vertical = 9.dp),
@@ -1088,19 +1090,19 @@ internal fun CameraSettingsDialog(
                                         )
                                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                             type = "text/plain"
-                                            putExtra(Intent.EXTRA_SUBJECT, context.getString(R.string.settings_share_diagnostics_chooser))
+                                            putExtra(Intent.EXTRA_SUBJECT, resources.getString(R.string.settings_share_diagnostics_chooser))
                                             putExtra(Intent.EXTRA_STREAM, reportUri)
                                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                         }
                                         context.startActivity(
                                             Intent.createChooser(
                                                 shareIntent,
-                                                context.getString(R.string.settings_share_diagnostics_chooser)
+                                                resources.getString(R.string.settings_share_diagnostics_chooser)
                                             )
                                         )
                                     } catch (t: Throwable) {
                                         SpectraLog.w("SettingsScreen", "Share diagnostics failed", t)
-                                        onShowStatus(context.getString(R.string.status_diagnostics_share_failed))
+                                        onShowStatus(resources.getString(R.string.status_diagnostics_share_failed))
                                     }
                                 }
                                 .padding(horizontal = 12.dp, vertical = 11.dp),

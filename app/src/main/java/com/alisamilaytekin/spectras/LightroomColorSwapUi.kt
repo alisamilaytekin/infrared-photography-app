@@ -44,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -150,6 +151,7 @@ internal fun LightroomColorSwapWorkbench(
     onStatusMessage: (String) -> Unit = {}
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val haptic = LocalHapticFeedback.current
 
     var colorInputStyle by remember { mutableStateOf(PipetteControlStyle.TABLE) }
@@ -764,7 +766,7 @@ internal fun LightroomColorSwapWorkbench(
                                                             val nextSat = if (nextPop && activeSlot.deltaSat <= -0.80f) 0f else activeSlot.deltaSat
                                                             updateActiveSlot(activeSlot.copy(colorPop = nextPop, deltaSat = nextSat))
                                                             onStatusMessage(
-                                                                context.getString(
+                                                                resources.getString(
                                                                     if (nextPop) R.string.status_color_pop_on else R.string.status_color_pop_off
                                                                 )
                                                             )
@@ -958,7 +960,7 @@ private fun LightroomColorShiftWorkspace(
     onDraggingChange: (Boolean) -> Unit,
     onStatusMessage: (String) -> Unit
 ) {
-    val context = LocalContext.current
+    val resources = LocalResources.current
     if (inputStyle == PipetteControlStyle.TABLE) {
         ContinuousColorTablePad(
             targetedColor = activeSlot,
@@ -976,7 +978,7 @@ private fun LightroomColorShiftWorkspace(
                     )
                 )
                 onStatusMessage(
-                    context.getString(
+                    resources.getString(
                         if (nextPop) R.string.status_color_pop_on else R.string.status_color_pop_off
                     )
                 )

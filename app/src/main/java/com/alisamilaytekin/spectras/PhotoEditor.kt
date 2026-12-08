@@ -74,6 +74,7 @@ import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -1815,6 +1816,7 @@ internal fun PhotoEditorScreen(
     sessionViewModel: StudioSessionViewModel? = null
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val appLocale = remember { Locale.getDefault() }
@@ -1969,7 +1971,7 @@ internal fun PhotoEditorScreen(
             targetedColor = preset.targetedColor,
             lookGrade = preset.lookGrade
         )
-        showEditorStatus(context.getString(R.string.status_preset_applied, preset.name))
+        showEditorStatus(resources.getString(R.string.status_preset_applied, preset.name))
     }
 
     fun isVideoContentUri(uri: Uri): Boolean {
@@ -2145,9 +2147,9 @@ internal fun PhotoEditorScreen(
                     onLutImported(imported)
                     activeLut = imported
                     lutIntensity = 1f
-                    showEditorStatus(context.getString(R.string.status_lut_imported, imported.name))
+                    showEditorStatus(resources.getString(R.string.status_lut_imported, imported.name))
                 } else {
-                    showEditorStatus(context.getString(R.string.status_lut_failed))
+                    showEditorStatus(resources.getString(R.string.status_lut_failed))
                 }
             }
         }
@@ -2164,9 +2166,9 @@ internal fun PhotoEditorScreen(
                 if (scanned != null) {
                     onSaveCustomPreset(scanned)
                     applyPresetToEditor(scanned)
-                    showEditorStatus(context.getString(R.string.status_qr_recipe_loaded, scanned.name))
+                    showEditorStatus(resources.getString(R.string.status_qr_recipe_loaded, scanned.name))
                 } else {
-                    showEditorStatus(context.getString(R.string.status_qr_recipe_not_found))
+                    showEditorStatus(resources.getString(R.string.status_qr_recipe_not_found))
                 }
             }
         }
@@ -2195,7 +2197,7 @@ internal fun PhotoEditorScreen(
                     }
                 )
                 isBatchExporting = false
-                showEditorStatus(context.getString(R.string.status_batch_done, savedCount))
+                showEditorStatus(resources.getString(R.string.status_batch_done, savedCount))
             }
         }
     }
@@ -2222,7 +2224,7 @@ internal fun PhotoEditorScreen(
         coroutineScope.launch {
             isLoadingPhoto = true
             val loaded = withContext(Dispatchers.IO) {
-                BitmapFactory.decodeResource(context.resources, R.drawable.mode_color_swap)
+                BitmapFactory.decodeResource(resources, R.drawable.mode_color_swap)
             }
             if (loaded != null) {
                 usingSamplePhoto = true
@@ -2376,7 +2378,7 @@ internal fun PhotoEditorScreen(
                     sessionViewModel?.persistMediaUriForProcessDeath(context, uri, isVideo = true)
                 }
             } else {
-                showEditorStatus(context.getString(R.string.editor_load_failed))
+                showEditorStatus(resources.getString(R.string.editor_load_failed))
             }
         } else {
             isVideoMedia = false
@@ -2426,7 +2428,7 @@ internal fun PhotoEditorScreen(
                     restoredCachedPath = cached
                 }
             } else {
-                showEditorStatus(context.getString(R.string.editor_load_failed))
+                showEditorStatus(resources.getString(R.string.editor_load_failed))
             }
         }
         isLoadingPhoto = false
@@ -2610,7 +2612,7 @@ internal fun PhotoEditorScreen(
                         rawBmp = if (uri != null) {
                             decodeUprightBitmapFromUri(context, uri, maxEdge = maxEdgeLimit)
                         } else {
-                            BitmapFactory.decodeResource(context.resources, R.drawable.mode_color_swap)
+                            BitmapFactory.decodeResource(resources, R.drawable.mode_color_swap)
                         }
                         if (rawBmp != null) {
                             croppedBmp = if (cropConfig.isModified) {
@@ -2717,7 +2719,7 @@ internal fun PhotoEditorScreen(
                     lastExportedUri = saved
                     onPhotoSaved(saved)
                 }
-                showEditorStatus(context.getString(R.string.editor_saved_status))
+                showEditorStatus(resources.getString(R.string.editor_saved_status))
                 InAppReviewHelper.recordSuccessfulSave(context, launchedShareSheet = andShare)
                 if (andShare && saved != null) {
                     try {
@@ -2727,7 +2729,7 @@ internal fun PhotoEditorScreen(
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                         context.startActivity(
-                            Intent.createChooser(shareIntent, context.getString(R.string.editor_share_chooser))
+                            Intent.createChooser(shareIntent, resources.getString(R.string.editor_share_chooser))
                         )
                     } catch (t: Throwable) {
                         SpectraLog.w("PhotoEditor", "Failed to open photo share sheet", t)
@@ -2736,7 +2738,7 @@ internal fun PhotoEditorScreen(
                 onSavedSuccess?.invoke()
             } else {
                 showEditorStatus(
-                    context.getString(
+                    resources.getString(
                         if (hitOutOfMemory) R.string.status_out_of_memory
                         else R.string.editor_save_failed
                     )
@@ -2759,7 +2761,7 @@ internal fun PhotoEditorScreen(
                     rawBmp = if (uri != null) {
                         decodeUprightBitmapFromUri(context, uri, maxEdge = 2160)
                     } else {
-                        BitmapFactory.decodeResource(context.resources, R.drawable.mode_color_swap)
+                        BitmapFactory.decodeResource(resources, R.drawable.mode_color_swap)
                     }
                     if (rawBmp != null) {
                         srcBmp = if (cropConfig.isModified) {
@@ -2799,7 +2801,7 @@ internal fun PhotoEditorScreen(
             reelExportProgress = 0f
             if (savedVideoUri != null) {
                 showExportStyleDialog = false
-                showEditorStatus(context.getString(R.string.status_reel_saved))
+                showEditorStatus(resources.getString(R.string.status_reel_saved))
                 InAppReviewHelper.recordSuccessfulSave(context, launchedShareSheet = andShare)
                 if (andShare) {
                     try {
@@ -2809,14 +2811,14 @@ internal fun PhotoEditorScreen(
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                         context.startActivity(
-                            Intent.createChooser(shareIntent, context.getString(R.string.editor_share_chooser))
+                            Intent.createChooser(shareIntent, resources.getString(R.string.editor_share_chooser))
                         )
                     } catch (t: Throwable) {
                         SpectraLog.w("PhotoEditor", "Share reel MP4 chooser failed", t)
                     }
                 }
             } else {
-                showEditorStatus(context.getString(R.string.status_reel_failed))
+                showEditorStatus(resources.getString(R.string.status_reel_failed))
             }
         }
     }
@@ -2882,7 +2884,7 @@ internal fun PhotoEditorScreen(
                 hasUnsavedChanges = false
                 lastExportedUri = savedVideoUri
                 onVideoSaved(savedVideoUri)
-                showEditorStatus(context.getString(R.string.status_video_saved))
+                showEditorStatus(resources.getString(R.string.status_video_saved))
                 InAppReviewHelper.recordSuccessfulSave(context, launchedShareSheet = andShare)
                 if (andShare) {
                     try {
@@ -2892,15 +2894,15 @@ internal fun PhotoEditorScreen(
                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                         }
                         context.startActivity(
-                            Intent.createChooser(shareIntent, context.getString(R.string.editor_share_chooser))
+                            Intent.createChooser(shareIntent, resources.getString(R.string.editor_share_chooser))
                         )
                     } catch (_: Exception) {}
                 }
                 onSavedSuccess?.invoke()
             } else if (wasCancelled) {
-                showEditorStatus(context.getString(R.string.status_video_export_cancelled))
+                showEditorStatus(resources.getString(R.string.status_video_export_cancelled))
             } else {
-                showEditorStatus(context.getString(R.string.status_video_rec_failed))
+                showEditorStatus(resources.getString(R.string.status_video_rec_failed))
             }
         }
     }
@@ -3043,7 +3045,7 @@ internal fun PhotoEditorScreen(
                                 undoStack.undo()?.let { snap ->
                                     applyHistorySnapshot(snap)
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showEditorStatus(context.getString(R.string.status_undone))
+                                    showEditorStatus(resources.getString(R.string.status_undone))
                                 }
                             },
                         contentAlignment = Alignment.Center
@@ -3066,7 +3068,7 @@ internal fun PhotoEditorScreen(
                                 undoStack.redo()?.let { snap ->
                                     applyHistorySnapshot(snap)
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showEditorStatus(context.getString(R.string.status_redone))
+                                    showEditorStatus(resources.getString(R.string.status_redone))
                                 }
                             },
                         contentAlignment = Alignment.Center
@@ -3275,7 +3277,7 @@ internal fun PhotoEditorScreen(
                                     val next = !editConfig.channelSwap
                                     editConfig = editConfig.copy(channelSwap = next)
                                     showEditorStatus(
-                                        context.getString(
+                                        resources.getString(
                                             if (next) R.string.status_channel_swap_on
                                             else R.string.status_channel_swap_off
                                         )
@@ -3306,7 +3308,7 @@ internal fun PhotoEditorScreen(
                                 onClick = {
                                     showStudioMoreMenu = false
                                     if (!openGallerySafely(context, lastExportedUri ?: currentUri)) {
-                                        showEditorStatus(context.getString(R.string.status_gallery_open_failed))
+                                        showEditorStatus(resources.getString(R.string.status_gallery_open_failed))
                                     }
                                 }
                             )
@@ -3331,7 +3333,7 @@ internal fun PhotoEditorScreen(
                                         isSpotWbActive = false
                                         isPipetteActive = false
                                         hasUnsavedChanges = false
-                                        showEditorStatus(context.getString(R.string.editor_reset_done))
+                                        showEditorStatus(resources.getString(R.string.editor_reset_done))
                                     }
                                 )
                             }
@@ -3527,7 +3529,7 @@ internal fun PhotoEditorScreen(
                                         editConfig = editConfig.copy(kelvin = newK, tint = newT)
                                         pickedMarkerPos = offset
                                         isSpotWbActive = false
-                                        showEditorStatus(context.getString(R.string.editor_spot_wb_done))
+                                        showEditorStatus(resources.getString(R.string.editor_spot_wb_done))
                                     } else if (isPipetteActive || autoColorPick) {
                                         val px = tapBmp[bx, by]
                                         val r = AndroidColor.red(px)
@@ -3560,7 +3562,7 @@ internal fun PhotoEditorScreen(
                                         isPipetteActive = false
                                         studioPrimaryMode = StudioPrimaryMode.COLOR_SWAP
                                         studioFocusedSubSheet = StudioFocusedSubSheet.NONE
-                                        showEditorStatus(context.getString(R.string.status_color_picked, getHueName(context, hslSample[0])))
+                                        showEditorStatus(resources.getString(R.string.status_color_picked, getHueName(context, hslSample[0])))
                                     }
                                 }
                             )
@@ -4112,7 +4114,7 @@ internal fun PhotoEditorScreen(
                                 val (k, t) = computePhotoAutoWb(bmp)
                                 val recContrast = computePhotoAutoContrast(bmp)
                                 editConfig = editConfig.copy(kelvin = k, tint = t, contrast = recContrast)
-                                showEditorStatus(context.getString(R.string.editor_auto_wb_done))
+                                showEditorStatus(resources.getString(R.string.editor_auto_wb_done))
                             }
                         },
                         onRunAutoWb = {
@@ -4120,7 +4122,7 @@ internal fun PhotoEditorScreen(
                             if (bmp != null && !bmp.isRecycled) {
                                 val (k, t) = computePhotoAutoWb(bmp)
                                 editConfig = editConfig.copy(kelvin = k, tint = t)
-                                showEditorStatus(context.getString(R.string.editor_auto_wb_done))
+                                showEditorStatus(resources.getString(R.string.editor_auto_wb_done))
                             }
                         },
                         onToggleSpotWb = {
@@ -4133,7 +4135,7 @@ internal fun PhotoEditorScreen(
                         onScanQrClick = { qrScanLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
                         onDeleteCustomPreset = { preset ->
                             onDeleteCustomPreset(preset)
-                            showEditorStatus(context.getString(R.string.status_preset_deleted, preset.name))
+                            showEditorStatus(resources.getString(R.string.status_preset_deleted, preset.name))
                         },
                         onSelectLut = { activeLut = it },
                         onLutIntensityChange = { lutIntensity = it },
@@ -4179,7 +4181,7 @@ internal fun PhotoEditorScreen(
                                     previewColorInt = src.previewColorInt
                                 )
                             )
-                            showEditorStatus(context.getString(R.string.status_color_picked, context.getString(src.labelRes)))
+                            showEditorStatus(resources.getString(R.string.status_color_picked, resources.getString(src.labelRes)))
                         },
                         onSelectSlot = { activeStudioSlotIndex = it },
                         onSelectPipetteMode = { studioPipetteMode = it },
@@ -4192,13 +4194,13 @@ internal fun PhotoEditorScreen(
                         onUndo = {
                             undoStack.undo()?.let { snap ->
                                 applyHistorySnapshot(snap)
-                                showEditorStatus(context.getString(R.string.status_undone))
+                                showEditorStatus(resources.getString(R.string.status_undone))
                             }
                         },
                         onRedo = {
                             undoStack.redo()?.let { snap ->
                                 applyHistorySnapshot(snap)
-                                showEditorStatus(context.getString(R.string.status_redone))
+                                showEditorStatus(resources.getString(R.string.status_redone))
                             }
                         },
                         onResetAll = {
@@ -4211,7 +4213,7 @@ internal fun PhotoEditorScreen(
                             isSpotWbActive = false
                             isPipetteActive = false
                             hasUnsavedChanges = false
-                            showEditorStatus(context.getString(R.string.editor_reset_done))
+                            showEditorStatus(resources.getString(R.string.editor_reset_done))
                         },
                         isSidePane = isSide
                     )
@@ -4774,9 +4776,9 @@ internal fun PhotoEditorScreen(
                             )
                             presetNameInput = ""
                             showSavePresetDialog = false
-                            showEditorStatus(context.getString(R.string.status_preset_saved, trimmed))
+                            showEditorStatus(resources.getString(R.string.status_preset_saved, trimmed))
                         } else {
-                            showEditorStatus(context.getString(R.string.status_enter_name))
+                            showEditorStatus(resources.getString(R.string.status_enter_name))
                         }
                     },
                     colors = ButtonDefaults.buttonColors(containerColor = IrPalette.IrAmber)

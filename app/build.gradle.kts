@@ -95,6 +95,14 @@ android {
     testOptions {
         unitTests.isReturnDefaultValues = true
     }
+
+    lint {
+        abortOnError = true
+        checkReleaseBuilds = true
+        warningsAsErrors = false
+        htmlReport = true
+        xmlReport = true
+    }
 }
 
 kotlin {
@@ -108,9 +116,10 @@ gradle.taskGraph.whenReady {
         val n = task.name
         n.equals("assembleRelease", ignoreCase = true) ||
             n.equals("bundleRelease", ignoreCase = true) ||
-            n.contains("packageRelease", ignoreCase = true) ||
-            n.contains("signRelease", ignoreCase = true) ||
-            n.contains("validateSigningRelease", ignoreCase = true)
+            n.equals("packageRelease", ignoreCase = true) ||
+            n.equals("packageReleaseBundle", ignoreCase = true) ||
+            n.equals("signReleaseBundle", ignoreCase = true) ||
+            n.equals("validateSigningRelease", ignoreCase = true)
     }
     if (packagingRelease) {
         val releaseConfig = android.signingConfigs.getByName("spectrasRelease")

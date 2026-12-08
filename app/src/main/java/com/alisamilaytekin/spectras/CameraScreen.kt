@@ -726,6 +726,7 @@ fun CameraScreen(
     }
 
     var textureSizeNonce by remember { mutableIntStateOf(0) }
+    val cameraBackdropState = rememberLiveGlassBackdropState()
 
     LaunchedEffect(
         targetedColorConfig,
@@ -788,7 +789,8 @@ fun CameraScreen(
             lutIntensity = lutIntensity,
             splitWipePos = if (splitWipeActive) splitWipePos else -1f,
             maskPreview = isMaskPreviewActive,
-            maskPreviewSlotIndex = activeColorSlotIndex
+            maskPreviewSlotIndex = activeColorSlotIndex,
+            onBackdropRenderEffectUpdated = { cameraBackdropState.publishPreviewEffect(it) }
         )
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && preTiramisuGlRenderer.isFailed && !shownPreTiramisuHslNotice && (!isAutoMode || applyShaderInAuto)) {
             val hasGrading = effectiveLookGrade.isActive || channelSwapEnabled || colorBandsConfig.hasAnyModification ||
@@ -3436,7 +3438,6 @@ fun CameraScreen(
     }
 
     val cameraScrubController = rememberSliderScrubController()
-    val cameraBackdropState = rememberLiveGlassBackdropState()
     val isEffectivelyScrubbing = isAnySliderDragging || cameraScrubController.isScrubbing
     val latestScrubbing by rememberUpdatedState(isEffectivelyScrubbing)
 
@@ -3885,7 +3886,15 @@ fun CameraScreen(
                     contentAlignment = if (isExpandedLandscape) Alignment.Center else Alignment.TopCenter
                 ) {
             val containerRatio = if (maxHeight > 0.dp) maxWidth / maxHeight else 0.75f
-            val viewfinderModifier = if (containerRatio > previewAspectRatio) {
+            val viewfinderModifier = if (!isExpandedLandscape) {
+                // Dikey telefon modunda görüntü genişliği her zaman ekrana tam oturur (sağ-sol siyah şerit yok!)
+                val desiredH = maxWidth / previewAspectRatio.coerceAtLeast(0.4f)
+                if (desiredH <= maxHeight) {
+                    Modifier.fillMaxWidth().height(desiredH)
+                } else {
+                    Modifier.fillMaxSize()
+                }
+            } else if (containerRatio > previewAspectRatio) {
                 Modifier.fillMaxHeight().aspectRatio(previewAspectRatio)
             } else {
                 Modifier.fillMaxWidth().aspectRatio(previewAspectRatio)
@@ -4003,7 +4012,8 @@ fun CameraScreen(
                                                     lutIntensity = lutIntensity,
                                                     splitWipePos = if (splitWipeActive) splitWipePos else -1f,
                                                     maskPreview = isMaskPreviewActive,
-                                                    maskPreviewSlotIndex = slotIdx
+                                                    maskPreviewSlotIndex = slotIdx,
+                                                    onBackdropRenderEffectUpdated = { cameraBackdropState.publishPreviewEffect(it) }
                                                 )
                                                 showStatus(resources.getString(R.string.status_color_picked, getHueName(context, hslSample[0])))
                                             } finally {

@@ -933,7 +933,8 @@ internal fun updateTextureViewShader(
     lutIntensity: Float = 1f,
     splitWipePos: Float = -1f,
     maskPreview: Boolean = false,
-    maskPreviewSlotIndex: Int = 0
+    maskPreviewSlotIndex: Int = 0,
+    onBackdropRenderEffectUpdated: ((RenderEffect?) -> Unit)? = null
 ) {
     if (view == null) return
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !forceGlPipeline) {
@@ -949,6 +950,7 @@ internal fun updateTextureViewShader(
             val hasLut = !bypass && activeLut != null && lutIntensity > 0.004f
             if (!hasLook && !activeSwap && !hasPoint && !hasBands && !hasLut && !focusPeaking) {
                 view.setRenderEffect(null)
+                onBackdropRenderEffectUpdated?.invoke(null)
                 return
             }
             val shader = buildHslRuntimeShader(
@@ -968,6 +970,36 @@ internal fun updateTextureViewShader(
             )
             val effect = RenderEffect.createRuntimeShaderEffect(shader, "uContent")
             view.setRenderEffect(effect)
+
+            if (onBackdropRenderEffectUpdated != null) {
+                val needsCoordCleanCopy = splitWipePos >= 0f || lookGrade.vignette > 0.004f || lookGrade.grain > 0.004f || focusPeaking
+                if (!needsCoordCleanCopy) {
+                    onBackdropRenderEffectUpdated(effect)
+                } else {
+                    val cleanLook = lookGrade.copy(vignette = 0f, grain = 0f)
+                    val hasColorGrading = (!bypass && cleanLook.isActive) || activeSwap || hasPoint || hasBands || hasLut
+                    if (!hasColorGrading) {
+                        onBackdropRenderEffectUpdated(null)
+                    } else {
+                        val backdropShader = buildHslRuntimeShader(
+                            width = view.width.coerceAtLeast(1).toFloat(),
+                            height = view.height.coerceAtLeast(1).toFloat(),
+                            config = config,
+                            colorBands = colorBands,
+                            channelSwap = channelSwap,
+                            lookGrade = cleanLook,
+                            bypass = bypass,
+                            focusPeaking = false,
+                            activeLut = activeLut,
+                            lutIntensity = lutIntensity,
+                            splitWipePos = -1f,
+                            maskPreview = maskPreview,
+                            maskPreviewSlotIndex = maskPreviewSlotIndex
+                        )
+                        onBackdropRenderEffectUpdated(RenderEffect.createRuntimeShaderEffect(backdropShader, "uContent"))
+                    }
+                }
+            }
         } catch (e: Throwable) {
             SpectraLog.wThrottled("agsl_viewfinder", 10_000L, "ViewfinderShaders", "RenderEffect not supported on this GPU/HAL", e)
         }
@@ -975,6 +1007,7 @@ internal fun updateTextureViewShader(
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             try { view.setRenderEffect(null) } catch (_: Throwable) {}
         }
+        onBackdropRenderEffectUpdated?.invoke(null)
         preTiramisuGlRenderer?.updateUniforms(
             config = config,
             colorBands = colorBands,

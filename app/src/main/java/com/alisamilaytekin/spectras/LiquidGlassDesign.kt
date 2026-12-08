@@ -115,6 +115,18 @@ internal class LiveGlassBackdropState {
     var boundsVersion by mutableIntStateOf(0)
         private set
 
+    // Live camera GPU RenderEffect (Color Swap, 12-band HSL, LUT, LookGrade) chained into Liquid Glass!
+    var previewRenderEffect: AndroidRenderEffect? = null
+        private set
+    var previewEffectVersion by mutableIntStateOf(0)
+        private set
+
+    fun publishPreviewEffect(effect: AndroidRenderEffect?) {
+        previewRenderEffect = effect
+        previewEffectVersion++
+        frameVersion++
+    }
+
     fun updateBounds(coords: LayoutCoordinates, fitCenter: Boolean = false) {
         if (!coords.isAttached) return
         val pos = coords.positionInRoot()
@@ -391,6 +403,7 @@ uniform float angle;
 uniform float falloff;
 uniform float ambientAlpha;
 uniform float pressBoost;
+uniform float prismStrength;
 
 float radiusAt(float2 centeredCoord, float4 radii) {
     if (centeredCoord.x >= 0.0) {
@@ -428,15 +441,17 @@ half4 main(float2 coord) {
     float intensity = clamp(ambientAlpha + spec * (1.0 - ambientAlpha) + pressBoost, 0.0, 1.0);
     float a = clamp(highlightColor.a * intensity, 0.0, 1.0);
 
-    // Subtle crystal prism spectral tint concentrated on the lit 45° bevel arcs
-    float phase = atan(grad.y, grad.x) * 2.0 + 0.65;
+    // Optical prism spectrum around the bevel perimeter (subtle at rest, vivid rainbow when selected)
+    float phase = atan(grad.y, grad.x) * 2.0 + 0.55;
     float3 prism = float3(
         0.5 + 0.5 * cos(phase + 0.0),
         0.5 + 0.5 * cos(phase + 2.094),
         0.5 + 0.5 * cos(phase + 4.188)
     );
-    float prismMix = clamp(spec * 0.30, 0.0, 0.30);
-    float3 rimRgb = mix(highlightColor.rgb, mix(float3(1.0), prism, 0.85), prismMix);
+    float pStr = clamp(prismStrength, 0.0, 1.0);
+    float prismMix = clamp(pStr * (0.55 + 0.45 * spec), 0.0, 0.96);
+    float3 vividPrism = mix(float3(1.0), prism, 0.65 + 0.35 * pStr);
+    float3 rimRgb = mix(highlightColor.rgb, vividPrism, prismMix);
     return half4(half3(rimRgb * a), half(a));
 }
 """
@@ -504,6 +519,8 @@ private class LiquidGlassGpuHolder {
     var lastRefractH: Float = -1f
     var lastRefractAmt: Float = -1f
     var lastDepth: Float = -1f
+    var lastDispMult: Float = -1f
+    var lastPreviewEffectVer: Int = -1
     var lastR0: Float = -1f
     var lastR1: Float = -1f
     var lastR2: Float = -1f
@@ -537,7 +554,10 @@ private class LiquidGlassGpuHolder {
         refractHeightPx: Float,
         refractAmountPx: Float,
         depthEffect: Float,
-        radii: FloatArray
+        radii: FloatArray,
+        dispersionMultiplier: Float = 1f,
+        previewRenderEffect: AndroidRenderEffect? = null,
+        previewEffectVersion: Int = 0
     ): ComposeRenderEffect? {
         val same = cachedComposeEffect != null &&
             abs(lastW - width) < 0.5f &&
@@ -547,6 +567,8 @@ private class LiquidGlassGpuHolder {
             abs(lastRefractH - refractHeightPx) < 0.25f &&
             abs(lastRefractAmt - refractAmountPx) < 0.25f &&
             abs(lastDepth - depthEffect) < 0.01f &&
+            abs(lastDispMult - dispersionMultiplier) < 0.02f &&
+            lastPreviewEffectVer == previewEffectVersion &&
             abs(lastR0 - radii[0]) < 0.25f &&
             abs(lastR1 - radii[1]) < 0.25f &&
             abs(lastR2 - radii[2]) < 0.25f &&
@@ -563,7 +585,9 @@ private class LiquidGlassGpuHolder {
             refractHeightPx = refractHeightPx,
             refractAmountPx = refractAmountPx,
             depthEffect = depthEffect,
-            radii = radii
+            radii = radii,
+            dispersionMultiplier = dispersionMultiplier,
+            previewRenderEffect = previewRenderEffect
         )
         lastW = width
         lastH = height
@@ -572,6 +596,8 @@ private class LiquidGlassGpuHolder {
         lastRefractH = refractHeightPx
         lastRefractAmt = refractAmountPx
         lastDepth = depthEffect
+        lastDispMult = dispersionMultiplier
+        lastPreviewEffectVer = previewEffectVersion
         lastR0 = radii[0]
         lastR1 = radii[1]
         lastR2 = radii[2]
@@ -591,18 +617,23 @@ private fun buildHardwareLiquidGlassEffect(
     refractHeightPx: Float,
     refractAmountPx: Float,
     depthEffect: Float,
-    radii: FloatArray
+    radii: FloatArray,
+    dispersionMultiplier: Float = 1f,
+    previewRenderEffect: AndroidRenderEffect? = null
 ): ComposeRenderEffect? {
     return try {
-        // 1) Apple Vibrancy color filter (1.50x vivid glass color lift)
+        // 1) Live camera grading effect (Color Swap, 12-band HSL, LUT, LookGrade) -> Apple Vibrancy lift
         var chain: AndroidRenderEffect = AndroidRenderEffect.createColorFilterEffect(IOS26_VIBRANCY_COLOR_FILTER)
+        if (previewRenderEffect != null) {
+            chain = AndroidRenderEffect.createChainEffect(chain, previewRenderEffect)
+        }
 
         // 2) Crystal-clear hardware Gaussian blur (2–4dp max, zero sparse-tap banding!)
         if (blurPx > 0.25f) {
             chain = AndroidRenderEffect.createBlurEffect(blurPx, blurPx, chain, Shader.TileMode.CLAMP)
         }
 
-        // 3) Authentic iOS 26 convex water-droplet rim refraction
+        // 3) Authentic iOS 26 convex water-droplet rim refraction with optical RGB prism dispersion
         if (refractionShader != null && refractHeightPx > 1f && refractAmountPx > 0.5f) {
             refractionShader.setFloatUniform("size", width, height)
             refractionShader.setFloatUniform("offset", -padPx.toFloat(), -padPx.toFloat())
@@ -610,8 +641,8 @@ private fun buildHardwareLiquidGlassEffect(
             refractionShader.setFloatUniform("refractionHeight", refractHeightPx)
             // Negative refractionAmount bends rim rays inward like a real convex water droplet!
             refractionShader.setFloatUniform("refractionAmount", -refractAmountPx)
-            // Subtle optical prism chromatic dispersion along curved glass bevels (~14% of refraction)
-            val dispersionPx = (refractAmountPx * 0.14f).coerceIn(1.8f, 5.2f)
+            // Optical prism chromatic dispersion along curved glass bevels (boosted when selected)
+            val dispersionPx = (refractAmountPx * 0.16f * dispersionMultiplier).coerceIn(2.0f, 10.5f)
             refractionShader.setFloatUniform("dispersionAmount", dispersionPx)
             refractionShader.setFloatUniform("depthEffect", depthEffect)
             val lensEffect = AndroidRenderEffect.createRuntimeShaderEffect(refractionShader, "content")
@@ -649,16 +680,18 @@ private fun DrawScope.drawIos26SpecularRim(
             1f,
             1f,
             1f,
-            (if (selected) 0.72f else 0.62f) * visibility
+            (if (selected) 0.96f else 0.64f) * visibility
         )
         highlightShader.setFloatUniform("angle", (45.0 * PI / 180.0).toFloat())
-        highlightShader.setFloatUniform("falloff", 1.35f)
-        highlightShader.setFloatUniform("ambientAlpha", if (selected) 0.22f else 0.14f)
-        highlightShader.setFloatUniform("pressBoost", 0.26f * pressProgress)
+        highlightShader.setFloatUniform("falloff", if (selected) 1.05f else 1.35f)
+        highlightShader.setFloatUniform("ambientAlpha", if (selected) 0.72f else 0.16f)
+        highlightShader.setFloatUniform("pressBoost", 0.28f * pressProgress)
+        highlightShader.setFloatUniform("prismStrength", if (selected) 1.0f else 0.42f)
+        val effStroke = if (selected) maxOf(strokeWidthDp, 2.4.dp) else strokeWidthDp
         drawOutline(
             outline = outline,
             brush = highlightBrush,
-            style = Stroke(width = strokeWidthDp.toPx()),
+            style = Stroke(width = effStroke.toPx()),
             blendMode = BlendMode.Plus
         )
     } else {
@@ -672,19 +705,34 @@ private fun DrawScope.drawFallbackSpecularRim(
     selected: Boolean,
     pressProgress: Float
 ) {
-    drawOutline(
-        outline = outline,
-        brush = Brush.linearGradient(
+    val brush = if (selected) {
+        Brush.linearGradient(
             colorStops = arrayOf(
-                0.00f to Color.White.copy(alpha = (if (selected) 0.62f else 0.54f + 0.18f * pressProgress) * visibility),
-                0.45f to Color.White.copy(alpha = 0.12f * visibility),
-                0.55f to Color.White.copy(alpha = 0.12f * visibility),
-                1.00f to Color.White.copy(alpha = (0.44f + 0.16f * pressProgress) * visibility)
+                0.00f to Color(0xFF4DF0FF).copy(alpha = 0.92f * visibility),
+                0.28f to Color(0xFF9C7CFF).copy(alpha = 0.88f * visibility),
+                0.55f to Color(0xFFFF5FD2).copy(alpha = 0.90f * visibility),
+                0.80f to Color(0xFFFFD15C).copy(alpha = 0.90f * visibility),
+                1.00f to Color(0xFF4DF0FF).copy(alpha = 0.92f * visibility)
             ),
             start = Offset.Zero,
             end = Offset(size.width, size.height)
-        ),
-        style = Stroke(width = 1.4.dp.toPx()),
+        )
+    } else {
+        Brush.linearGradient(
+            colorStops = arrayOf(
+                0.00f to Color(0xFFD8F7FF).copy(alpha = (0.58f + 0.18f * pressProgress) * visibility),
+                0.45f to Color.White.copy(alpha = 0.14f * visibility),
+                0.55f to Color.White.copy(alpha = 0.14f * visibility),
+                1.00f to Color(0xFFFFE0F4).copy(alpha = (0.48f + 0.16f * pressProgress) * visibility)
+            ),
+            start = Offset.Zero,
+            end = Offset(size.width, size.height)
+        )
+    }
+    drawOutline(
+        outline = outline,
+        brush = brush,
+        style = Stroke(width = (if (selected) 2.2.dp else 1.4.dp).toPx()),
         blendMode = BlendMode.Plus
     )
 }
@@ -832,7 +880,9 @@ internal fun Modifier.liquidGlassPanel(
                         refractHeightPx = refractHeightPx,
                         refractAmountPx = refractAmountPx,
                         depthEffect = 0.85f,
-                        radii = radii
+                        radii = radii,
+                        previewRenderEffect = liveBackdrop.previewRenderEffect,
+                        previewEffectVersion = liveBackdrop.previewEffectVersion
                     )
                     backdropLayer.record(size = IntSize(recW, recH)) {
                         val nativeCanvas = drawContext.canvas.nativeCanvas
@@ -978,7 +1028,6 @@ internal fun Modifier.liquidGlassButton(
         label = "liquidGlassSwell"
     )
 
-    val resolvedTint = if (selected) accentColor else tintColor
     val refractionShader = remember {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             try {
@@ -1043,14 +1092,15 @@ internal fun Modifier.liquidGlassButton(
             val outline = shape.createOutline(size, layoutDirection, this)
             val bmp = liveBackdrop?.bitmap
             val hasRealBackdrop = bmp != null && !bmp.isRecycled && bmp.width > 0 && bmp.height > 0 &&
-                liveBackdrop.overlapsRect(selfRootOrigin, size)
+                liveBackdrop.overlapsRect(selfRootOrigin, size, minCoverage = 0.55f)
+            val isDestructiveAccent = selected && accentColor == LightroomTokens.Destructive
 
             val fingerX = if (lastPressPos == Offset.Unspecified) size.width * 0.5f else lastPressPos.x.coerceIn(0f, size.width)
             val fingerY = if (lastPressPos == Offset.Unspecified) size.height * 0.5f else lastPressPos.y.coerceIn(0f, size.height)
 
             if (hasRealBackdrop && bmp != null) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    // Exact Apple iOS 26 / Kyant0 Clear Liquid Button optics: 1.8dp micro blur + vivid water lens!
+                    // Exact Apple iOS 26 Clear Liquid Button optics: crisp micro blur + vivid prism water lens!
                     val effBlurPx = (if (selected) 2.2.dp else 1.8.dp).toPx()
                     val padPx = ceil(effBlurPx * 2f).toInt().coerceIn(2, 24)
                     val recW = (ceil(size.width).toInt() + padPx * 2).coerceAtLeast(1)
@@ -1085,7 +1135,10 @@ internal fun Modifier.liquidGlassButton(
                         refractHeightPx = refractHeightPx,
                         refractAmountPx = refractAmountPx,
                         depthEffect = 1.0f,
-                        radii = radii
+                        radii = radii,
+                        dispersionMultiplier = if (selected) 2.2f else 1.0f,
+                        previewRenderEffect = liveBackdrop.previewRenderEffect,
+                        previewEffectVersion = liveBackdrop.previewEffectVersion
                     )
                     backdropLayer.record(size = IntSize(recW, recH)) {
                         val nativeCanvas = drawContext.canvas.nativeCanvas
@@ -1102,19 +1155,22 @@ internal fun Modifier.liquidGlassButton(
                         drawLayer(backdropLayer)
                     }
 
-                    if (selected) {
-                        // Exact Kyant0 Apple Tinted Glass (Hue blend + jewel translucent tint)
-                        drawRect(color = resolvedTint.copy(alpha = clampedVis), blendMode = BlendMode.Hue)
-                        drawRect(color = resolvedTint.copy(alpha = tintAlpha.coerceIn(0.55f, 0.85f) * clampedVis))
+                    if (isDestructiveAccent) {
+                        // Translucent ruby crystal glass for active recording / reset states
+                        drawRect(color = accentColor.copy(alpha = 0.30f * clampedVis))
+                    } else if (selected) {
+                        // True luminous crystal Liquid Glass (zero opaque blue paint — highlighted by vivid prism rainbow rim!)
+                        drawRect(color = Color.White.copy(alpha = 0.14f * clampedVis), blendMode = BlendMode.Plus)
+                        drawRect(color = tintColor.copy(alpha = 0.08f * clampedVis))
                     } else {
-                        // Ultra-clear water-droplet contrast tint (only ~14% so the live scene shines right through!)
-                        drawRect(color = resolvedTint.copy(alpha = tintAlpha.coerceIn(0.06f, 0.18f) * clampedVis))
+                        // Ultra-clear water-droplet contrast tint (only ~12% so the live scene shines right through!)
+                        drawRect(color = tintColor.copy(alpha = tintAlpha.coerceIn(0.06f, 0.16f) * clampedVis))
                     }
 
                     // Glossy water-droplet top meniscus sheen
                     drawRect(
                         brush = Brush.verticalGradient(
-                            0.00f to Color.White.copy(alpha = (if (selected) 0.16f else 0.12f) * clampedVis),
+                            0.00f to Color.White.copy(alpha = (if (selected) 0.22f else 0.12f) * clampedVis),
                             0.35f to Color.Transparent,
                             1.00f to Color.Black.copy(alpha = 0.08f * clampedVis)
                         )
@@ -1137,23 +1193,40 @@ internal fun Modifier.liquidGlassButton(
                             alpha = clampedVis
                         )
                     }
-                    drawRect(
-                        color = resolvedTint.copy(
-                            alpha = (if (selected) 0.72f else 0.22f) * clampedVis
-                        )
-                    )
+                    if (isDestructiveAccent) {
+                        drawRect(color = accentColor.copy(alpha = 0.34f * clampedVis))
+                    } else if (selected) {
+                        drawRect(color = Color.White.copy(alpha = 0.14f * clampedVis))
+                    } else {
+                        drawRect(color = tintColor.copy(alpha = 0.20f * clampedVis))
+                    }
                     drawRect(
                         brush = Brush.verticalGradient(
-                            0.0f to Color.White.copy(alpha = 0.14f * clampedVis),
+                            0.0f to Color.White.copy(alpha = (if (selected) 0.20f else 0.14f) * clampedVis),
                             0.45f to Color.Transparent,
                             1.0f to Color.Black.copy(alpha = 0.08f * clampedVis)
                         )
                     )
                 }
             } else {
-                // Clean Apple iOS 26 Dark Liquid Glass button on pure black chrome bars
-                if (selected) {
-                    drawRect(color = resolvedTint.copy(alpha = tintAlpha.coerceIn(0.72f, 0.94f) * clampedVis))
+                // Clean Apple iOS 26 Dark Liquid Glass button on pure black chrome bars (zero opaque blue blocks!)
+                if (isDestructiveAccent) {
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0.0f to Color(0xFF4A181C).copy(alpha = 0.86f * clampedVis),
+                            0.5f to Color(0xFF341115).copy(alpha = 0.84f * clampedVis),
+                            1.0f to Color(0xFF220B0E).copy(alpha = 0.88f * clampedVis)
+                        )
+                    )
+                } else if (selected) {
+                    // Luminous dark crystal glass + vivid prism rainbow rim indicator
+                    drawRect(
+                        brush = Brush.verticalGradient(
+                            0.0f to Color(0xFF33394A).copy(alpha = 0.88f * clampedVis),
+                            0.5f to Color(0xFF1E222E).copy(alpha = 0.86f * clampedVis),
+                            1.0f to Color(0xFF141720).copy(alpha = 0.90f * clampedVis)
+                        )
+                    )
                 } else {
                     drawRect(
                         brush = Brush.verticalGradient(
@@ -1165,7 +1238,7 @@ internal fun Modifier.liquidGlassButton(
                 }
                 drawRect(
                     brush = Brush.verticalGradient(
-                        0.0f to Color.White.copy(alpha = (if (selected) 0.18f else 0.11f) * clampedVis),
+                        0.0f to Color.White.copy(alpha = (if (selected) 0.22f else 0.11f) * clampedVis),
                         0.38f to Color.Transparent
                     )
                 )

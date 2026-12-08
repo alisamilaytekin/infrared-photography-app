@@ -5560,6 +5560,7 @@ fun CameraScreen(
                         }
 
                         CameraDeckKind.AESTHETIC -> {
+                            LiquidGlassBackdropScope(modifier = Modifier.fillMaxWidth()) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -5810,6 +5811,7 @@ fun CameraScreen(
                             }
                         }
                     }
+                            }
                 }
 
                         CameraDeckKind.PRO -> {
@@ -5822,6 +5824,7 @@ fun CameraScreen(
                                 }
                                 ProDeckRoute(depth = depth, tab = activeTab, colorMode = colorPanelMode)
                             }
+                            LiquidGlassBackdropScope(modifier = Modifier.fillMaxWidth()) {
                             Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
@@ -6995,6 +6998,7 @@ fun CameraScreen(
                                         }
                                     }
                                 }
+                            }
                             }
                         }
                     }

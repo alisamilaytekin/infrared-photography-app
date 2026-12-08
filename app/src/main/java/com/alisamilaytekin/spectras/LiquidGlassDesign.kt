@@ -19,9 +19,11 @@ import androidx.compose.foundation.interaction.InteractionSource
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.compositionLocalOf
@@ -109,6 +111,10 @@ internal class LiveGlassBackdropState {
     var frameVersion by mutableIntStateOf(0)
         private set
 
+    // Incremented ONLY when layout/aspect bounds change (never per camera frame).
+    var boundsVersion by mutableIntStateOf(0)
+        private set
+
     fun updateBounds(coords: LayoutCoordinates, fitCenter: Boolean = false) {
         if (!coords.isAttached) return
         val pos = coords.positionInRoot()
@@ -141,12 +147,14 @@ internal class LiveGlassBackdropState {
         if (cw <= 1f || ch <= 1f) {
             rootOrigin = containerOrigin
             rootSize = containerSize
+            boundsVersion++
             return
         }
         val bmp = bitmap
         if (!fitCenter || bmp == null || bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) {
             rootOrigin = containerOrigin
             rootSize = containerSize
+            boundsVersion++
             return
         }
         val bmpAspect = bmp.width.toFloat() / bmp.height.toFloat()
@@ -162,10 +170,11 @@ internal class LiveGlassBackdropState {
             rootOrigin = Offset(containerOrigin.x + (cw - drawW) * 0.5f, containerOrigin.y)
             rootSize = Size(drawW, drawH)
         }
+        boundsVersion++
     }
 
-    /** True only when the glass surface genuinely overlaps the live camera/photo rectangle. */
-    fun overlapsRect(origin: Offset, size: Size): Boolean {
+    /** True only when the glass surface predominantly sits over the live camera/photo rectangle. */
+    fun overlapsRect(origin: Offset, size: Size, minCoverage: Float = 0.80f): Boolean {
         if (rootSize.width <= 1f || rootSize.height <= 1f || size.width <= 1f || size.height <= 1f) {
             return false
         }
@@ -180,7 +189,7 @@ internal class LiveGlassBackdropState {
         val interW = minOf(bRight, sRight) - maxOf(bLeft, sLeft)
         val interH = minOf(bBottom, sBottom) - maxOf(bTop, sTop)
         if (interW <= 0f || interH <= 0f) return false
-        return (interH / size.height) >= 0.30f && (interW / size.width) >= 0.30f
+        return (interH / size.height) >= minCoverage && (interW / size.width) >= minCoverage
     }
 }
 
@@ -188,6 +197,46 @@ internal val LocalLiveGlassBackdrop = compositionLocalOf<LiveGlassBackdropState?
 
 @Composable
 internal fun rememberLiveGlassBackdropState(): LiveGlassBackdropState = remember { LiveGlassBackdropState() }
+
+/**
+ * Ensures a composite Liquid Glass container (such as a bottom deck) and all nested child glass
+ * buttons stay visually consistent: if the container extends significantly outside the live camera
+ * preview (e.g. in 4:3 mode where the bottom half sits on pure black chrome), both the container
+ * and its child buttons render clean Apple Dark Liquid Glass with zero edge-clamped smearing.
+ */
+@Composable
+internal fun LiquidGlassBackdropScope(
+    modifier: Modifier = Modifier,
+    minCoverage: Float = 0.80f,
+    content: @Composable () -> Unit
+) {
+    val parentBackdrop = LocalLiveGlassBackdrop.current
+    var selfOrigin by remember { mutableStateOf(Offset.Zero) }
+    var selfSize by remember { mutableStateOf(Size.Zero) }
+    val boundsVersion = parentBackdrop?.boundsVersion ?: 0
+    val allowLiveBackdrop = remember(parentBackdrop, selfOrigin, selfSize, boundsVersion, minCoverage) {
+        parentBackdrop != null &&
+            selfSize.width > 1f &&
+            selfSize.height > 1f &&
+            parentBackdrop.overlapsRect(selfOrigin, selfSize, minCoverage)
+    }
+    Box(
+        modifier = modifier.onGloballyPositioned { coords ->
+            if (coords.isAttached) {
+                val pos = coords.positionInRoot()
+                val sz = Size(coords.size.width.toFloat(), coords.size.height.toFloat())
+                if (pos != selfOrigin) selfOrigin = pos
+                if (sz != selfSize) selfSize = sz
+            }
+        }
+    ) {
+        CompositionLocalProvider(
+            LocalLiveGlassBackdrop provides if (allowLiveBackdrop) parentBackdrop else null
+        ) {
+            content()
+        }
+    }
+}
 
 /**
  * Shared spring/tween motion tokens used across all camera & studio panels.
@@ -713,6 +762,11 @@ internal fun Modifier.liquidGlassPanel(
                     val refractHeightPx = minOf(20.dp.toPx(), minDim * 0.40f)
                     val refractAmountPx = minOf(refractStrength.toPx().coerceAtLeast(18.dp.toPx()), minDim * 0.58f)
 
+                    val bmpLeft = liveBackdrop.rootOrigin.x - selfRootOrigin.x + padPx.toFloat()
+                    val bmpTop = liveBackdrop.rootOrigin.y - selfRootOrigin.y + padPx.toFloat()
+                    val bmpRight = bmpLeft + liveBackdrop.rootSize.width
+                    val bmpBottom = bmpTop + liveBackdrop.rootSize.height
+
                     val bmpShader = gpuHolder.obtainLocalBitmapShader(bmp)
                     val m = gpuHolder.localMatrix
                     m.reset()
@@ -720,10 +774,7 @@ internal fun Modifier.liquidGlassPanel(
                         liveBackdrop.rootSize.width / bmp.width.toFloat(),
                         liveBackdrop.rootSize.height / bmp.height.toFloat()
                     )
-                    m.postTranslate(
-                        liveBackdrop.rootOrigin.x - selfRootOrigin.x + padPx.toFloat(),
-                        liveBackdrop.rootOrigin.y - selfRootOrigin.y + padPx.toFloat()
-                    )
+                    m.postTranslate(bmpLeft, bmpTop)
                     bmpShader.setLocalMatrix(m)
                     gpuHolder.localPaint.shader = bmpShader
 
@@ -740,13 +791,15 @@ internal fun Modifier.liquidGlassPanel(
                         radii = radii
                     )
                     backdropLayer.record(size = IntSize(recW, recH)) {
-                        drawContext.canvas.nativeCanvas.drawRect(
-                            0f,
-                            0f,
-                            recW.toFloat(),
-                            recH.toFloat(),
-                            gpuHolder.localPaint
-                        )
+                        val nativeCanvas = drawContext.canvas.nativeCanvas
+                        nativeCanvas.drawColor(android.graphics.Color.BLACK)
+                        val drawL = bmpLeft.coerceIn(0f, recW.toFloat())
+                        val drawT = bmpTop.coerceIn(0f, recH.toFloat())
+                        val drawR = bmpRight.coerceIn(0f, recW.toFloat())
+                        val drawB = bmpBottom.coerceIn(0f, recH.toFloat())
+                        if (drawR > drawL && drawB > drawT) {
+                            nativeCanvas.drawRect(drawL, drawT, drawR, drawB, gpuHolder.localPaint)
+                        }
                     }
                     translate(-padPx.toFloat(), -padPx.toFloat()) {
                         drawLayer(backdropLayer)
@@ -962,6 +1015,11 @@ internal fun Modifier.liquidGlassButton(
                     val refractHeightPx = minOf(15.dp.toPx(), minDim * 0.44f)
                     val refractAmountPx = minOf(28.dp.toPx(), minDim * 0.68f) * (1f + 0.16f * pressProgress)
 
+                    val bmpLeft = liveBackdrop.rootOrigin.x - selfRootOrigin.x + padPx.toFloat()
+                    val bmpTop = liveBackdrop.rootOrigin.y - selfRootOrigin.y + padPx.toFloat()
+                    val bmpRight = bmpLeft + liveBackdrop.rootSize.width
+                    val bmpBottom = bmpTop + liveBackdrop.rootSize.height
+
                     val bmpShader = gpuHolder.obtainLocalBitmapShader(bmp)
                     val m = gpuHolder.localMatrix
                     m.reset()
@@ -969,10 +1027,7 @@ internal fun Modifier.liquidGlassButton(
                         liveBackdrop.rootSize.width / bmp.width.toFloat(),
                         liveBackdrop.rootSize.height / bmp.height.toFloat()
                     )
-                    m.postTranslate(
-                        liveBackdrop.rootOrigin.x - selfRootOrigin.x + padPx.toFloat(),
-                        liveBackdrop.rootOrigin.y - selfRootOrigin.y + padPx.toFloat()
-                    )
+                    m.postTranslate(bmpLeft, bmpTop)
                     bmpShader.setLocalMatrix(m)
                     gpuHolder.localPaint.shader = bmpShader
 
@@ -989,13 +1044,15 @@ internal fun Modifier.liquidGlassButton(
                         radii = radii
                     )
                     backdropLayer.record(size = IntSize(recW, recH)) {
-                        drawContext.canvas.nativeCanvas.drawRect(
-                            0f,
-                            0f,
-                            recW.toFloat(),
-                            recH.toFloat(),
-                            gpuHolder.localPaint
-                        )
+                        val nativeCanvas = drawContext.canvas.nativeCanvas
+                        nativeCanvas.drawColor(android.graphics.Color.BLACK)
+                        val drawL = bmpLeft.coerceIn(0f, recW.toFloat())
+                        val drawT = bmpTop.coerceIn(0f, recH.toFloat())
+                        val drawR = bmpRight.coerceIn(0f, recW.toFloat())
+                        val drawB = bmpBottom.coerceIn(0f, recH.toFloat())
+                        if (drawR > drawL && drawB > drawT) {
+                            nativeCanvas.drawRect(drawL, drawT, drawR, drawB, gpuHolder.localPaint)
+                        }
                     }
                     translate(-padPx.toFloat(), -padPx.toFloat()) {
                         drawLayer(backdropLayer)

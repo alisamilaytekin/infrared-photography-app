@@ -567,46 +567,48 @@ internal fun ColorSwapCameraDeck(
         }
     }
 
-    Column(
-        modifier = Modifier
-            .fillMaxWidth()
-            .liquidGlassPanel(
-                cornerRadius = 24.dp,
-                tintColor = Color(0xFF0A0C10),
-                tintAlpha = 0.18f,
-                visibility = deckBgAlpha,
-                elevated = true,
-                blurRadius = 3.5.dp,
-                refractStrength = 32.dp
+    LiquidGlassBackdropScope(modifier = Modifier.fillMaxWidth()) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .liquidGlassPanel(
+                    cornerRadius = 24.dp,
+                    tintColor = Color(0xFF0A0C10),
+                    tintAlpha = 0.18f,
+                    visibility = deckBgAlpha,
+                    elevated = true,
+                    blurRadius = 3.5.dp,
+                    refractStrength = 32.dp
+                )
+                .padding(horizontal = 12.dp, vertical = 9.dp)
+        ) {
+            LightroomColorSwapWorkbench(
+                targetedColor = targetedColor,
+                colorZones = colorZones,
+                hueBins = hueBins,
+                activeSlotIndex = activeSlotIndex,
+                smartPipetteMode = smartPipetteMode,
+                isPipetteActive = isColorPipetteActive,
+                isMaskPreviewActive = isMaskPreviewActive,
+                isProEnabled = isColorSwapProEnabled,
+                onProEnabledChange = { isColorSwapProEnabled = it },
+                showSpatialMask = false,
+                allowProToggle = true,
+                showCollapseButton = true,
+                isCollapsed = isDeckCollapsed,
+                onToggleCollapse = onToggleCollapse,
+                enabled = cameraReady,
+                ghostChromeAlpha = ghostChromeAlpha,
+                onActivatePipette = onActivatePipette,
+                onQuickSelectSource = onQuickSelectSource,
+                onUpdateTargetedColor = onUpdateTargetedColor,
+                onUpdateColorZones = onUpdateColorZones,
+                onSelectSlot = onSelectSlot,
+                onSelectPipetteMode = onSelectPipetteMode,
+                onMaskPreviewChange = onMaskPreviewChange,
+                onDraggingChange = onDraggingChange
             )
-            .padding(horizontal = 12.dp, vertical = 9.dp)
-    ) {
-        LightroomColorSwapWorkbench(
-            targetedColor = targetedColor,
-            colorZones = colorZones,
-            hueBins = hueBins,
-            activeSlotIndex = activeSlotIndex,
-            smartPipetteMode = smartPipetteMode,
-            isPipetteActive = isColorPipetteActive,
-            isMaskPreviewActive = isMaskPreviewActive,
-            isProEnabled = isColorSwapProEnabled,
-            onProEnabledChange = { isColorSwapProEnabled = it },
-            showSpatialMask = false,
-            allowProToggle = true,
-            showCollapseButton = true,
-            isCollapsed = isDeckCollapsed,
-            onToggleCollapse = onToggleCollapse,
-            enabled = cameraReady,
-            ghostChromeAlpha = ghostChromeAlpha,
-            onActivatePipette = onActivatePipette,
-            onQuickSelectSource = onQuickSelectSource,
-            onUpdateTargetedColor = onUpdateTargetedColor,
-            onUpdateColorZones = onUpdateColorZones,
-            onSelectSlot = onSelectSlot,
-            onSelectPipetteMode = onSelectPipetteMode,
-            onMaskPreviewChange = onMaskPreviewChange,
-            onDraggingChange = onDraggingChange
-        )
+        }
     }
 }
 

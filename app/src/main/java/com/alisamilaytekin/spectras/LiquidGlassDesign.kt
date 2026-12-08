@@ -270,12 +270,35 @@ internal object SpectraMotion {
 }
 
 /**
+ * Standardized Apple iOS 26 / Leica-grade Liquid Glass control dimensions so every top bar pill,
+ * viewfinder floating button, lens selector, and shutter control aligns with clean visual rhythm.
+ */
+internal object LiquidGlassSizes {
+    /** Unified height for top chrome bar pills (Studio button & Flash/Tools/Settings capsule). */
+    val TopBarHeight = 38.dp
+    /** Unified diameter/height for all viewfinder floating droplets & lens selector capsule. */
+    val FloatingControlSize = 38.dp
+    /** Unified height for compact status/mode pills (Telemetry pill & Video toggle pill). */
+    val CompactPillHeight = 32.dp
+    /** Primary shutter outer diameter. */
+    val ShutterPrimarySize = 64.dp
+    /** Outer shutter row circular buttons (Gallery & Flip Camera). */
+    val ShutterOuterButtonSize = 44.dp
+    /** Inner shutter row circular buttons (Undo & Reset). */
+    val ShutterInnerButtonSize = 38.dp
+    /** Standard icon size inside 38dp floating/top glass buttons. */
+    val StandardIconSize = 16.dp
+}
+
+/**
  * Exact rounded-rect SDF + outward gradient + water-droplet `circleMap` optical refraction shader
- * (Apache-2.0 optical formulation matching Apple iOS 26 / Kyant0 AndroidLiquidGlass, with NaN-safe
- * guards for Mali / Exynos Xclipse / Adreno GPUs).
+ * with subtle physical RGB chromatic prism dispersion (red bends slightly less than green, blue
+ * slightly more — matching Apple iOS 26 Liquid Glass crystal edge optics, with NaN-safe guards for
+ * Mali / Exynos Xclipse / Adreno GPUs).
  *
  * - Center (`-sd >= refractionHeight`) returns crystal-clear undistorted pixels.
- * - Curved rim (`0 < -sd < refractionHeight`) smoothly bends rays inward via `circleMap` + `depthEffect`.
+ * - Curved rim (`0 < -sd < refractionHeight`) smoothly bends rays inward via `circleMap` + `depthEffect`
+ *   with subtle prismatic R/G/B wavelength separation.
  */
 internal const val LIQUID_GLASS_REFRACTION_AGSL = """
 uniform shader content;
@@ -285,6 +308,7 @@ uniform float2 offset;
 uniform float4 cornerRadii;
 uniform float refractionHeight;
 uniform float refractionAmount;
+uniform float dispersionAmount;
 uniform float depthEffect;
 
 float radiusAt(float2 centeredCoord, float4 radii) {
@@ -333,7 +357,8 @@ half4 main(float2 coord) {
     }
     sd = min(sd, 0.0);
 
-    float d = circleMap(1.0 - (-sd) / max(refractionHeight, 0.001)) * refractionAmount;
+    float edgeFactor = circleMap(1.0 - (-sd) / max(refractionHeight, 0.001));
+    float d = edgeFactor * refractionAmount;
     float gradRadius = min(radius * 1.5, min(halfSize.x, halfSize.y));
     float2 rawGrad = gradSdRoundedRect(centeredCoord, halfSize, gradRadius);
     float cLen = length(centeredCoord);
@@ -342,15 +367,21 @@ half4 main(float2 coord) {
     float combLen = length(combined);
     float2 grad = (combLen > 0.0001) ? (combined / combLen) : rawGrad;
 
-    float2 refractedCoord = coord + d * grad;
-    return content.eval(refractedCoord);
+    if (dispersionAmount <= 0.05) {
+        return content.eval(coord + d * grad);
+    }
+    float disp = edgeFactor * dispersionAmount;
+    half4 gSample = content.eval(coord + d * grad);
+    half r = content.eval(coord + (d - disp) * grad).r;
+    half b = content.eval(coord + (d + disp) * grad).b;
+    return half4(r, gSample.g, b, gSample.a);
 }
 """
 
 /**
  * Exact Apple iOS 26 dual-corner 45° additive specular glass rim highlight shader
- * (illuminates both top-left and opposing bottom-right curved bevels via `pow(abs(dot(grad, normal)), falloff)`
- * with a whisper-thin continuous ambient contour).
+ * with subtle prismatic spectral dispersion along the curved bevels (delicate cyan-violet-warm
+ * crystal shimmer blended into the specular rim, never loud neon).
  */
 internal const val LIQUID_GLASS_HIGHLIGHT_AGSL = """
 uniform float2 size;
@@ -396,7 +427,17 @@ half4 main(float2 coord) {
     float spec = pow(abs(d), falloff);
     float intensity = clamp(ambientAlpha + spec * (1.0 - ambientAlpha) + pressBoost, 0.0, 1.0);
     float a = clamp(highlightColor.a * intensity, 0.0, 1.0);
-    return half4(half3(highlightColor.rgb * a), half(a));
+
+    // Subtle crystal prism spectral tint concentrated on the lit 45° bevel arcs
+    float phase = atan(grad.y, grad.x) * 2.0 + 0.65;
+    float3 prism = float3(
+        0.5 + 0.5 * cos(phase + 0.0),
+        0.5 + 0.5 * cos(phase + 2.094),
+        0.5 + 0.5 * cos(phase + 4.188)
+    );
+    float prismMix = clamp(spec * 0.30, 0.0, 0.30);
+    float3 rimRgb = mix(highlightColor.rgb, mix(float3(1.0), prism, 0.85), prismMix);
+    return half4(half3(rimRgb * a), half(a));
 }
 """
 
@@ -569,6 +610,9 @@ private fun buildHardwareLiquidGlassEffect(
             refractionShader.setFloatUniform("refractionHeight", refractHeightPx)
             // Negative refractionAmount bends rim rays inward like a real convex water droplet!
             refractionShader.setFloatUniform("refractionAmount", -refractAmountPx)
+            // Subtle optical prism chromatic dispersion along curved glass bevels (~14% of refraction)
+            val dispersionPx = (refractAmountPx * 0.14f).coerceIn(1.8f, 5.2f)
+            refractionShader.setFloatUniform("dispersionAmount", dispersionPx)
             refractionShader.setFloatUniform("depthEffect", depthEffect)
             val lensEffect = AndroidRenderEffect.createRuntimeShaderEffect(refractionShader, "content")
             chain = AndroidRenderEffect.createChainEffect(lensEffect, chain)

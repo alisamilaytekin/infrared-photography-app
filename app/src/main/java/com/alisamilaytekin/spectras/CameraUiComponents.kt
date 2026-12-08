@@ -260,14 +260,14 @@ internal fun ModeSegmentItem(
 ) {
     val interactionSource = rememberLiquidInteractionSource()
     val textColor by animateColorAsState(
-        targetValue = if (selected) Color.Black else LightroomTokens.TextSecondary,
+        targetValue = if (selected) Color.Black else LightroomTokens.TextPrimary,
         animationSpec = tween(160),
         label = "modeSegTxt"
     )
     Box(
         modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .sizeIn(minWidth = 36.dp, minHeight = 28.dp)
+            .height(34.dp)
+            .sizeIn(minWidth = 44.dp)
             .liquidGlassButton(
                 cornerRadius = 50.dp,
                 selected = selected,
@@ -288,13 +288,13 @@ internal fun ModeSegmentItem(
                 role = Role.Tab,
                 onClick = onClick
             )
-            .padding(horizontal = 9.dp),
+            .padding(horizontal = 12.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
             color = textColor,
-            fontSize = 10.5.sp,
+            fontSize = 11.5.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             softWrap = false
@@ -312,8 +312,8 @@ internal fun TopBadgeButton(
 ) {
     Box(
         modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .sizeIn(minWidth = 34.dp, minHeight = 32.dp)
+            .height(32.dp)
+            .sizeIn(minWidth = 34.dp)
             .clip(RoundedCornerShape(50))
             .background(if (active) accentColor.copy(alpha = 0.28f) else Color.Transparent)
             .semantics(mergeDescendants = true) {
@@ -321,7 +321,7 @@ internal fun TopBadgeButton(
                 selected = active
             }
             .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
-            .padding(horizontal = 7.dp, vertical = 4.dp),
+            .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
@@ -344,10 +344,9 @@ internal fun TopIconButton(
     onClick: () -> Unit,
     icon: @Composable (Color) -> Unit
 ) {
-    // Halide/Lightroom borderless monochrome top icon (no circular ring clutter!)
+    // Standardized 34dp icon slot inside the 38dp Liquid Glass top bar capsule
     Box(
         modifier = Modifier
-            .minimumInteractiveComponentSize()
             .size(34.dp)
             .semantics {
                 contentDescription = contentDesc
@@ -371,7 +370,7 @@ internal fun StatusTelemetryChip(
 ) {
     Box(
         modifier = Modifier
-            .sizeIn(minHeight = 32.dp)
+            .height(28.dp)
             .clip(RoundedCornerShape(8.dp))
             .clickable(enabled = enabled, onClick = onClick)
             .padding(horizontal = 5.dp),

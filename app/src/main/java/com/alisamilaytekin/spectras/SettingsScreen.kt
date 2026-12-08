@@ -147,6 +147,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
@@ -656,489 +658,727 @@ internal fun CameraSettingsDialog(
     onOpenResolutionDialog: () -> Unit,
     onShowStatus: (String) -> Unit
 ) {
-    // Ayarlar & Deneyim Modu Değiştirme Diyalogu (üst çubuktaki ⚙ simgesinden her zaman erişilir)
+    // Ayarlar & Deneyim Modu Değiştirme Menüsü — Saf siyah üstüne iOS 26 Prizmatik Liquid Glass
     if (visible) {
         val context = LocalContext.current
         val resources = LocalResources.current
-        AlertDialog(
+        Dialog(
             onDismissRequest = onDismiss,
-            containerColor = IrPalette.SurfaceElevated,
-            titleContentColor = IrPalette.TextPrimary,
-            textContentColor = IrPalette.TextSecondary,
-            title = {
-                Text(
-                    text = stringResource(R.string.settings_title),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            },
-            text = {
-                LazyColumn(
+            properties = DialogProperties(usePlatformDefaultWidth = false)
+        ) {
+            CompositionLocalProvider(LocalLiveGlassBackdrop provides null) {
+                Box(
                     modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 430.dp),
-                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                        .fillMaxSize()
+                        .background(Color.Black.copy(alpha = 0.86f))
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = onDismiss
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    item(key = "sec_exp") {
-                        Text(
-                            text = stringResource(R.string.settings_exp_section),
-                            color = IrPalette.IrAmber,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold
-                        )
-                    }
-                    val expItems = listOf(
-                        Triple(ExperienceMode.COLOR_SWAP, IrPalette.IrTeal, R.string.exp_color_swap_title to R.string.exp_color_swap_tags),
-                        Triple(ExperienceMode.AESTHETIC, IrPalette.IrMagenta, R.string.exp_aesthetic_title to R.string.exp_aesthetic_tags),
-                        Triple(ExperienceMode.PRO, IrPalette.IrAmber, R.string.exp_pro_title to R.string.exp_pro_tags)
-                    )
-                    items(expItems, key = { it.first.prefKey }) { (mode, accent, resPair) ->
-                        val isSel = experienceMode == mode
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (isSel) accent.copy(alpha = 0.18f) else Color.White.copy(alpha = 0.05f))
-                                .border(
-                                    1.dp,
-                                    if (isSel) accent else Color.White.copy(alpha = 0.10f),
-                                    RoundedCornerShape(12.dp)
-                                )
-                                .clickable { onSwitchExperienceMode(mode) }
-                                .padding(horizontal = 12.dp, vertical = 10.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(resPair.first),
-                                    color = if (isSel) accent else IrPalette.TextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = stringResource(resPair.second),
-                                    color = IrPalette.TextSecondary,
-                                    fontSize = 10.5.sp,
-                                    fontFamily = FontFamily.Monospace
-                                )
-                            }
-                            if (isSel) {
-                                Box(modifier = Modifier.size(9.dp).clip(CircleShape).background(accent))
-                            }
-                        }
-                    }
-
-                    item(key = "open_color_showcase") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(IrPalette.IrTeal.copy(alpha = 0.12f))
-                                .border(0.9.dp, IrPalette.IrTeal.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
-                                .clickable { onOpenColorSwapShowcase() }
-                                .padding(horizontal = 12.dp, vertical = 9.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                SparkleAutoIcon(tint = IrPalette.IrTeal, modifier = Modifier.size(15.dp))
-                                Text(
-                                    text = stringResource(R.string.settings_open_showcase),
-                                    color = IrPalette.IrTeal,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            Text("→", color = IrPalette.IrTeal, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    item(key = "sec_lang") {
-                        Text(
-                            text = stringResource(R.string.settings_language_section),
-                            color = IrPalette.IrCyan,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .padding(top = 6.dp)
-                                .semantics { heading() }
-                        )
-                    }
-                    item(key = "tool_lang") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color.White.copy(alpha = 0.06f))
-                                .border(0.8.dp, IrPalette.IrCyan.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                                .clickable(role = Role.Button) { onOpenLanguageDialog() }
-                                .padding(horizontal = 12.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                GlobeIcon(tint = IrPalette.IrCyan, modifier = Modifier.size(16.dp))
-                                Text(
-                                    text = stringResource(R.string.settings_language),
-                                    color = IrPalette.TextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Medium
-                                )
-                            }
-                            Text(
-                                text = activeLanguage.nativeName,
-                                color = IrPalette.IrCyan,
-                                fontSize = 12.sp,
-                                fontWeight = FontWeight.Bold
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 24.dp)
+                            .widthIn(max = 420.dp)
+                            .clickable(
+                                interactionSource = remember { MutableInteractionSource() },
+                                indication = null,
+                                onClick = {}
                             )
-                        }
-                    }
-
-                    item(key = "sec_tools") {
-                        Text(
-                            text = stringResource(R.string.settings_tools_section),
-                            color = IrPalette.TextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .padding(top = 6.dp)
-                                .semantics { heading() }
-                        )
-                    }
-                    item(key = "tool_grid") {
+                            .liquidGlassPanel(
+                                cornerRadius = 26.dp,
+                                tintColor = Color(0xFF0A0C10),
+                                tintAlpha = 0.22f,
+                                elevated = true
+                            )
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        // Başlık + standart 34dp Liquid Glass kapat butonu
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color.White.copy(alpha = 0.05f))
-                                .clickable { onCycleGridGuide() }
-                                .padding(horizontal = 12.dp, vertical = 11.dp),
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = stringResource(R.string.settings_grid),
-                                color = IrPalette.TextPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
+                                text = stringResource(R.string.settings_title),
+                                color = Color.White,
+                                fontSize = 18.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                modifier = Modifier.semantics { heading() }
                             )
-                            Text(
-                                text = gridGuideMode.badgeLabel,
-                                color = if (gridGuideMode != GridGuideMode.OFF) IrPalette.IrAmber else IrPalette.TextSecondary,
-                                fontSize = 12.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                    item(key = "tool_level") {
-                        SettingsToggleRow(
-                            label = stringResource(R.string.settings_level),
-                            checked = showLevel,
-                            accentColor = IrPalette.IrEmerald,
-                            onToggle = onToggleLevel
-                        )
-                    }
-                    if (supportsRaw) {
-                        item(key = "tool_raw") {
-                            SettingsToggleRow(
-                                label = stringResource(R.string.settings_raw),
-                                checked = rawEnabled,
-                                accentColor = IrPalette.IrAmber,
-                                onToggle = onToggleRaw
-                            )
-                        }
-                    }
-                    item(key = "tool_process_zero") {
-                        SettingsToggleRow(
-                            label = stringResource(R.string.settings_process_zero),
-                            checked = processZeroEnabled,
-                            accentColor = IrPalette.IrEmerald,
-                            onToggle = onToggleProcessZero
-                        )
-                    }
-                    if (supportsOis || supportsVideoEis) {
-                        item(key = "tool_stabilization") {
-                            val stabModeSuffix = when {
-                                supportsOis && supportsVideoEis -> stringResource(R.string.settings_stabilization_ois_eis)
-                                supportsOis -> stringResource(R.string.settings_stabilization_ois)
-                                else -> stringResource(R.string.settings_stabilization_eis)
-                            }
-                            SettingsToggleRow(
-                                label = "${stringResource(R.string.settings_stabilization)} ($stabModeSuffix)",
-                                checked = stabilizationEnabled,
-                                accentColor = IrPalette.IrCyan,
-                                onToggle = onToggleStabilization
-                            )
-                        }
-                    }
-                    if (hasFrontCamera) {
-                        item(key = "tool_mirror_front") {
-                            SettingsToggleRow(
-                                label = stringResource(R.string.settings_mirror_front_camera),
-                                checked = mirrorFrontCamera,
-                                accentColor = IrPalette.IrCyan,
-                                onToggle = onToggleMirrorFront
-                            )
-                        }
-                    }
-                    if (supportsManualFocus) {
-                        item(key = "tool_manual_focus") {
-                            SettingsToggleRow(
-                                label = stringResource(R.string.settings_manual_focus),
-                                checked = manualFocusUiEnabled,
-                                accentColor = IrPalette.IrCyan,
-                                onToggle = onToggleManualFocus
-                            )
-                        }
-                    }
-                    item(key = "tool_res") {
-                        val activeRes = selectedResolution
-                        val resTxt = if (activeRes != null) "${formatMegapixels(activeRes)} (${formatAspectRatioTag(activeRes)})" else strResFallback
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color.White.copy(alpha = 0.05f))
-                                .clickable(enabled = hasAvailableResolutions) { onOpenResolutionDialog() }
-                                .padding(horizontal = 12.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(stringResource(R.string.settings_resolution), color = IrPalette.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-                            Text(resTxt, color = IrPalette.IrCyan, fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold)
-                        }
-                    }
-
-                    item(key = "sec_about") {
-                        Text(
-                            text = stringResource(R.string.settings_about_section),
-                            color = IrPalette.TextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Bold,
-                            modifier = Modifier
-                                .padding(top = 6.dp)
-                                .semantics { heading() }
-                        )
-                    }
-                    item(key = "tool_rate_app") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(IrPalette.IrAmber.copy(alpha = 0.12f))
-                                .border(0.8.dp, IrPalette.IrAmber.copy(alpha = 0.40f), RoundedCornerShape(10.dp))
-                                .clickable(role = Role.Button) {
-                                    InAppReviewHelper.openPlayStoreListing(context)
-                                }
-                                .padding(horizontal = 12.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = stringResource(R.string.settings_rate_app),
-                                color = IrPalette.TextPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                            Text(
-                                text = "★ ↗",
-                                color = IrPalette.IrAmber,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                    item(key = "tool_privacy") {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color.White.copy(alpha = 0.05f))
-                                .clickable(role = Role.Button) {
-                                    try {
-                                        val intent = Intent(
-                                            Intent.ACTION_VIEW,
-                                            Uri.parse("https://alisamilaytekin.github.io/infrared-photography-app/privacy-policy.html")
-                                        )
-                                        context.startActivity(intent)
-                                    } catch (_: Exception) {
-                                    }
-                                }
-                                .padding(horizontal = 12.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = stringResource(R.string.settings_privacy_policy),
-                                color = IrPalette.TextPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "↗",
-                                color = IrPalette.IrCyan,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                    item(key = "tool_version") {
-                        val appVersionName = remember {
-                            try {
-                                val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    context.packageManager.getPackageInfo(
-                                        context.packageName,
-                                        PackageManager.PackageInfoFlags.of(0)
-                                    )
-                                } else {
-                                    @Suppress("DEPRECATION")
-                                    context.packageManager.getPackageInfo(context.packageName, 0)
-                                }
-                                pkgInfo.versionName ?: "5.0"
-                            } catch (_: Exception) {
-                                "5.0"
-                            }
-                        }
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(Color.White.copy(alpha = 0.05f))
-                                .padding(horizontal = 12.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = stringResource(R.string.settings_version),
-                                color = IrPalette.TextPrimary,
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.Medium
-                            )
-                            Text(
-                                text = "v$appVersionName",
-                                color = IrPalette.TextSecondary,
-                                fontSize = 12.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                    if (cameraDiagSummary.isNotBlank()) {
-                        item(key = "tool_camera_diag") {
-                            val fullDiag = "${Build.MANUFACTURER} ${Build.MODEL} | $cameraDiagSummary"
-                            Column(
+                            val closeIconInteraction = rememberLiquidInteractionSource()
+                            Box(
                                 modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(Color.White.copy(alpha = 0.04f))
-                                    .clickable {
-                                        try {
-                                            val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
-                                            cm?.setPrimaryClip(ClipData.newPlainText("SpectraS Camera Info", fullDiag))
-                                            onShowStatus(resources.getString(R.string.status_copied_fmt, cameraDiagSummary))
-                                        } catch (_: Exception) {}
-                                    }
-                                    .padding(horizontal = 12.dp, vertical = 9.dp),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    .size(34.dp)
+                                    .liquidGlassButton(
+                                        cornerRadius = 50.dp,
+                                        selected = false,
+                                        tintColor = Color(0xFF14171F),
+                                        tintAlpha = 0.24f,
+                                        interactionSource = closeIconInteraction,
+                                        shape = CircleShape
+                                    )
+                                    .clickable(
+                                        interactionSource = closeIconInteraction,
+                                        indication = null,
+                                        role = Role.Button,
+                                        onClick = onDismiss
+                                    ),
+                                contentAlignment = Alignment.Center
                             ) {
-                                Text(
-                                    text = stringResource(R.string.settings_camera_hal_info),
-                                    color = IrPalette.TextSecondary,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                Text(
-                                    text = fullDiag,
-                                    color = IrPalette.IrCyan.copy(alpha = 0.85f),
-                                    fontSize = 10.sp,
-                                    fontFamily = FontFamily.Monospace
-                                )
+                                LrCloseXIcon(tint = Color.White, modifier = Modifier.size(14.dp))
                             }
                         }
-                    }
-                    item(key = "tool_share_diagnostics") {
-                        val diagExtra = if (cameraDiagSummary.isNotBlank()) {
-                            "${Build.MANUFACTURER} ${Build.MODEL} | $cameraDiagSummary"
-                        } else null
-                        val diagChooserTitle = resources.getString(R.string.settings_share_diagnostics_chooser)
-                        Row(
+
+                        LazyColumn(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(IrPalette.IrCyan.copy(alpha = 0.10f))
-                                .border(0.8.dp, IrPalette.IrCyan.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                                .clickable(role = Role.Button) {
-                                    try {
-                                        val reportFile = SpectraLog.createShareableDiagnosticsFile(context, diagExtra)
-                                        val reportUri = FileProvider.getUriForFile(
-                                            context,
-                                            "${context.packageName}.fileprovider",
-                                            reportFile
+                                .heightIn(max = 470.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            item(key = "sec_exp") {
+                                Text(
+                                    text = stringResource(R.string.settings_exp_section),
+                                    color = LightroomTokens.TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.5.sp,
+                                    modifier = Modifier
+                                        .padding(top = 2.dp, start = 4.dp)
+                                        .semantics { heading() }
+                                )
+                            }
+                            val expItems = listOf(
+                                ExperienceMode.COLOR_SWAP to (R.string.exp_color_swap_title to R.string.exp_color_swap_tags),
+                                ExperienceMode.AESTHETIC to (R.string.exp_aesthetic_title to R.string.exp_aesthetic_tags),
+                                ExperienceMode.PRO to (R.string.exp_pro_title to R.string.exp_pro_tags)
+                            )
+                            items(expItems, key = { it.first.prefKey }) { (mode, resPair) ->
+                                val isSel = experienceMode == mode
+                                val modeInteraction = rememberLiquidInteractionSource()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 50.dp)
+                                        .liquidGlassButton(
+                                            cornerRadius = 14.dp,
+                                            selected = isSel,
+                                            accentColor = LightroomTokens.AccentBlue,
+                                            tintColor = Color(0xFF14171F),
+                                            tintAlpha = if (isSel) 0.56f else 0.22f,
+                                            interactionSource = modeInteraction
                                         )
-                                        val subject = "SpectraS Diagnostics — ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})"
-                                        val bodyText = buildString {
-                                            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE}, API ${Build.VERSION.SDK_INT})")
-                                            if (!diagExtra.isNullOrBlank()) {
-                                                appendLine("Camera HAL: $diagExtra")
-                                            }
-                                            appendLine()
-                                            appendLine("Attached: spectras-diagnostics-share.txt")
-                                        }
-                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/plain"
-                                            putExtra(Intent.EXTRA_EMAIL, arrayOf("alisamilaytekin@gmail.com"))
-                                            putExtra(Intent.EXTRA_SUBJECT, subject)
-                                            putExtra(Intent.EXTRA_TEXT, bodyText)
-                                            putExtra(Intent.EXTRA_STREAM, reportUri)
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                        }
-                                        context.startActivity(
-                                            Intent.createChooser(
-                                                shareIntent,
-                                                diagChooserTitle
-                                            )
+                                        .clickable(
+                                            interactionSource = modeInteraction,
+                                            indication = null,
+                                            role = Role.Button
+                                        ) { onSwitchExperienceMode(mode) }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Column(
+                                        modifier = Modifier.weight(1f),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(resPair.first),
+                                            color = Color.White,
+                                            fontSize = 13.5.sp,
+                                            fontWeight = FontWeight.SemiBold
                                         )
-                                    } catch (t: Throwable) {
-                                        SpectraLog.w("SettingsScreen", "Share diagnostics failed", t)
-                                        onShowStatus(resources.getString(R.string.status_diagnostics_share_failed))
+                                        Text(
+                                            text = stringResource(resPair.second),
+                                            color = if (isSel) Color.White.copy(alpha = 0.80f) else LightroomTokens.TextSecondary,
+                                            fontSize = 10.5.sp,
+                                            fontFamily = FontFamily.Monospace
+                                        )
+                                    }
+                                    if (isSel) {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(8.dp)
+                                                .clip(CircleShape)
+                                                .background(Color.White)
+                                        )
                                     }
                                 }
-                                .padding(horizontal = 12.dp, vertical = 11.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            }
+
+                            item(key = "open_color_showcase") {
+                                val showcaseInteraction = rememberLiquidInteractionSource()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 46.dp)
+                                        .liquidGlassButton(
+                                            cornerRadius = 14.dp,
+                                            selected = false,
+                                            tintColor = Color(0xFF14171F),
+                                            tintAlpha = 0.22f,
+                                            interactionSource = showcaseInteraction
+                                        )
+                                        .clickable(
+                                            interactionSource = showcaseInteraction,
+                                            indication = null,
+                                            role = Role.Button
+                                        ) { onOpenColorSwapShowcase() }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                        modifier = Modifier.weight(1f)
+                                    ) {
+                                        SparkleAutoIcon(tint = LightroomTokens.AccentBlue, modifier = Modifier.size(16.dp))
+                                        Text(
+                                            text = stringResource(R.string.settings_open_showcase),
+                                            color = Color.White,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+                                    ChevronIcon(
+                                        tint = LightroomTokens.TextSecondary,
+                                        modifier = Modifier.size(13.dp).rotate(90f)
+                                    )
+                                }
+                            }
+
+                            item(key = "sec_lang") {
+                                Text(
+                                    text = stringResource(R.string.settings_language_section),
+                                    color = LightroomTokens.TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.5.sp,
+                                    modifier = Modifier
+                                        .padding(top = 8.dp, start = 4.dp)
+                                        .semantics { heading() }
+                                )
+                            }
+                            item(key = "tool_lang") {
+                                val langInteraction = rememberLiquidInteractionSource()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 46.dp)
+                                        .liquidGlassButton(
+                                            cornerRadius = 14.dp,
+                                            selected = false,
+                                            tintColor = Color(0xFF14171F),
+                                            tintAlpha = 0.22f,
+                                            interactionSource = langInteraction
+                                        )
+                                        .clickable(
+                                            interactionSource = langInteraction,
+                                            indication = null,
+                                            role = Role.Button
+                                        ) { onOpenLanguageDialog() }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                    ) {
+                                        GlobeIcon(tint = LightroomTokens.AccentBlue, modifier = Modifier.size(16.dp))
+                                        Text(
+                                            text = stringResource(R.string.settings_language),
+                                            color = Color.White,
+                                            fontSize = 13.sp,
+                                            fontWeight = FontWeight.Medium
+                                        )
+                                    }
+                                    Text(
+                                        text = activeLanguage.nativeName,
+                                        color = LightroomTokens.AccentBlue,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+
+                            item(key = "sec_tools") {
+                                Text(
+                                    text = stringResource(R.string.settings_tools_section),
+                                    color = LightroomTokens.TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.5.sp,
+                                    modifier = Modifier
+                                        .padding(top = 8.dp, start = 4.dp)
+                                        .semantics { heading() }
+                                )
+                            }
+                            item(key = "tool_grid") {
+                                val gridInteraction = rememberLiquidInteractionSource()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 46.dp)
+                                        .liquidGlassButton(
+                                            cornerRadius = 14.dp,
+                                            selected = false,
+                                            tintColor = Color(0xFF14171F),
+                                            tintAlpha = 0.22f,
+                                            interactionSource = gridInteraction
+                                        )
+                                        .clickable(
+                                            interactionSource = gridInteraction,
+                                            indication = null,
+                                            role = Role.Button
+                                        ) { onCycleGridGuide() }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.settings_grid),
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = gridGuideMode.badgeLabel,
+                                        color = if (gridGuideMode != GridGuideMode.OFF) LightroomTokens.AccentBlue else LightroomTokens.TextSecondary,
+                                        fontSize = 12.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                            item(key = "tool_level") {
+                                LiquidSettingsToggleRow(
+                                    label = stringResource(R.string.settings_level),
+                                    checked = showLevel,
+                                    onToggle = onToggleLevel
+                                )
+                            }
+                            if (supportsRaw) {
+                                item(key = "tool_raw") {
+                                    LiquidSettingsToggleRow(
+                                        label = stringResource(R.string.settings_raw),
+                                        checked = rawEnabled,
+                                        onToggle = onToggleRaw
+                                    )
+                                }
+                            }
+                            item(key = "tool_process_zero") {
+                                LiquidSettingsToggleRow(
+                                    label = stringResource(R.string.settings_process_zero),
+                                    checked = processZeroEnabled,
+                                    onToggle = onToggleProcessZero
+                                )
+                            }
+                            if (supportsOis || supportsVideoEis) {
+                                item(key = "tool_stabilization") {
+                                    val stabModeSuffix = when {
+                                        supportsOis && supportsVideoEis -> stringResource(R.string.settings_stabilization_ois_eis)
+                                        supportsOis -> stringResource(R.string.settings_stabilization_ois)
+                                        else -> stringResource(R.string.settings_stabilization_eis)
+                                    }
+                                    LiquidSettingsToggleRow(
+                                        label = "${stringResource(R.string.settings_stabilization)} ($stabModeSuffix)",
+                                        checked = stabilizationEnabled,
+                                        onToggle = onToggleStabilization
+                                    )
+                                }
+                            }
+                            if (hasFrontCamera) {
+                                item(key = "tool_mirror_front") {
+                                    LiquidSettingsToggleRow(
+                                        label = stringResource(R.string.settings_mirror_front_camera),
+                                        checked = mirrorFrontCamera,
+                                        onToggle = onToggleMirrorFront
+                                    )
+                                }
+                            }
+                            if (supportsManualFocus) {
+                                item(key = "tool_manual_focus") {
+                                    LiquidSettingsToggleRow(
+                                        label = stringResource(R.string.settings_manual_focus),
+                                        checked = manualFocusUiEnabled,
+                                        onToggle = onToggleManualFocus
+                                    )
+                                }
+                            }
+                            item(key = "tool_res") {
+                                val activeRes = selectedResolution
+                                val resTxt = if (activeRes != null) "${formatMegapixels(activeRes)} (${formatAspectRatioTag(activeRes)})" else strResFallback
+                                val resInteraction = rememberLiquidInteractionSource()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 46.dp)
+                                        .liquidGlassButton(
+                                            cornerRadius = 14.dp,
+                                            selected = false,
+                                            tintColor = Color(0xFF14171F),
+                                            tintAlpha = 0.22f,
+                                            interactionSource = resInteraction
+                                        )
+                                        .clickable(
+                                            enabled = hasAvailableResolutions,
+                                            interactionSource = resInteraction,
+                                            indication = null,
+                                            role = Role.Button
+                                        ) { onOpenResolutionDialog() }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(stringResource(R.string.settings_resolution), color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                                    Text(resTxt, color = LightroomTokens.AccentBlue, fontSize = 12.sp, fontFamily = FontFamily.Monospace, fontWeight = FontWeight.SemiBold)
+                                }
+                            }
+
+                            item(key = "sec_about") {
+                                Text(
+                                    text = stringResource(R.string.settings_about_section),
+                                    color = LightroomTokens.TextSecondary,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    letterSpacing = 0.5.sp,
+                                    modifier = Modifier
+                                        .padding(top = 8.dp, start = 4.dp)
+                                        .semantics { heading() }
+                                )
+                            }
+                            item(key = "tool_rate_app") {
+                                val rateInteraction = rememberLiquidInteractionSource()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 46.dp)
+                                        .liquidGlassButton(
+                                            cornerRadius = 14.dp,
+                                            selected = false,
+                                            tintColor = Color(0xFF14171F),
+                                            tintAlpha = 0.22f,
+                                            interactionSource = rateInteraction
+                                        )
+                                        .clickable(
+                                            interactionSource = rateInteraction,
+                                            indication = null,
+                                            role = Role.Button
+                                        ) {
+                                            InAppReviewHelper.openPlayStoreListing(context)
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.settings_rate_app),
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    PresetStarIcon(tint = LightroomTokens.ModifiedDot, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                            item(key = "tool_privacy") {
+                                val privacyInteraction = rememberLiquidInteractionSource()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 46.dp)
+                                        .liquidGlassButton(
+                                            cornerRadius = 14.dp,
+                                            selected = false,
+                                            tintColor = Color(0xFF14171F),
+                                            tintAlpha = 0.22f,
+                                            interactionSource = privacyInteraction
+                                        )
+                                        .clickable(
+                                            interactionSource = privacyInteraction,
+                                            indication = null,
+                                            role = Role.Button
+                                        ) {
+                                            try {
+                                                val intent = Intent(
+                                                    Intent.ACTION_VIEW,
+                                                    Uri.parse("https://alisamilaytekin.github.io/infrared-photography-app/privacy-policy.html")
+                                                )
+                                                context.startActivity(intent)
+                                            } catch (_: Exception) {
+                                            }
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.settings_privacy_policy),
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    ChevronIcon(
+                                        tint = LightroomTokens.TextSecondary,
+                                        modifier = Modifier.size(13.dp).rotate(90f)
+                                    )
+                                }
+                            }
+                            item(key = "tool_version") {
+                                val appVersionName = remember {
+                                    try {
+                                        val pkgInfo = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                            context.packageManager.getPackageInfo(
+                                                context.packageName,
+                                                PackageManager.PackageInfoFlags.of(0)
+                                            )
+                                        } else {
+                                            @Suppress("DEPRECATION")
+                                            context.packageManager.getPackageInfo(context.packageName, 0)
+                                        }
+                                        pkgInfo.versionName ?: "5.0"
+                                    } catch (_: Exception) {
+                                        "5.0"
+                                    }
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 46.dp)
+                                        .liquidGlassButton(
+                                            cornerRadius = 14.dp,
+                                            selected = false,
+                                            tintColor = Color(0xFF14171F),
+                                            tintAlpha = 0.22f
+                                        )
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.settings_version),
+                                        color = Color.White,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Medium
+                                    )
+                                    Text(
+                                        text = "v$appVersionName",
+                                        color = LightroomTokens.TextSecondary,
+                                        fontSize = 12.sp,
+                                        fontFamily = FontFamily.Monospace,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                }
+                            }
+                            if (cameraDiagSummary.isNotBlank()) {
+                                item(key = "tool_camera_diag") {
+                                    val fullDiag = "${Build.MANUFACTURER} ${Build.MODEL} | $cameraDiagSummary"
+                                    val diagInteraction = rememberLiquidInteractionSource()
+                                    Column(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .liquidGlassButton(
+                                                cornerRadius = 14.dp,
+                                                selected = false,
+                                                tintColor = Color(0xFF14171F),
+                                                tintAlpha = 0.22f,
+                                                interactionSource = diagInteraction
+                                            )
+                                            .clickable(
+                                                interactionSource = diagInteraction,
+                                                indication = null
+                                            ) {
+                                                try {
+                                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+                                                    cm?.setPrimaryClip(ClipData.newPlainText("SpectraS Camera Info", fullDiag))
+                                                    onShowStatus(resources.getString(R.string.status_copied_fmt, cameraDiagSummary))
+                                                } catch (_: Exception) {}
+                                            }
+                                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                                        verticalArrangement = Arrangement.spacedBy(2.dp)
+                                    ) {
+                                        Text(
+                                            text = stringResource(R.string.settings_camera_hal_info),
+                                            color = LightroomTokens.TextSecondary,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                        Text(
+                                            text = fullDiag,
+                                            color = Color.White.copy(alpha = 0.85f),
+                                            fontSize = 10.sp,
+                                            fontFamily = FontFamily.Monospace
+                                        )
+                                    }
+                                }
+                            }
+                            item(key = "tool_share_diagnostics") {
+                                val diagExtra = if (cameraDiagSummary.isNotBlank()) {
+                                    "${Build.MANUFACTURER} ${Build.MODEL} | $cameraDiagSummary"
+                                } else null
+                                val diagChooserTitle = resources.getString(R.string.settings_share_diagnostics_chooser)
+                                val shareInteraction = rememberLiquidInteractionSource()
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .heightIn(min = 46.dp)
+                                        .liquidGlassButton(
+                                            cornerRadius = 14.dp,
+                                            selected = false,
+                                            tintColor = Color(0xFF14171F),
+                                            tintAlpha = 0.22f,
+                                            interactionSource = shareInteraction
+                                        )
+                                        .clickable(
+                                            interactionSource = shareInteraction,
+                                            indication = null,
+                                            role = Role.Button
+                                        ) {
+                                            try {
+                                                val reportFile = SpectraLog.createShareableDiagnosticsFile(context, diagExtra)
+                                                val reportUri = FileProvider.getUriForFile(
+                                                    context,
+                                                    "${context.packageName}.fileprovider",
+                                                    reportFile
+                                                )
+                                                val subject = "SpectraS Diagnostics — ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})"
+                                                val bodyText = buildString {
+                                                    appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE}, API ${Build.VERSION.SDK_INT})")
+                                                    if (!diagExtra.isNullOrBlank()) {
+                                                        appendLine("Camera HAL: $diagExtra")
+                                                    }
+                                                    appendLine()
+                                                    appendLine("Attached: spectras-diagnostics-share.txt")
+                                                }
+                                                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                    type = "text/plain"
+                                                    putExtra(Intent.EXTRA_EMAIL, arrayOf("alisamilaytekin@gmail.com"))
+                                                    putExtra(Intent.EXTRA_SUBJECT, subject)
+                                                    putExtra(Intent.EXTRA_TEXT, bodyText)
+                                                    putExtra(Intent.EXTRA_STREAM, reportUri)
+                                                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                                }
+                                                context.startActivity(
+                                                    Intent.createChooser(
+                                                        shareIntent,
+                                                        diagChooserTitle
+                                                    )
+                                                )
+                                            } catch (t: Throwable) {
+                                                SpectraLog.w("SettingsScreen", "Share diagnostics failed", t)
+                                                onShowStatus(resources.getString(R.string.status_diagnostics_share_failed))
+                                            }
+                                        }
+                                        .padding(horizontal = 14.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.settings_share_diagnostics),
+                                        color = LightroomTokens.AccentBlue,
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    ShareIcon(tint = LightroomTokens.AccentBlue, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+
+                        // Alt tam genişlikte Liquid Glass kapatma kapsülü
+                        val closeBtnInteraction = rememberLiquidInteractionSource()
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(42.dp)
+                                .liquidGlassButton(
+                                    cornerRadius = 50.dp,
+                                    selected = false,
+                                    tintColor = Color(0xFF14171F),
+                                    tintAlpha = 0.24f,
+                                    interactionSource = closeBtnInteraction
+                                )
+                                .clickable(
+                                    interactionSource = closeBtnInteraction,
+                                    indication = null,
+                                    role = Role.Button,
+                                    onClick = onDismiss
+                                ),
+                            contentAlignment = Alignment.Center
                         ) {
                             Text(
-                                text = stringResource(R.string.settings_share_diagnostics),
-                                color = IrPalette.IrCyan,
-                                fontSize = 13.sp,
+                                text = stringResource(R.string.dialog_close),
+                                color = Color.White,
+                                fontSize = 13.5.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
-                            ShareIcon(tint = IrPalette.IrCyan, modifier = Modifier.size(16.dp))
                         }
                     }
-                }
-            },
-            confirmButton = {
-                TextButton(onClick = onDismiss) {
-                    Text(stringResource(R.string.dialog_close), color = IrPalette.IrAmber, fontWeight = FontWeight.Bold)
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun LiquidSettingsToggleRow(
+    label: String,
+    checked: Boolean,
+    onToggle: () -> Unit
+) {
+    val interactionSource = rememberLiquidInteractionSource()
+    val trackColor by animateColorAsState(
+        targetValue = if (checked) LightroomTokens.AccentBlue else Color.White.copy(alpha = 0.16f),
+        animationSpec = tween(160),
+        label = "liquidToggleTrack"
+    )
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .heightIn(min = 46.dp)
+            .liquidGlassButton(
+                cornerRadius = 14.dp,
+                selected = false,
+                tintColor = Color(0xFF14171F),
+                tintAlpha = 0.22f,
+                interactionSource = interactionSource
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Switch,
+                onClick = onToggle
+            )
+            .padding(horizontal = 14.dp, vertical = 10.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween
+    ) {
+        Text(
+            text = label,
+            color = Color.White,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.weight(1f).padding(end = 12.dp)
         )
+        Box(
+            modifier = Modifier
+                .width(42.dp)
+                .height(24.dp)
+                .clip(RoundedCornerShape(50))
+                .background(trackColor)
+                .padding(3.dp),
+            contentAlignment = if (checked) Alignment.CenterEnd else Alignment.CenterStart
+        ) {
+            Box(
+                modifier = Modifier
+                    .size(18.dp)
+                    .clip(CircleShape)
+                    .background(Color.White)
+            )
+        }
     }
 }
 

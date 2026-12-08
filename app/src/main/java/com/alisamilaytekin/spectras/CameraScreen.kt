@@ -3722,6 +3722,7 @@ fun CameraScreen(
             // Sol: Tek sade Stüdyo kapsülü (Auto|Pro tekrarı kaldırıldı — ⌃ çekmecesinde korunur)
             Row(
                 modifier = Modifier
+                    .height(LiquidGlassSizes.TopBarHeight)
                     .liquidGlassPanel(
                         cornerRadius = 50.dp,
                         tintColor = Color(0xFF0A0C10),
@@ -3730,7 +3731,7 @@ fun CameraScreen(
                         blurRadius = 3.dp,
                         refractStrength = 28.dp
                     )
-                    .padding(2.dp),
+                    .padding(horizontal = 2.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 ModeSegmentItem(
@@ -3783,6 +3784,7 @@ fun CameraScreen(
             )
             Row(
                 modifier = Modifier
+                    .height(LiquidGlassSizes.TopBarHeight)
                     .liquidGlassPanel(
                         cornerRadius = 50.dp,
                         tintColor = Color(0xFF0A0C10),
@@ -3791,7 +3793,7 @@ fun CameraScreen(
                         blurRadius = 3.dp,
                         refractStrength = 28.dp
                     )
-                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                    .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
@@ -4602,6 +4604,7 @@ fun CameraScreen(
                                 ) {
                                     Row(
                                         modifier = Modifier
+                                            .height(LiquidGlassSizes.CompactPillHeight)
                                             .liquidGlassPanel(
                                                 cornerRadius = 50.dp,
                                                 tintColor = Color(0xFF0A0C10),
@@ -4610,7 +4613,7 @@ fun CameraScreen(
                                                 blurRadius = 2.dp,
                                                 refractStrength = 26.dp
                                             )
-                                            .padding(horizontal = 9.dp, vertical = 2.dp),
+                                            .padding(horizontal = 10.dp),
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         StatusTelemetryChip(
@@ -5034,7 +5037,7 @@ fun CameraScreen(
                                 ) {
                                     Box(
                                         modifier = Modifier
-                                            .size(36.dp)
+                                            .size(LiquidGlassSizes.FloatingControlSize)
                                             .liquidGlassButton(
                                                 cornerRadius = 50.dp,
                                                 selected = isComparingAuto,
@@ -5058,14 +5061,14 @@ fun CameraScreen(
                                     ) {
                                         CompareEyeIcon(
                                             tint = Color.White,
-                                            modifier = Modifier.size(15.dp)
+                                            modifier = Modifier.size(LiquidGlassSizes.StandardIconSize)
                                         )
                                     }
 
                                     val splitInteraction = rememberLiquidInteractionSource()
                                     Box(
                                         modifier = Modifier
-                                            .size(36.dp)
+                                            .size(LiquidGlassSizes.FloatingControlSize)
                                             .liquidGlassButton(
                                                 cornerRadius = 50.dp,
                                                 selected = splitWipeActive,
@@ -5081,7 +5084,7 @@ fun CameraScreen(
                                             ) { splitWipeActive = !splitWipeActive },
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Canvas(modifier = Modifier.size(13.dp)) {
+                                        Canvas(modifier = Modifier.size(14.dp)) {
                                             val w = size.width
                                             val h = size.height
                                             drawRoundRect(
@@ -5102,10 +5105,11 @@ fun CameraScreen(
                             }
                         }
 
-                        // Orta slot: iPhone iOS 26 Liquid Glass mercek seçici (0.6x · 1x · 2x)
+                        // Orta slot: iPhone iOS 26 Liquid Glass mercek seçici (0.6x · 1x · 2x) — yan butonlarla birebir 38dp yükseklik
                         if (availableZoomOptions.size > 1) {
                             Row(
                                 modifier = Modifier
+                                    .height(LiquidGlassSizes.FloatingControlSize)
                                     .liquidGlassPanel(
                                         cornerRadius = 50.dp,
                                         tintColor = Color(0xFF0A0C10),
@@ -5128,14 +5132,13 @@ fun CameraScreen(
                                     )
                                     Box(
                                         modifier = Modifier
-                                            .sizeIn(minWidth = 31.dp, minHeight = 27.dp)
+                                            .size(32.dp)
                                             .clip(CircleShape)
                                             .background(chipBg)
                                             .clickable {
                                                 zoomRatio = z
                                                 updatePreviewSettings()
-                                            }
-                                            .padding(horizontal = 6.dp),
+                                            },
                                         contentAlignment = Alignment.Center
                                     ) {
                                         Text(
@@ -5143,14 +5146,15 @@ fun CameraScreen(
                                             color = if (isSelected) Color.Black else LightroomTokens.TextPrimary,
                                             fontSize = 10.sp,
                                             fontFamily = FontFamily.Monospace,
-                                            fontWeight = FontWeight.SemiBold
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1
                                         )
                                     }
                                 }
                             }
                         }
 
-                        // Sağ slot: Dinlenme hâlinde SADECE tek bir 36dp kristal Mod Araçları damlası (+ açıkken ★ Filtreler)
+                        // Sağ slot: Standart 38dp kristal Mod Araçları damlası (+ açıkken 38dp ★ Filtreler)
                         Row(
                             modifier = Modifier.weight(1f),
                             horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
@@ -5162,7 +5166,7 @@ fun CameraScreen(
                                 val strPresetsDropCd = stringResource(R.string.action_presets)
                                 Box(
                                     modifier = Modifier
-                                        .size(34.dp)
+                                        .size(LiquidGlassSizes.FloatingControlSize)
                                         .semantics { contentDescription = strPresetsDropCd }
                                         .liquidGlassButton(
                                             cornerRadius = 50.dp,
@@ -5179,7 +5183,7 @@ fun CameraScreen(
                                         ) { showPresetsListDialog = true },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    PresetStarIcon(tint = Color.White, modifier = Modifier.size(14.dp))
+                                    PresetStarIcon(tint = Color.White, modifier = Modifier.size(LiquidGlassSizes.StandardIconSize))
                                 }
                             }
 
@@ -5196,6 +5200,7 @@ fun CameraScreen(
                                 val (tag, color) = badgeInfo
                                 Box(
                                     modifier = Modifier
+                                        .height(LiquidGlassSizes.CompactPillHeight)
                                         .liquidGlassPanel(
                                             cornerRadius = 50.dp,
                                             tintColor = Color(0xFF0A0C10),
@@ -5204,7 +5209,8 @@ fun CameraScreen(
                                             blurRadius = 2.dp,
                                             refractStrength = 26.dp
                                         )
-                                        .padding(horizontal = 8.dp, vertical = 4.dp)
+                                        .padding(horizontal = 9.dp),
+                                    contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = tag,
@@ -5222,7 +5228,7 @@ fun CameraScreen(
                             Box(contentAlignment = Alignment.Center) {
                                 Box(
                                     modifier = Modifier
-                                        .size(36.dp)
+                                        .size(LiquidGlassSizes.FloatingControlSize)
                                         .semantics { contentDescription = strModeToolsCd }
                                         .liquidGlassButton(
                                             cornerRadius = 50.dp,
@@ -5257,9 +5263,9 @@ fun CameraScreen(
                                     contentAlignment = Alignment.Center
                                 ) {
                                     when (experienceMode) {
-                                        ExperienceMode.PRO -> LrSlidersEditIcon(tint = Color.White, modifier = Modifier.size(16.dp))
-                                        ExperienceMode.AESTHETIC -> PresetStarIcon(tint = Color.White, modifier = Modifier.size(15.dp))
-                                        ExperienceMode.COLOR_SWAP -> LrColorSwapIcon(tint = Color.White, modifier = Modifier.size(16.dp))
+                                        ExperienceMode.PRO -> LrSlidersEditIcon(tint = Color.White, modifier = Modifier.size(LiquidGlassSizes.StandardIconSize))
+                                        ExperienceMode.AESTHETIC -> PresetStarIcon(tint = Color.White, modifier = Modifier.size(LiquidGlassSizes.StandardIconSize))
+                                        ExperienceMode.COLOR_SWAP -> LrColorSwapIcon(tint = Color.White, modifier = Modifier.size(LiquidGlassSizes.StandardIconSize))
                                     }
                                 }
                                 if (hasVisibleLookChange && !showBottomToolsDeck) {
@@ -7055,7 +7061,7 @@ fun CameraScreen(
                 }
                 Box(
                     modifier = Modifier
-                        .size(62.dp)
+                        .size(LiquidGlassSizes.ShutterPrimarySize)
                         .semantics(mergeDescendants = true) {
                             role = Role.Button
                             contentDescription = strShutterDynamicCd
@@ -7090,19 +7096,26 @@ fun CameraScreen(
             }
 
             val renderGalleryButton: @Composable () -> Unit = {
+                val galleryInteraction = rememberLiquidInteractionSource()
                 Box(
                     modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .size(44.dp)
+                        .size(LiquidGlassSizes.ShutterOuterButtonSize)
                         .semantics(mergeDescendants = true) {
                             role = Role.Button
                             contentDescription = strGalleryCd
                         }
-                        .clip(CircleShape)
-                        .background(LightroomTokens.SubtleSurface)
-                        .border(1.dp, LightroomTokens.ButtonBorder, CircleShape)
+                        .liquidGlassButton(
+                            cornerRadius = 50.dp,
+                            selected = false,
+                            tintColor = Color(0xFF0A0C10),
+                            tintAlpha = 0.16f,
+                            interactionSource = galleryInteraction,
+                            shape = CircleShape
+                        )
                         .combinedClickable(
                             enabled = !isRecordingVideo && !isFinalizingVideo,
+                            interactionSource = galleryInteraction,
+                            indication = null,
                             role = Role.Button,
                             onClick = {
                                 if (lastCapturedIsVideo && lastCapturedUri != null) {
@@ -7313,7 +7326,7 @@ fun CameraScreen(
                 val videoBtnInteraction = rememberLiquidInteractionSource()
                 Row(
                     modifier = Modifier
-                        .minimumInteractiveComponentSize()
+                        .height(LiquidGlassSizes.CompactPillHeight)
                         .liquidGlassButton(
                             cornerRadius = 50.dp,
                             selected = isVideoMode,
@@ -7334,9 +7347,9 @@ fun CameraScreen(
                         ) {
                             switchCaptureMode(wantVideo = !isVideoMode)
                         }
-                        .padding(horizontal = 11.dp, vertical = 4.dp),
+                        .padding(horizontal = 12.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
                     Box(
                         modifier = Modifier

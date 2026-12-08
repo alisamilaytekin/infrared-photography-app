@@ -257,8 +257,8 @@ internal fun LightroomStudioBottomSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         LightroomSubSheetHeader(
                             title = stringResource(R.string.mode_color_swap_short),
@@ -326,8 +326,8 @@ internal fun LightroomStudioBottomSheet(
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 16.dp, vertical = 12.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                            .padding(horizontal = 14.dp, vertical = 8.dp),
+                        verticalArrangement = Arrangement.spacedBy(6.dp)
                     ) {
                         LightroomSubSheetHeader(
                             title = stringResource(R.string.raw_sub_curve),
@@ -366,8 +366,8 @@ internal fun LightroomStudioBottomSheet(
                     LazyRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 14.dp, vertical = 12.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         item(key = "lr_save_preset") {
@@ -393,7 +393,7 @@ internal fun LightroomStudioBottomSheet(
                             val presetInteraction = rememberLiquidInteractionSource()
                             Row(
                                 modifier = Modifier
-                                    .height(38.dp)
+                                    .height(32.dp)
                                     .liquidGlassButton(
                                         cornerRadius = 50.dp,
                                         selected = isSel,
@@ -406,20 +406,20 @@ internal fun LightroomStudioBottomSheet(
                                         interactionSource = presetInteraction,
                                         indication = null
                                     ) { onApplyPreset(preset) }
-                                    .padding(horizontal = 13.dp),
+                                    .padding(horizontal = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(8.dp)
+                                        .size(7.5.dp)
                                         .clip(CircleShape)
                                         .background(dotC)
                                 )
                                 Text(
                                     text = preset.name,
                                     color = LightroomTokens.TextPrimary,
-                                    fontSize = 12.sp,
+                                    fontSize = 11.5.sp,
                                     fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
                                     maxLines = 1
                                 )
@@ -427,19 +427,19 @@ internal fun LightroomStudioBottomSheet(
                                     Text(
                                         text = strBadgeSwap,
                                         color = if (isSel) Color.White.copy(alpha = 0.85f) else LightroomTokens.TextSecondary,
-                                        fontSize = 10.sp,
+                                        fontSize = 9.5.sp,
                                         fontFamily = FontFamily.Monospace
                                     )
                                 }
                                 if (!preset.isBuiltIn) {
                                     Box(
                                         modifier = Modifier
-                                            .size(20.dp)
+                                            .size(18.dp)
                                             .clip(CircleShape)
                                             .clickable { onDeleteCustomPreset(preset) },
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        LrCloseXIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(11.dp))
+                                        LrCloseXIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(10.dp))
                                     }
                                 }
                             }
@@ -468,22 +468,16 @@ internal fun LightroomStudioBottomSheet(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(max = 228.dp)
+                                        .heightIn(max = 210.dp)
                                         .verticalScroll(rememberScrollState())
-                                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
                                         verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.SpaceBetween
+                                        horizontalArrangement = Arrangement.End
                                     ) {
-                                        Text(
-                                            text = stringResource(R.string.raw_sub_light),
-                                            color = LightroomTokens.TextSecondary,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Medium
-                                        )
                                         LightroomActionButton(
                                             label = stringResource(R.string.raw_sub_curve),
                                             selected = lg.toneCurve.isModified,
@@ -573,15 +567,15 @@ internal fun LightroomStudioBottomSheet(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(max = 228.dp)
+                                        .heightIn(max = 210.dp)
                                         .verticalScroll(rememberScrollState())
-                                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                                    verticalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     // Top action row: [B&W] [Grading] [Color Mix]
                                     Row(
                                         modifier = Modifier.fillMaxWidth(),
-                                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
                                     ) {
                                         LightroomActionButton(
                                             label = stringResource(R.string.color_table_desaturate),
@@ -712,7 +706,7 @@ internal fun LightroomStudioBottomSheet(
                                 Box(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 10.dp)
+                                        .padding(horizontal = 14.dp, vertical = 7.dp)
                                 ) {
                                     FilmFxAndLutDeckSection(
                                         lookGrade = editConfig.lookGrade,
@@ -739,8 +733,8 @@ internal fun LightroomStudioBottomSheet(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 16.dp, vertical = 10.dp),
-                                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     LightroomSlider(
                                         label = stringResource(R.string.slider_sharpness),
@@ -1002,8 +996,8 @@ private fun LightroomColorMixSubSheet(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         LightroomSubSheetHeader(
             title = stringResource(R.string.color_mode_bands),
@@ -1015,7 +1009,7 @@ private fun LightroomColorMixSubSheet(
                 Text(
                     text = stringResource(R.string.action_multi_select),
                     color = if (isMultiBandMode) LightroomTokens.TextPrimary else LightroomTokens.TextSecondary,
-                    fontSize = 11.sp,
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.Medium,
                     modifier = Modifier
                         .liquidGlassButton(
@@ -1035,14 +1029,14 @@ private fun LightroomColorMixSubSheet(
                             if (!next) onSelectedBandsChange(setOf(primaryBand))
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         }
-                        .padding(horizontal = 11.dp, vertical = 7.dp)
+                        .padding(horizontal = 9.dp, vertical = 5.dp)
                 )
                 if (selectedModified || editConfig.colorBands.hasBandModification) {
                     val resetInteraction = rememberLiquidInteractionSource()
                     Text(
                         text = stringResource(R.string.action_reset),
                         color = LightroomTokens.TextSecondary,
-                        fontSize = 11.sp,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.Medium,
                         modifier = Modifier
                             .liquidGlassButton(
@@ -1067,7 +1061,7 @@ private fun LightroomColorMixSubSheet(
                                 )
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             }
-                            .padding(horizontal = 11.dp, vertical = 7.dp)
+                            .padding(horizontal = 9.dp, vertical = 5.dp)
                     )
                 }
             }
@@ -1093,7 +1087,7 @@ private fun LightroomColorMixSubSheet(
                     color = band.swatchColor,
                     selected = isSel,
                     hasModification = isMod,
-                    size = 26.dp,
+                    size = 24.dp,
                     contentDescription = bandDesc,
                     onClick = {
                         if (isMultiBandMode) {
@@ -1242,8 +1236,8 @@ private fun LightroomColorGradingSubSheet(
     Column(
         modifier = Modifier
             .fillMaxWidth()
-            .padding(horizontal = 16.dp, vertical = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+            .padding(horizontal = 14.dp, vertical = 8.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         LightroomSubSheetHeader(
             title = stringResource(R.string.raw_sub_grade),

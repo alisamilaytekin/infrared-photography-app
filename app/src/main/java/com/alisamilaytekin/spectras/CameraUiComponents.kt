@@ -1044,7 +1044,7 @@ internal fun ActionPillButton(
 
     Box(
         modifier = modifier
-            .sizeIn(minHeight = 34.dp)
+            .sizeIn(minHeight = 29.dp)
             .alpha(if (enabled) 1f else 0.42f)
             .liquidGlassButton(
                 cornerRadius = 50.dp,
@@ -1060,7 +1060,7 @@ internal fun ActionPillButton(
                 indication = null,
                 onClick = onClick
             )
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .padding(horizontal = 8.dp, vertical = 4.dp),
         contentAlignment = Alignment.Center
     ) {
         Row(
@@ -1070,12 +1070,12 @@ internal fun ActionPillButton(
         ) {
             if (leadingIcon != null) {
                 leadingIcon(contentColor)
-                Spacer(modifier = Modifier.width(5.dp))
+                Spacer(modifier = Modifier.width(4.dp))
             }
             Text(
                 text = label,
                 color = contentColor,
-                fontSize = 11.sp,
+                fontSize = 10.5.sp,
                 fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
@@ -1098,7 +1098,7 @@ internal fun TabChip(
 
     Box(
         modifier = modifier
-            .height(42.dp)
+            .height(38.dp)
             .liquidGlassButton(
                 cornerRadius = 18.dp,
                 selected = selected,

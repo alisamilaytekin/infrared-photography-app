@@ -43,7 +43,6 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -182,12 +181,13 @@ private fun getContinuousColorTableBitmap(): ImageBitmap {
 internal fun ContinuousColorTablePad(
     targetedColor: TargetedColorConfig,
     enabled: Boolean = true,
-    padHeight: Dp = 92.dp,
+    padHeight: Dp = 74.dp,
     showQuickSwatches: Boolean = true,
     onDraggingChange: (Boolean) -> Unit = {},
     onUserInteract: () -> Unit = {},
     onToggleColorPop: (() -> Unit)? = null,
     onResetAll: (() -> Unit)? = null,
+    trailingAction: (@Composable () -> Unit)? = null,
     onColorTransformChange: (deltaHue: Float, deltaSat: Float, deltaLum: Float) -> Unit,
     modifier: Modifier = Modifier
 ) {
@@ -230,19 +230,19 @@ internal fun ContinuousColorTablePad(
 
     var isLargePad by remember { mutableStateOf(false) }
     val animatedPadHeight by animateDpAsState(
-        targetValue = if (isLargePad) maxOf(padHeight * 2.35f, 216.dp) else padHeight,
+        targetValue = if (isLargePad) maxOf(padHeight * 2.35f, 196.dp) else padHeight,
         animationSpec = SpectraMotion.panelSizeSpring(),
         label = "colorTablePadH"
     )
     val thumbRadiusDp by animateDpAsState(
-        targetValue = if (isDragging) 14.dp else 10.dp,
+        targetValue = if (isDragging) 13.dp else 9.5.dp,
         animationSpec = SpectraMotion.pressScaleSpring(),
         label = "colorTableThumbR"
     )
 
     Column(
         modifier = modifier.fillMaxWidth(),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Box(
             modifier = Modifier
@@ -351,14 +351,16 @@ internal fun ContinuousColorTablePad(
 
         if (showQuickSwatches) {
             val tableContext = LocalContext.current
+            val expandCd = stringResource(if (isLargePad) R.string.zones_collapse else R.string.zones_expand)
+            val resetCd = stringResource(R.string.action_reset_band)
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 LazyRow(
                     modifier = Modifier.weight(1f),
-                    horizontalArrangement = Arrangement.spacedBy(7.dp),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     // Tek tık Color Pop / Tek Renk (seçili renk canlı kalır, arka plan dramatik S&B olur!)
@@ -366,7 +368,6 @@ internal fun ContinuousColorTablePad(
                         item(key = "sw_color_pop") {
                             Row(
                                 modifier = Modifier
-                                    .minimumInteractiveComponentSize()
                                     .height(26.dp)
                                     .clip(RoundedCornerShape(50))
                                     .background(
@@ -381,13 +382,13 @@ internal fun ContinuousColorTablePad(
                                         onToggleColorPop()
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     }
-                                    .padding(horizontal = 9.dp),
+                                    .padding(horizontal = 8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(7.dp)
+                                        .size(6.5.dp)
                                         .clip(CircleShape)
                                         .background(if (isColorPop) Color.White else thumbColor)
                                 )
@@ -408,12 +409,11 @@ internal fun ContinuousColorTablePad(
                         val swatchDesc = stringResource(R.string.cd_color_band_fmt, getHueName(tableContext, swatch.targetHue))
                         Box(
                             modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .size(if (isSelected) 24.dp else 21.dp)
+                                .size(if (isSelected) 22.dp else 19.dp)
                                 .clip(CircleShape)
                                 .background(swatch.displayColor)
                                 .border(
-                                    width = if (isSelected) 2.2.dp else 0.8.dp,
+                                    width = if (isSelected) 2.dp else 0.8.dp,
                                     color = if (isSelected) Color.White else Color.White.copy(alpha = 0.35f),
                                     shape = CircleShape
                                 )
@@ -434,7 +434,6 @@ internal fun ContinuousColorTablePad(
                     item(key = "sw_bw") {
                         Box(
                             modifier = Modifier
-                                .minimumInteractiveComponentSize()
                                 .height(26.dp)
                                 .clip(RoundedCornerShape(50))
                                 .background(
@@ -453,7 +452,7 @@ internal fun ContinuousColorTablePad(
                                     }
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
-                                .padding(horizontal = 9.dp),
+                                .padding(horizontal = 8.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
@@ -466,52 +465,54 @@ internal fun ContinuousColorTablePad(
                     }
                 }
 
+                // Optional inline mode switch (e.g. Fine-Tune HSL sliders icon)
+                trailingAction?.invoke()
+
+                // Compact icon-only expand/collapse pad toggle
                 Box(
                     modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .height(26.dp)
-                        .clip(RoundedCornerShape(50))
+                        .size(26.dp)
+                        .clip(CircleShape)
                         .background(
-                            if (isLargePad) LightroomTokens.AccentBlue.copy(alpha = 0.28f)
+                            if (isLargePad) LightroomTokens.AccentBlue.copy(alpha = 0.32f)
                             else LightroomTokens.ElevatedSurface
                         )
                         .border(
                             width = 0.7.dp,
                             color = if (isLargePad) LightroomTokens.AccentBlue else Color.White.copy(alpha = 0.16f),
-                            shape = RoundedCornerShape(50)
+                            shape = CircleShape
                         )
                         .semantics {
                             role = Role.Button
                             selected = isLargePad
+                            contentDescription = expandCd
                         }
                         .clickable(enabled = enabled, role = Role.Button) {
                             onUserInteract()
                             isLargePad = !isLargePad
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                        .padding(horizontal = 8.dp),
+                        },
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(
-                        text = stringResource(if (isLargePad) R.string.zones_collapse else R.string.zones_expand),
-                        color = if (isLargePad) Color.White else LightroomTokens.TextSecondary,
-                        fontSize = 10.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        maxLines = 1
+                    LrExpandIcon(
+                        expanded = isLargePad,
+                        tint = if (isLargePad) Color.White else LightroomTokens.TextSecondary,
+                        modifier = Modifier.size(13.dp)
                     )
                 }
 
-                // Hızlı sıfırlama (orijinal renge dön — çerçevesiz sade metin)
+                // Compact icon-only reset (shown only when modified)
                 val isChanged = isColorPop || abs(targetedColor.deltaHue) > 1f || abs(targetedColor.deltaSat) > 0.02f || abs(targetedColor.deltaLum) > 0.02f
                 if (isChanged) {
-                    Text(
-                        text = stringResource(R.string.action_reset_band),
-                        color = LightroomTokens.Destructive,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
+                    Box(
                         modifier = Modifier
-                            .minimumInteractiveComponentSize()
+                            .size(26.dp)
+                            .clip(CircleShape)
+                            .background(LightroomTokens.Destructive.copy(alpha = 0.16f))
+                            .semantics {
+                                role = Role.Button
+                                contentDescription = resetCd
+                            }
                             .clickable(enabled = enabled, role = Role.Button) {
                                 onUserInteract()
                                 if (onResetAll != null) {
@@ -520,9 +521,14 @@ internal fun ContinuousColorTablePad(
                                     onColorTransformChange(0f, 0f, 0f)
                                 }
                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            }
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                    )
+                            },
+                        contentAlignment = Alignment.Center
+                    ) {
+                        LrUndoIcon(
+                            tint = LightroomTokens.Destructive,
+                            modifier = Modifier.size(13.dp)
+                        )
+                    }
                 }
             }
         }
@@ -579,7 +585,7 @@ internal fun ColorSwapCameraDeck(
             modifier = Modifier
                 .fillMaxWidth()
                 .liquidGlassPanel(
-                    cornerRadius = 24.dp,
+                    cornerRadius = 22.dp,
                     tintColor = Color(0xFF0A0C10),
                     tintAlpha = 0.18f,
                     visibility = deckBgAlpha,
@@ -587,7 +593,7 @@ internal fun ColorSwapCameraDeck(
                     blurRadius = 3.5.dp,
                     refractStrength = 32.dp
                 )
-                .padding(horizontal = 12.dp, vertical = 9.dp)
+                .padding(horizontal = 10.dp, vertical = 7.dp)
         ) {
             LightroomColorSwapWorkbench(
                 targetedColor = targetedColor,

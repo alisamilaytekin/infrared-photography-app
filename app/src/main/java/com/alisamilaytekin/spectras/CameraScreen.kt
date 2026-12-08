@@ -5600,7 +5600,7 @@ fun CameraScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .liquidGlassPanel(
-                                        cornerRadius = 24.dp,
+                                        cornerRadius = 22.dp,
                                         tintColor = Color(0xFF0A0C10),
                                         tintAlpha = 0.18f,
                                         visibility = deckBgAlpha,
@@ -5608,8 +5608,8 @@ fun CameraScreen(
                                         blurRadius = 3.5.dp,
                                         refractStrength = 32.dp
                                     )
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 val hasActiveFilter = selectedAestheticPreset.name != "Natural"
                                 val hasAeRange = aeRange.upper > aeRange.lower
@@ -5864,7 +5864,7 @@ fun CameraScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .liquidGlassPanel(
-                                        cornerRadius = if (isDeckCollapsed) 28.dp else 24.dp,
+                                        cornerRadius = if (isDeckCollapsed) 26.dp else 22.dp,
                                         tintColor = Color(0xFF0A0C10),
                                         tintAlpha = 0.18f,
                                         visibility = deckBgAlpha,
@@ -5872,8 +5872,8 @@ fun CameraScreen(
                                         blurRadius = 3.5.dp,
                                         refractStrength = 32.dp
                                     )
-                                    .padding(horizontal = 10.dp, vertical = 7.dp),
-                                verticalArrangement = Arrangement.spacedBy(5.dp)
+                                    .padding(horizontal = 10.dp, vertical = 6.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp)
                             ) {
                                 AnimatedContent(
                                     targetState = proDeckRoute,
@@ -5917,7 +5917,7 @@ fun CameraScreen(
                                     if (route.depth > 0) {
                                         Column(
                                             modifier = Modifier.fillMaxWidth(),
-                                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                                            verticalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
                                         if (!routeInColorChooser) {
                                             Row(
@@ -5930,6 +5930,7 @@ fun CameraScreen(
                                                 val backInteraction = rememberLiquidInteractionSource()
                                                 Row(
                                                     modifier = Modifier
+                                                        .height(26.dp)
                                                         .liquidGlassButton(
                                                             cornerRadius = 50.dp,
                                                             selected = false,
@@ -5952,15 +5953,15 @@ fun CameraScreen(
                                                                 isExposureBoxPicking = false
                                                             }
                                                         }
-                                                        .padding(horizontal = 10.dp, vertical = 4.5.dp),
+                                                        .padding(horizontal = 8.dp),
                                                     verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
                                                 ) {
-                                                    LrBackIcon(tint = LightroomTokens.TextPrimary, modifier = Modifier.size(14.dp))
+                                                    LrBackIcon(tint = LightroomTokens.TextPrimary, modifier = Modifier.size(13.dp))
                                                     Text(
                                                         text = activeSubMenuTitle,
                                                         color = LightroomTokens.TextPrimary,
-                                                        fontSize = 11.5.sp,
+                                                        fontSize = 11.sp,
                                                         fontWeight = FontWeight.SemiBold,
                                                         maxLines = 1
                                                     )
@@ -5969,6 +5970,7 @@ fun CameraScreen(
                                                     val doneInteraction = rememberLiquidInteractionSource()
                                                     Box(
                                                         modifier = Modifier
+                                                            .height(26.dp)
                                                             .liquidGlassButton(
                                                                 cornerRadius = 50.dp,
                                                                 selected = true,
@@ -5984,13 +5986,13 @@ fun CameraScreen(
                                                                 isDeckCollapsed = true
                                                                 isColorPipetteActive = false
                                                             }
-                                                            .padding(horizontal = 12.dp, vertical = 4.5.dp),
+                                                            .padding(horizontal = 10.dp),
                                                         contentAlignment = Alignment.Center
                                                     ) {
                                                         Text(
                                                             text = stringResource(R.string.lr_action_done),
                                                             color = Color.White,
-                                                            fontSize = 11.sp,
+                                                            fontSize = 10.5.sp,
                                                             fontWeight = FontWeight.SemiBold
                                                         )
                                                     }
@@ -6241,7 +6243,7 @@ fun CameraScreen(
                                             val colorBackInteraction = rememberLiquidInteractionSource()
                                             Box(
                                                 modifier = Modifier
-                                                    .size(34.dp)
+                                                    .size(30.dp)
                                                     .liquidGlassButton(
                                                         cornerRadius = 50.dp,
                                                         selected = false,
@@ -6260,7 +6262,7 @@ fun CameraScreen(
                                                     },
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                LrBackIcon(tint = LightroomTokens.TextPrimary, modifier = Modifier.size(16.dp))
+                                                LrBackIcon(tint = LightroomTokens.TextPrimary, modifier = Modifier.size(15.dp))
                                             }
 
                                             val colorEntries = listOf(
@@ -6279,7 +6281,7 @@ fun CameraScreen(
                                                     Box(
                                                         modifier = Modifier
                                                             .weight(1f)
-                                                            .height(34.dp)
+                                                            .height(30.dp)
                                                             .liquidGlassButton(
                                                                 cornerRadius = 50.dp,
                                                                 selected = false,

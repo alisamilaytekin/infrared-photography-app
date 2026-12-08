@@ -206,7 +206,7 @@ internal fun LightroomSlider(
         modifier = modifier
             .fillMaxWidth()
             .alpha((if (enabled) 1f else 0.42f) * siblingAlpha),
-        verticalArrangement = Arrangement.spacedBy(2.dp)
+        verticalArrangement = Arrangement.spacedBy(0.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -220,14 +220,14 @@ internal fun LightroomSlider(
                         onReset()
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
-                    .padding(vertical = 2.dp),
+                    .padding(vertical = 1.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 Text(
                     text = label,
                     color = LightroomTokens.TextPrimary,
-                    fontSize = 13.sp,
+                    fontSize = 12.sp,
                     fontWeight = if (isModified || isThisDragging) FontWeight.SemiBold else FontWeight.Normal,
                     style = TextStyle(shadow = textShadow),
                     maxLines = 1,
@@ -236,7 +236,7 @@ internal fun LightroomSlider(
                 if (isModified) {
                     Box(
                         modifier = Modifier
-                            .size(5.dp)
+                            .size(4.5.dp)
                             .clip(CircleShape)
                             .background(LightroomTokens.AccentBlue)
                     )
@@ -251,20 +251,20 @@ internal fun LightroomSlider(
                         onReset()
                         haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                     }
-                    .padding(horizontal = 2.dp, vertical = 1.dp)
+                    .padding(horizontal = 2.dp, vertical = 0.dp)
             ) {
                 Text(
                     text = valueText,
                     color = LightroomTokens.TextPrimary,
-                    fontSize = 12.5.sp,
+                    fontSize = 11.5.sp,
                     fontWeight = FontWeight.Medium,
                     fontFamily = FontFamily.Monospace,
                     style = TextStyle(shadow = textShadow)
                 )
-                Spacer(modifier = Modifier.height(2.dp))
+                Spacer(modifier = Modifier.height(1.dp))
                 Box(
                     modifier = Modifier
-                        .width(22.dp)
+                        .width(18.dp)
                         .height(1.5.dp)
                         .background(
                             if (isModified || isThisDragging) LightroomTokens.AccentBlue
@@ -277,8 +277,7 @@ internal fun LightroomSlider(
         Box(
             modifier = Modifier
                 .fillMaxWidth()
-                .minimumInteractiveComponentSize()
-                .height(34.dp)
+                .height(26.dp)
                 .semantics {
                     contentDescription = label
                     stateDescription = valueText
@@ -440,7 +439,6 @@ internal fun <T> LightroomUnderlineTabBar(
                 Column(
                     modifier = Modifier
                         .weight(1f)
-                        .minimumInteractiveComponentSize()
                         .semantics {
                             role = Role.Tab
                             this.selected = isSel
@@ -449,18 +447,18 @@ internal fun <T> LightroomUnderlineTabBar(
                             onSelect(key)
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         }
-                        .padding(top = 6.dp),
+                        .padding(top = 3.dp),
                     horizontalAlignment = Alignment.CenterHorizontally
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.padding(horizontal = 4.dp)
+                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                        modifier = Modifier.padding(horizontal = 3.dp)
                     ) {
                         Text(
                             text = label,
                             color = if (isSel) LightroomTokens.TextPrimary else LightroomTokens.TextSecondary,
-                            fontSize = 11.5.sp,
+                            fontSize = 11.sp,
                             fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1,
                             softWrap = false,
@@ -469,16 +467,16 @@ internal fun <T> LightroomUnderlineTabBar(
                         if (isModified && !isSel) {
                             Box(
                                 modifier = Modifier
-                                    .size(4.5.dp)
+                                    .size(4.dp)
                                     .clip(CircleShape)
                                     .background(LightroomTokens.ModifiedDot)
                             )
                         }
                     }
-                    Spacer(modifier = Modifier.height(6.dp))
+                    Spacer(modifier = Modifier.height(4.dp))
                     Box(
                         modifier = Modifier
-                            .fillMaxWidth(0.72f)
+                            .fillMaxWidth(0.68f)
                             .height(2.dp)
                             .background(if (isSel) LightroomTokens.AccentBlue else Color.Transparent)
                     )
@@ -510,14 +508,14 @@ internal fun LightroomSubSheetHeader(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .padding(vertical = 2.dp),
+            .padding(vertical = 1.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
         Text(
             text = title,
             color = LightroomTokens.TextPrimary,
-            fontSize = 15.sp,
+            fontSize = 13.5.sp,
             fontWeight = FontWeight.SemiBold,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis,
@@ -527,13 +525,12 @@ internal fun LightroomSubSheetHeader(
         )
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             trailingActions()
             Box(
                 modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .height(34.dp)
+                    .height(28.dp)
                     .liquidGlassButton(
                         cornerRadius = 50.dp,
                         selected = true,
@@ -550,15 +547,15 @@ internal fun LightroomSubSheetHeader(
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         onDone()
                     }
-                    .padding(horizontal = 15.dp),
+                    .padding(horizontal = 12.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = doneLabel.uppercase(),
                     color = LightroomTokens.TextPrimary,
-                    fontSize = 11.5.sp,
+                    fontSize = 10.5.sp,
                     fontWeight = FontWeight.Bold,
-                    letterSpacing = 0.6.sp
+                    letterSpacing = 0.5.sp
                 )
             }
         }
@@ -583,8 +580,7 @@ internal fun LightroomActionButton(
     val fg = LightroomTokens.TextPrimary
     Row(
         modifier = modifier
-            .minimumInteractiveComponentSize()
-            .height(36.dp)
+            .height(30.dp)
             .alpha(if (enabled) 1f else 0.42f)
             .liquidGlassButton(
                 cornerRadius = 50.dp,
@@ -607,9 +603,9 @@ internal fun LightroomActionButton(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
-            .padding(horizontal = 14.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally)
+        horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally)
     ) {
         if (leadingIcon != null) {
             leadingIcon(fg)
@@ -617,7 +613,7 @@ internal fun LightroomActionButton(
         Text(
             text = label,
             color = fg,
-            fontSize = 12.sp,
+            fontSize = 11.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
             softWrap = false,
@@ -1124,6 +1120,36 @@ internal fun LrPlayPauseIcon(isPlaying: Boolean, tint: Color, modifier: Modifier
                 close()
             }
             drawPath(tri, tint)
+        }
+    }
+}
+
+@Composable
+internal fun LrExpandIcon(expanded: Boolean, tint: Color, modifier: Modifier = Modifier.size(14.dp), contentDescription: String? = null) {
+    val semMod = if (contentDescription != null) modifier.semantics { this.contentDescription = contentDescription } else modifier
+    Canvas(modifier = semMod) {
+        val w = size.width
+        val h = size.height
+        val sw = 1.65.dp.toPx()
+        val cap = StrokeCap.Round
+        if (!expanded) {
+            // Outward diagonal arrows (expand)
+            drawLine(tint, Offset(w * 0.56f, h * 0.44f), Offset(w * 0.84f, h * 0.16f), strokeWidth = sw, cap = cap)
+            drawLine(tint, Offset(w * 0.60f, h * 0.16f), Offset(w * 0.84f, h * 0.16f), strokeWidth = sw, cap = cap)
+            drawLine(tint, Offset(w * 0.84f, h * 0.40f), Offset(w * 0.84f, h * 0.16f), strokeWidth = sw, cap = cap)
+
+            drawLine(tint, Offset(w * 0.44f, h * 0.56f), Offset(w * 0.16f, h * 0.84f), strokeWidth = sw, cap = cap)
+            drawLine(tint, Offset(w * 0.40f, h * 0.84f), Offset(w * 0.16f, h * 0.84f), strokeWidth = sw, cap = cap)
+            drawLine(tint, Offset(w * 0.16f, h * 0.60f), Offset(w * 0.16f, h * 0.84f), strokeWidth = sw, cap = cap)
+        } else {
+            // Inward diagonal arrows (collapse)
+            drawLine(tint, Offset(w * 0.84f, h * 0.16f), Offset(w * 0.56f, h * 0.44f), strokeWidth = sw, cap = cap)
+            drawLine(tint, Offset(w * 0.56f, h * 0.22f), Offset(w * 0.56f, h * 0.44f), strokeWidth = sw, cap = cap)
+            drawLine(tint, Offset(w * 0.78f, h * 0.44f), Offset(w * 0.56f, h * 0.44f), strokeWidth = sw, cap = cap)
+
+            drawLine(tint, Offset(w * 0.16f, h * 0.84f), Offset(w * 0.44f, h * 0.56f), strokeWidth = sw, cap = cap)
+            drawLine(tint, Offset(w * 0.44f, h * 0.78f), Offset(w * 0.44f, h * 0.56f), strokeWidth = sw, cap = cap)
+            drawLine(tint, Offset(w * 0.22f, h * 0.56f), Offset(w * 0.44f, h * 0.56f), strokeWidth = sw, cap = cap)
         }
     }
 }

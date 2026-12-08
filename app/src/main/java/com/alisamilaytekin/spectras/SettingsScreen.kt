@@ -1074,13 +1074,15 @@ internal fun CameraSettingsDialog(
                         val diagExtra = if (cameraDiagSummary.isNotBlank()) {
                             "${Build.MANUFACTURER} ${Build.MODEL} | $cameraDiagSummary"
                         } else null
+                        val diagChooserTitle = resources.getString(R.string.settings_share_diagnostics_chooser)
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
                                 .clip(RoundedCornerShape(10.dp))
                                 .background(IrPalette.IrCyan.copy(alpha = 0.10f))
                                 .border(0.8.dp, IrPalette.IrCyan.copy(alpha = 0.35f), RoundedCornerShape(10.dp))
-                                .clickable {
+                                .clickable(role = Role.Button) {
                                     try {
                                         val reportFile = SpectraLog.createShareableDiagnosticsFile(context, diagExtra)
                                         val reportUri = FileProvider.getUriForFile(
@@ -1088,16 +1090,27 @@ internal fun CameraSettingsDialog(
                                             "${context.packageName}.fileprovider",
                                             reportFile
                                         )
+                                        val subject = "SpectraS Diagnostics — ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})"
+                                        val bodyText = buildString {
+                                            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE}, API ${Build.VERSION.SDK_INT})")
+                                            if (!diagExtra.isNullOrBlank()) {
+                                                appendLine("Camera HAL: $diagExtra")
+                                            }
+                                            appendLine()
+                                            appendLine("Attached: spectras-diagnostics-share.txt")
+                                        }
                                         val shareIntent = Intent(Intent.ACTION_SEND).apply {
                                             type = "text/plain"
-                                            putExtra(Intent.EXTRA_SUBJECT, resources.getString(R.string.settings_share_diagnostics_chooser))
+                                            putExtra(Intent.EXTRA_EMAIL, arrayOf("alisamilaytekin@gmail.com"))
+                                            putExtra(Intent.EXTRA_SUBJECT, subject)
+                                            putExtra(Intent.EXTRA_TEXT, bodyText)
                                             putExtra(Intent.EXTRA_STREAM, reportUri)
                                             addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                                         }
                                         context.startActivity(
                                             Intent.createChooser(
                                                 shareIntent,
-                                                resources.getString(R.string.settings_share_diagnostics_chooser)
+                                                diagChooserTitle
                                             )
                                         )
                                     } catch (t: Throwable) {

@@ -117,8 +117,8 @@
       <div class="card">
         <span class="pill">100% On-Device · Zero Data Collection</span>
         <h2>1. Overview</h2>
-        <p><strong>SpectraS</strong> (package <code>com.alisamilaytekin.spectras</code>) is an offline infrared &amp; pro color-grading RAW camera and photo editor application. Your privacy is fundamental: SpectraS processes every camera frame, RAW (DNG) capture, and edited photograph <strong>strictly on your device</strong>.</p>
-        <p><strong>Effective Date:</strong> November 24, 2026</p>
+        <p><strong>SpectraS</strong> (package <code>com.alisamilaytekin.spectras</code>) is an offline live color-changer, infrared &amp; pro color-grading RAW camera, video recorder, and Photo &amp; Video Studio application. Your privacy is fundamental: SpectraS processes every camera frame, RAW (DNG) capture, live video recording, and edited photo or video <strong>strictly on your device</strong>.</p>
+        <p><strong>Effective Date:</strong> December 13, 2026</p>
       </div>
 
       <div class="card">
@@ -126,22 +126,24 @@
         <p><strong>We do not collect, transmit, store, sell, or share any personal data.</strong></p>
         <ul>
           <li>SpectraS does not require account registration or sign-in.</li>
-          <li>SpectraS does not request internet permission and does not upload photos, EXIF metadata, analytics, or crash logs to any server.</li>
-          <li>Custom color presets and app preferences are stored solely in your device's local private storage (<code>SharedPreferences</code>).</li>
+          <li>SpectraS does not request internet permission and does not upload photos, videos, EXIF metadata, audio, analytics, or crash logs to any server.</li>
+          <li>Custom color presets, imported 3D LUT metadata, and app preferences are stored solely in your device's local private storage (<code>SharedPreferences</code>).</li>
+          <li><strong>Optional User-Initiated Diagnostics Sharing:</strong> If you explicitly tap <em>Share Diagnostics</em> in Settings, Android's system share sheet generates a local text report containing device model, Android version, and camera HAL logs that is sent only if and where you choose to share it.</li>
         </ul>
       </div>
 
       <div class="card">
         <h2>3. Device Permissions</h2>
         <ul>
-          <li><strong>Camera (<code>CAMERA</code>):</strong> Used exclusively to display the live camera preview and capture JPEG and RAW (DNG) photographs when you press the shutter button.</li>
-          <li><strong>Storage on Android 5–9 (<code>WRITE_EXTERNAL_STORAGE</code>):</strong> Used only on legacy Android versions (API 28 and below) to save captured and edited photos into your <code>DCIM/SpectraS</code> folder. On Android 10 and newer, SpectraS uses Android Scoped Storage (<code>MediaStore</code>) and the system Photo Picker without broad storage access.</li>
+          <li><strong>Camera (<code>CAMERA</code>):</strong> Used exclusively to display the live camera preview and capture JPEG, RAW (DNG), and video files when initiated by you.</li>
+          <li><strong>Microphone (<code>RECORD_AUDIO</code>):</strong> Requested only when you start live video recording, used exclusively to capture audio into your local MP4 video file saved to <code>DCIM/SpectraS</code>, and never recorded in the background, streamed, or transmitted anywhere.</li>
+          <li><strong>Storage on Android 7–9 (<code>WRITE_EXTERNAL_STORAGE</code>, <code>maxSdkVersion=28</code>):</strong> Used only on legacy Android versions (API 24–28) to save captured and edited photos or videos into your <code>DCIM/SpectraS</code> folder. On Android 10 and newer, SpectraS uses Android Scoped Storage (<code>MediaStore</code>) and the system Photo Picker without broad storage access.</li>
         </ul>
       </div>
 
       <div class="card">
         <h2>4. Third-Party Services</h2>
-        <p>The current version of SpectraS contains no third-party advertising SDKs, tracking pixels, or remote analytics libraries. If optional services (such as Google Play Billing or Google AdMob) are introduced in a future update, this Privacy Policy will be updated transparently beforehand.</p>
+        <p>The current version of SpectraS contains no third-party advertising SDKs, tracking pixels, or remote analytics libraries. SpectraS includes the official <strong>Google Play In-App Review API</strong> (<code>com.google.android.play:review-ktx</code>) so users on devices with Google Play Services can optionally rate the app via Google Play; any interaction with the Google Play prompt is governed by Google's Privacy Policy and safely skipped on devices without Google Play Services. If optional services (such as Google Play Billing) are introduced in a future update, this Privacy Policy will be updated transparently beforehand.</p>
       </div>
 
       <div class="card">
@@ -156,8 +158,8 @@
       <div class="card">
         <span class="pill">%100 Cihaz İçi İşleme · Sıfır Veri Toplama</span>
         <h2>1. Genel Bakış</h2>
-        <p><strong>SpectraS</strong> (paket adı: <code>com.alisamilaytekin.spectras</code>), tamamen çevrimdışı çalışan profesyonel bir kızılötesi / canlı renk derecelendirme RAW kamera ve fotoğraf düzenleme stüdyosudur. Tüm kamera görüntüleri, RAW (DNG) çekimleri ve fotoğraf düzenlemeleri <strong>yalnızca kendi cihazınızda</strong> işlenir.</p>
-        <p><strong>Yürürlük Tarihi:</strong> 24 Kasım 2026</p>
+        <p><strong>SpectraS</strong> (paket adı: <code>com.alisamilaytekin.spectras</code>), tamamen çevrimdışı çalışan canlı renk değiştirme, kızılötesi / profesyonel renk derecelendirme RAW kamera, video kayıt ve Fotoğraf &amp; Video Stüdyosu uygulamasıdır. Tüm kamera görüntüleri, RAW (DNG) çekimleri, video kayıtları ve düzenlemeler <strong>yalnızca kendi cihazınızda</strong> işlenir.</p>
+        <p><strong>Yürürlük Tarihi:</strong> 13 Aralık 2026</p>
       </div>
 
       <div class="card">
@@ -165,27 +167,29 @@
         <p><strong>Hiçbir kişisel verinizi toplamaz, sunuculara aktarmaz, saklamaz veya üçüncü taraflarla paylaşmayız.</strong></p>
         <ul>
           <li>SpectraS hesap oluşturma veya oturum açma gerektirmez.</li>
-          <li>Uygulama internet izni istemez; fotoğraflarınız, EXIF bilgileriniz veya kullanım istatistikleriniz cihaz dışına çıkmaz.</li>
+          <li>Uygulama internet izni istemez; fotoğraflarınız, videolarınız, ses kayıtlarınız, EXIF bilgileriniz veya kullanım/çökme istatistikleriniz cihaz dışına çıkmaz.</li>
           <li>Kaydettiğiniz özel renk ön ayarları ve tercihler yalnızca telefonunuzun yerel hafızasında saklanır.</li>
+          <li><strong>İsteğe Bağlı Tanılama Paylaşımı:</strong> Ayarlar menüsünde yalnızca siz açıkça <em>Tanılama Paylaş</em> seçeneğine dokunduğunuzda cihaz modeli, Android sürümü ve kamera HAL günlüklerini içeren yerel bir metin raporu oluşturulur; bu rapor yalnızca sizin seçtiğiniz paylaşım uygulamasına aktarılır.</li>
         </ul>
       </div>
 
       <div class="card">
         <h2>3. Cihaz İzinleri</h2>
         <ul>
-          <li><strong>Kamera (<code>CAMERA</code>):</strong> Yalnızca canlı kamera önizlemesini göstermek ve deklanşöre bastığınızda JPEG / RAW (DNG) fotoğraf çekmek için kullanılır.</li>
-          <li><strong>Depolama — Android 5–9 (<code>WRITE_EXTERNAL_STORAGE</code>):</strong> Yalnızca eski Android sürümlerinde çekilen ve düzenlenen fotoğrafları <code>DCIM/SpectraS</code> klasörüne kaydetmek için kullanılır. Android 10 ve sonrasında sistemin güvenli <code>MediaStore</code> ve Fotoğraf Seçici altyapısı kullanılır.</li>
+          <li><strong>Kamera (<code>CAMERA</code>):</strong> Yalnızca canlı kamera önizlemesini göstermek ve sizin başlattığınız JPEG, RAW (DNG) fotoğraf ve video çekimlerini gerçekleştirmek için kullanılır.</li>
+          <li><strong>Mikrofon (<code>RECORD_AUDIO</code>):</strong> Yalnızca canlı video kaydı başlattığınızda istenir, yalnızca cihazınızdaki <code>DCIM/SpectraS</code> klasörüne kaydedilen yerel MP4 video dosyasına ses eklemek için kullanılır ve hiçbir zaman arka planda dinlenmez, akışa alınmaz veya başka bir yere gönderilmez.</li>
+          <li><strong>Depolama — Android 7–9 (<code>WRITE_EXTERNAL_STORAGE</code>, <code>maxSdkVersion=28</code>):</strong> Yalnızca eski Android sürümlerinde (API 24–28) çekilen ve düzenlenen fotoğraf veya videoları <code>DCIM/SpectraS</code> klasörüne kaydetmek için kullanılır. Android 10 ve sonrasında sistemin güvenli <code>MediaStore</code> ve Fotoğraf Seçici altyapısı kullanılır.</li>
         </ul>
       </div>
 
       <div class="card">
         <h2>4. Üçüncü Taraf Hizmetler</h2>
-        <p>SpectraS'ın bu sürümünde hiçbir üçüncü taraf takip aracı, analitik veya reklam SDK'sı yer almaz. Gelecek sürümlerde isteğe bağlı satın alma veya reklam hizmetleri eklenirse bu politika önceden şeffaf biçimde güncellenecektir.</p>
+        <p>SpectraS'ın bu sürümünde hiçbir üçüncü taraf takip aracı, analitik veya reklam SDK'sı yer almaz. Uygulama, Google Play Hizmetleri bulunan cihazlarda kullanıcıların isteğe bağlı olarak uygulamayı değerlendirebilmesi için resmi <strong>Google Play Uygulama İçi Değerlendirme API'sini</strong> (<code>com.google.android.play:review-ktx</code>) içerir; bu etkileşim Google'ın Gizlilik Politikasına tabidir ve Google Play Hizmetleri olmayan cihazlarda devre dışı kalır. Gelecek sürümlerde isteğe bağlı satın alma gibi hizmetler eklenirse bu politika önceden şeffaf biçimde güncellenecektir.</p>
       </div>
 
       <div class="card">
-        <h2>5. İletişim</h2>
-        <p>Gizlilik politikamızla ilgili tüm sorularınız için geliştiriciyle doğrudan iletişime geçebilirsiniz:</p>
+        <h2>5. Çocukların Gizliliği &amp; İletişim</h2>
+        <p>SpectraS kimseden kişisel veri toplamadığı için her yaş grubundan kullanıcı için güvenlidir. Gizlilik politikamızla ilgili tüm sorularınız için geliştiriciyle doğrudan iletişime geçebilirsiniz:</p>
         <p><a href="mailto:alisamilaytekin@gmail.com">alisamilaytekin@gmail.com</a></p>
       </div>
     </main>

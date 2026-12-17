@@ -185,17 +185,15 @@ internal fun CameraSessionState.applyCamera2Settings(
         builder.set(CaptureRequest.CONTROL_AE_LOCK, if (allowAeLock) holder.currentAeLock else false)
     } catch (_: Exception) {
     }
-    // Keep optical ISP edge clarity & noise reduction active on both preview & still capture
+    // Keep balanced optical ISP edge clarity & light noise reduction (avoids vendor HIGH_QUALITY watercolor smearing)
     try {
         builder.set(
             CaptureRequest.EDGE_MODE,
-            if (isStillCapture) CaptureRequest.EDGE_MODE_HIGH_QUALITY
-            else CaptureRequest.EDGE_MODE_FAST
+            CaptureRequest.EDGE_MODE_FAST
         )
         builder.set(
             CaptureRequest.NOISE_REDUCTION_MODE,
-            if (isStillCapture) CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY
-            else CaptureRequest.NOISE_REDUCTION_MODE_FAST
+            CaptureRequest.NOISE_REDUCTION_MODE_FAST
         )
     } catch (_: Exception) {
     }

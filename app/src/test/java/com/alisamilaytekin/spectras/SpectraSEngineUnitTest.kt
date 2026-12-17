@@ -347,18 +347,20 @@ class SpectraSEngineUnitTest {
         )
 
         assertEquals(
-            ProcessZeroEngine.NR_MINIMAL,
+            ProcessZeroEngine.NR_OFF,
             ProcessZeroEngine.resolveNoiseReductionMode(
                 intArrayOf(ProcessZeroEngine.NR_OFF, ProcessZeroEngine.NR_FAST, ProcessZeroEngine.NR_MINIMAL)
             )
         )
         assertEquals(
-            ProcessZeroEngine.NR_FAST,
-            ProcessZeroEngine.resolveNoiseReductionMode(intArrayOf(ProcessZeroEngine.NR_OFF, ProcessZeroEngine.NR_FAST))
+            ProcessZeroEngine.NR_MINIMAL,
+            ProcessZeroEngine.resolveNoiseReductionMode(
+                intArrayOf(ProcessZeroEngine.NR_FAST, ProcessZeroEngine.NR_MINIMAL)
+            )
         )
         assertEquals(
-            ProcessZeroEngine.NR_OFF,
-            ProcessZeroEngine.resolveNoiseReductionMode(intArrayOf(ProcessZeroEngine.NR_OFF))
+            ProcessZeroEngine.NR_FAST,
+            ProcessZeroEngine.resolveNoiseReductionMode(intArrayOf(ProcessZeroEngine.NR_FAST))
         )
     }
 
@@ -965,6 +967,92 @@ class SpectraSEngineUnitTest {
         assertEquals(10, lowestFallback?.modeId)
 
         assertNull(selectPreferredDisplayMode(emptyList(), 1080, 2400, true))
+    }
+
+    @Test
+    fun studioPinchTransform_accumulatesZoomKeepsCentroidAndClampsPan() {
+        val vpW = 1000f
+        val vpH = 2000f
+
+        // 1. Multi-step pinch accumulates cleanly instead of resetting to base 1f
+        val (z1, p1) = computeStudioPinchTransform(
+            oldZoom = 1f,
+            oldPan = androidx.compose.ui.geometry.Offset.Zero,
+            centroid = androidx.compose.ui.geometry.Offset(500f, 1000f),
+            panDelta = androidx.compose.ui.geometry.Offset.Zero,
+            zoomFactor = 1.5f,
+            viewportWidth = vpW,
+            viewportHeight = vpH
+        )
+        assertEquals(1.5f, z1, 0.001f)
+        assertEquals(0f, p1.x, 0.01f)
+        assertEquals(0f, p1.y, 0.01f)
+
+        val (z2, _) = computeStudioPinchTransform(
+            oldZoom = z1,
+            oldPan = p1,
+            centroid = androidx.compose.ui.geometry.Offset(500f, 1000f),
+            panDelta = androidx.compose.ui.geometry.Offset.Zero,
+            zoomFactor = 2.0f,
+            viewportWidth = vpW,
+            viewportHeight = vpH
+        )
+        assertEquals(3.0f, z2, 0.001f)
+
+        // Clamped at maxZoom = 5f
+        val (zMax, _) = computeStudioPinchTransform(
+            oldZoom = z2,
+            oldPan = androidx.compose.ui.geometry.Offset.Zero,
+            centroid = androidx.compose.ui.geometry.Offset(500f, 1000f),
+            panDelta = androidx.compose.ui.geometry.Offset.Zero,
+            zoomFactor = 3.0f,
+            viewportWidth = vpW,
+            viewportHeight = vpH
+        )
+        assertEquals(5.0f, zMax, 0.001f)
+
+        // 2. Off-center pinch centroid stays anchored in screen coordinates
+        val focal = androidx.compose.ui.geometry.Offset(650f, 800f)
+        val (zf, pf) = computeStudioPinchTransform(
+            oldZoom = 1f,
+            oldPan = androidx.compose.ui.geometry.Offset.Zero,
+            centroid = focal,
+            panDelta = androidx.compose.ui.geometry.Offset.Zero,
+            zoomFactor = 2.0f,
+            viewportWidth = vpW,
+            viewportHeight = vpH
+        )
+        assertEquals(2.0f, zf, 0.001f)
+        // Expected shift: center (500, 1000), focal rel (+150, -200) -> pan = (-150, +200)
+        assertEquals(-150f, pf.x, 0.05f)
+        assertEquals(200f, pf.y, 0.05f)
+
+        // 3. Pan is clamped within scaled viewport bounds
+        val (_, clampedPan) = computeStudioPinchTransform(
+            oldZoom = 2.0f,
+            oldPan = androidx.compose.ui.geometry.Offset.Zero,
+            centroid = androidx.compose.ui.geometry.Offset(500f, 1000f),
+            panDelta = androidx.compose.ui.geometry.Offset(5000f, -5000f),
+            zoomFactor = 1.0f,
+            viewportWidth = vpW,
+            viewportHeight = vpH
+        )
+        assertEquals(500f, clampedPan.x, 0.01f)
+        assertEquals(-1000f, clampedPan.y, 0.01f)
+
+        // 4. Pinching back out <= 1.01f resets cleanly to 1f & Offset.Zero
+        val (zReset, pReset) = computeStudioPinchTransform(
+            oldZoom = 1.2f,
+            oldPan = androidx.compose.ui.geometry.Offset(40f, -30f),
+            centroid = androidx.compose.ui.geometry.Offset(500f, 1000f),
+            panDelta = androidx.compose.ui.geometry.Offset(10f, 10f),
+            zoomFactor = 0.8f,
+            viewportWidth = vpW,
+            viewportHeight = vpH
+        )
+        assertEquals(1f, zReset, 0.001f)
+        assertEquals(0f, pReset.x, 0.001f)
+        assertEquals(0f, pReset.y, 0.001f)
     }
 }
 

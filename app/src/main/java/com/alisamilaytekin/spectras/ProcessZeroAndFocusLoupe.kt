@@ -84,15 +84,14 @@ object ProcessZeroEngine {
     }
 
     /**
-     * Picks the least intrusive hardware noise-reduction mode that still suppresses ugly
-     * chroma (color) noise while preserving natural micro-texture & fine luminance grain:
-     * Prefers MINIMAL, then FAST (avoids NR_OFF which leaves heavy magenta/green color speckles
-     * in indoor/low-light shots, and avoids HIGH_QUALITY which creates watercolor smoothing).
+     * Picks the least intrusive hardware noise-reduction mode to eliminate ISP watercolor smoothing:
+     * Prefers OFF (true sensor micro-texture & crisp text with natural luminance grain),
+     * falling back to MINIMAL or FAST only if the HAL does not advertise NR_OFF.
      */
     fun resolveNoiseReductionMode(availableNrModes: IntArray): Int {
+        if (availableNrModes.contains(NR_OFF)) return NR_OFF
         if (availableNrModes.contains(NR_MINIMAL)) return NR_MINIMAL
         if (availableNrModes.contains(NR_FAST)) return NR_FAST
-        if (availableNrModes.contains(NR_OFF)) return NR_OFF
         return NR_FAST
     }
 
@@ -108,8 +107,9 @@ object ProcessZeroEngine {
         shadows = -0.05f,
         blacks = -0.04f,
         vibrance = 0.08f,
-        clarity = 0.09f,
-        grain = 0.04f
+        clarity = 0.10f,
+        sharpness = 0.14f,
+        grain = 0.02f
     )
 
     /**

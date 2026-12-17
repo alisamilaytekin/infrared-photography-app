@@ -69,6 +69,32 @@ import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
 
+internal fun computeStudioPinchTransform(
+    oldZoom: Float,
+    oldPan: Offset,
+    centroid: Offset,
+    panDelta: Offset,
+    zoomFactor: Float,
+    viewportWidth: Float,
+    viewportHeight: Float,
+    minZoom: Float = 1f,
+    maxZoom: Float = 5f
+): Pair<Float, Offset> {
+    val safeOldZoom = oldZoom.coerceIn(minZoom, maxZoom)
+    val nextZoom = (safeOldZoom * zoomFactor).coerceIn(minZoom, maxZoom)
+    if (nextZoom <= 1.01f) {
+        return 1f to Offset.Zero
+    }
+    val scaleRatio = nextZoom / safeOldZoom
+    val cRelX = centroid.x - viewportWidth * 0.5f
+    val cRelY = centroid.y - viewportHeight * 0.5f
+    val maxPanX = (viewportWidth * (nextZoom - 1f) * 0.5f).coerceAtLeast(0f)
+    val maxPanY = (viewportHeight * (nextZoom - 1f) * 0.5f).coerceAtLeast(0f)
+    val nextX = (cRelX - (cRelX - oldPan.x) * scaleRatio + panDelta.x).coerceIn(-maxPanX, maxPanX)
+    val nextY = (cRelY - (cRelY - oldPan.y) * scaleRatio + panDelta.y).coerceIn(-maxPanY, maxPanY)
+    return nextZoom to Offset(nextX, nextY)
+}
+
 @Composable
 internal fun StudioTopActionBar(
     hasMedia: Boolean,
@@ -102,6 +128,7 @@ internal fun StudioTopActionBar(
     onOpenGalleryClick: () -> Unit,
     onResetAll: () -> Unit
 ) {
+    val curOnComparingOriginalChange by rememberUpdatedState(onComparingOriginalChange)
     val strBackCd = stringResource(R.string.cd_back)
     val strTopUndoCd = stringResource(R.string.cd_undo)
     val strTopRedoCd = stringResource(R.string.cd_redo)
@@ -182,9 +209,9 @@ internal fun StudioTopActionBar(
                         .pointerInput(Unit) {
                             detectTapGestures(
                                 onPress = {
-                                    onComparingOriginalChange(true)
+                                    curOnComparingOriginalChange(true)
                                     tryAwaitRelease()
-                                    onComparingOriginalChange(false)
+                                    curOnComparingOriginalChange(false)
                                 }
                             )
                         },
@@ -514,13 +541,35 @@ internal fun StudioCanvasArea(
         }
     }
             } else if (hasMedia) {
-    val curCanvasZoom by rememberUpdatedState(canvasZoom)
-    val curCanvasPan by rememberUpdatedState(canvasPan)
+    val liveTransform = remember {
+        object {
+            var zoom: Float = canvasZoom
+            var pan: Offset = canvasPan
+        }
+    }
+    SideEffect {
+        liveTransform.zoom = canvasZoom
+        liveTransform.pan = canvasPan
+    }
+    val curOnCanvasZoomChange by rememberUpdatedState(onCanvasZoomChange)
+    val curOnCanvasPanChange by rememberUpdatedState(onCanvasPanChange)
+    val curActiveStudioSlotIndex by rememberUpdatedState(activeStudioSlotIndex)
+    val curStudioPipetteMode by rememberUpdatedState(studioPipetteMode)
+    val curOnEditConfigChange by rememberUpdatedState(onEditConfigChange)
+    val curOnPickedMarkerPosChange by rememberUpdatedState(onPickedMarkerPosChange)
+    val curOnSpotWbActiveChange by rememberUpdatedState(onSpotWbActiveChange)
+    val curOnPipetteActiveChange by rememberUpdatedState(onPipetteActiveChange)
+    val curOnColorSwapPromptPendingChange by rememberUpdatedState(onColorSwapPromptPendingChange)
+    val curOnPrimaryModeChange by rememberUpdatedState(onPrimaryModeChange)
+    val curOnFocusedSubSheetChange by rememberUpdatedState(onFocusedSubSheetChange)
+    val curOnShowStatus by rememberUpdatedState(onShowStatus)
 
     LaunchedEffect(isVideoMedia, cropConfig.isModified, splitWipeActive) {
         if (isVideoMedia || cropConfig.isModified || splitWipeActive) {
-            onCanvasZoomChange(1f)
-            onCanvasPanChange(Offset.Zero)
+            liveTransform.zoom = 1f
+            liveTransform.pan = Offset.Zero
+            curOnCanvasZoomChange(1f)
+            curOnCanvasPanChange(Offset.Zero)
         }
     }
 
@@ -532,33 +581,50 @@ internal fun StudioCanvasArea(
             .clipToBounds()
             .pointerInput(isVideoMedia, showCropDialog, splitWipeActive) {
                 if (!isVideoMedia && !showCropDialog && !splitWipeActive) {
-                    detectTransformGestures { _, pan, zoom, _ ->
-                        if (abs(zoom - 1f) > 0.002f || canvasZoom > 1.02f) {
-                            val nextZoom = (canvasZoom * zoom).coerceIn(1f, 5f)
-                            onCanvasZoomChange(nextZoom)
-                            if (nextZoom <= 1.02f) {
-                                onCanvasPanChange(Offset.Zero)
-                            } else {
-                                val maxPanX = size.width * (nextZoom - 1f) * 0.5f
-                                val maxPanY = size.height * (nextZoom - 1f) * 0.5f
-                                onCanvasPanChange(Offset(
-                                    x = (canvasPan.x + pan.x).coerceIn(-maxPanX, maxPanX),
-                                    y = (canvasPan.y + pan.y).coerceIn(-maxPanY, maxPanY)
-                                ))
-                            }
+                    detectTransformGestures { centroid, pan, zoom, _ ->
+                        val oldZoom = liveTransform.zoom
+                        val oldPan = liveTransform.pan
+                        if (abs(zoom - 1f) > 0.001f || oldZoom > 1.01f) {
+                            val (nextZoom, nextPan) = computeStudioPinchTransform(
+                                oldZoom = oldZoom,
+                                oldPan = oldPan,
+                                centroid = centroid,
+                                panDelta = pan,
+                                zoomFactor = zoom,
+                                viewportWidth = size.width.toFloat(),
+                                viewportHeight = size.height.toFloat()
+                            )
+                            liveTransform.zoom = nextZoom
+                            liveTransform.pan = nextPan
+                            curOnCanvasZoomChange(nextZoom)
+                            curOnCanvasPanChange(nextPan)
                         }
                     }
                 }
             }
             .pointerInput(isSpotWbActive, isPipetteActive, previewBmp, editConfig, studioPrimaryMode, studioColorSwapPromptPending, isVideoMedia, splitWipeActive, showCropDialog) {
                 detectTapGestures(
-                    onDoubleTap = {
+                    onDoubleTap = { tapOffset ->
                         if (!isVideoMedia && !splitWipeActive && !showCropDialog && !isSpotWbActive && !isPipetteActive) {
-                            if (curCanvasZoom > 1.05f) {
-                                onCanvasZoomChange(1f)
-                                onCanvasPanChange(Offset.Zero)
+                            if (liveTransform.zoom > 1.05f) {
+                                liveTransform.zoom = 1f
+                                liveTransform.pan = Offset.Zero
+                                curOnCanvasZoomChange(1f)
+                                curOnCanvasPanChange(Offset.Zero)
                             } else {
-                                onCanvasZoomChange(2.5f)
+                                val (nextZoom, nextPan) = computeStudioPinchTransform(
+                                    oldZoom = 1f,
+                                    oldPan = Offset.Zero,
+                                    centroid = tapOffset,
+                                    panDelta = Offset.Zero,
+                                    zoomFactor = 2.5f,
+                                    viewportWidth = size.width.toFloat(),
+                                    viewportHeight = size.height.toFloat()
+                                )
+                                liveTransform.zoom = nextZoom
+                                liveTransform.pan = nextPan
+                                curOnCanvasZoomChange(nextZoom)
+                                curOnCanvasPanChange(nextPan)
                             }
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                         }
@@ -579,8 +645,8 @@ internal fun StudioCanvasArea(
                         val left = (viewW - drawnW) * 0.5f
                         val top = (viewH - drawnH) * 0.5f
 
-                        val z = if (isVideoMedia) 1f else curCanvasZoom.coerceAtLeast(1f)
-                        val panOff = if (isVideoMedia) Offset.Zero else curCanvasPan
+                        val z = if (isVideoMedia) 1f else liveTransform.zoom.coerceAtLeast(1f)
+                        val panOff = if (isVideoMedia) Offset.Zero else liveTransform.pan
                         val cx = viewW * 0.5f
                         val cy = viewH * 0.5f
                         val unzoomedX = (offset.x - cx - panOff.x) / z + cx
@@ -591,10 +657,10 @@ internal fun StudioCanvasArea(
 
                         if (isSpotWbActive) {
                             val (newK, newT) = computePhotoSpotWb(tapBmp, bx, by)
-                            onEditConfigChange(editConfig.copy(kelvin = newK, tint = newT))
-                            onPickedMarkerPosChange(offset)
-                            onSpotWbActiveChange(false)
-                            onShowStatus(resources.getString(R.string.editor_spot_wb_done))
+                            curOnEditConfigChange(editConfig.copy(kelvin = newK, tint = newT))
+                            curOnPickedMarkerPosChange(offset)
+                            curOnSpotWbActiveChange(false)
+                            curOnShowStatus(resources.getString(R.string.editor_spot_wb_done))
                         } else if (isPipetteActive || autoColorPick) {
                             val px = tapBmp[bx, by]
                             val r = AndroidColor.red(px)
@@ -605,12 +671,13 @@ internal fun StudioCanvasArea(
                             val hslSample = FloatArray(3)
                             rgbToHsl01(sr / 255f, g / 255f, sb / 255f, hslSample)
                             val previewInt = AndroidColor.rgb(sr, g, sb)
-                            val sIdx = activeStudioSlotIndex.coerceIn(0, (MultiSlotColorHelper.slotCount(editConfig.targetedColor) - 1).coerceAtLeast(0))
+                            val sIdx = curActiveStudioSlotIndex.coerceIn(0, (MultiSlotColorHelper.slotCount(editConfig.targetedColor) - 1).coerceAtLeast(0))
                             val curSlot = MultiSlotColorHelper.getSlot(editConfig.targetedColor, sIdx)
+                            val pipMode = curStudioPipetteMode
                             val nextSlot = when {
-                                studioPipetteMode == SmartPipetteMode.ADD && curSlot.isActive ->
+                                pipMode == SmartPipetteMode.ADD && curSlot.isActive ->
                                     SmartPipetteEngine.expandMaskToInclude(curSlot, hslSample[0], hslSample[1], hslSample[2])
-                                studioPipetteMode == SmartPipetteMode.EXCLUDE && curSlot.isActive ->
+                                pipMode == SmartPipetteMode.EXCLUDE && curSlot.isActive ->
                                     SmartPipetteEngine.shrinkMaskToExclude(curSlot, hslSample[0], hslSample[1], hslSample[2])
                                 else -> curSlot.copy(
                                     targetHue = hslSample[0],
@@ -620,15 +687,15 @@ internal fun StudioCanvasArea(
                                     previewColorInt = previewInt
                                 )
                             }
-                            onEditConfigChange(editConfig.copy(
+                            curOnEditConfigChange(editConfig.copy(
                                 targetedColor = MultiSlotColorHelper.updateSlot(editConfig.targetedColor, sIdx, nextSlot)
                             ))
-                            onColorSwapPromptPendingChange(false)
-                            onPickedMarkerPosChange(offset)
-                            onPipetteActiveChange(false)
-                            onPrimaryModeChange(StudioPrimaryMode.COLOR_SWAP)
-                            onFocusedSubSheetChange(StudioFocusedSubSheet.NONE)
-                            onShowStatus(resources.getString(R.string.status_color_picked, getHueName(context, hslSample[0])))
+                            curOnColorSwapPromptPendingChange(false)
+                            curOnPickedMarkerPosChange(offset)
+                            curOnPipetteActiveChange(false)
+                            curOnPrimaryModeChange(StudioPrimaryMode.COLOR_SWAP)
+                            curOnFocusedSubSheetChange(StudioFocusedSubSheet.NONE)
+                            curOnShowStatus(resources.getString(R.string.status_color_picked, getHueName(context, hslSample[0])))
                         }
                     }
                 )
@@ -637,6 +704,16 @@ internal fun StudioCanvasArea(
     ) {
         if (isVideoMedia) {
             val videoUri = currentUri
+            val curVideoMediaPlayer by rememberUpdatedState(videoMediaPlayer)
+            val curIsVideoPlaying by rememberUpdatedState(isVideoPlaying)
+            val curIsVideoMuted by rememberUpdatedState(isVideoMuted)
+            val curEditConfig by rememberUpdatedState(editConfig)
+            val curIsComparingOriginal by rememberUpdatedState(isComparingOriginal)
+            val curActiveLut by rememberUpdatedState(activeLut)
+            val curLutIntensity by rememberUpdatedState(lutIntensity)
+            val curSplitWipeActive by rememberUpdatedState(splitWipeActive)
+            val curSplitWipePos by rememberUpdatedState(splitWipePos)
+            val curOnVideoMediaPlayerChange by rememberUpdatedState(onVideoMediaPlayerChange)
             val videoAspect = (
                 (studioVideoMeta?.uprightWidth?.toFloat() ?: 9f) /
                     (studioVideoMeta?.uprightHeight?.coerceAtLeast(1)?.toFloat() ?: 16f)
@@ -654,19 +731,20 @@ internal fun StudioCanvasArea(
                                 isOpaque = false
                                 surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                                     private var attachedSurface: Surface? = null
+                                    private var localPlayer: MediaPlayer? = null
 
                                     override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
                                         videoGlRenderer.updateEditorUniforms(
-                                            config = editConfig,
-                                            bypass = isComparingOriginal,
-                                            activeLut = activeLut,
-                                            lutIntensity = lutIntensity,
-                                            splitWipePos = if (splitWipeActive) splitWipePos else -1f
+                                            config = curEditConfig,
+                                            bypass = curIsComparingOriginal,
+                                            activeLut = curActiveLut,
+                                            lutIntensity = curLutIntensity,
+                                            splitWipePos = if (curSplitWipeActive) curSplitWipePos else -1f
                                         )
                                         val inputSt = videoGlRenderer.getOrAttachInputSurface(st) ?: return
                                         val targetUri = videoUri ?: return
                                         try {
-                                            videoMediaPlayer?.let { prev ->
+                                            curVideoMediaPlayer?.let { prev ->
                                                 try { prev.stop() } catch (_: Throwable) {}
                                                 try { prev.release() } catch (_: Throwable) {}
                                             }
@@ -675,15 +753,16 @@ internal fun StudioCanvasArea(
                                         val surface = Surface(inputSt)
                                         attachedSurface = surface
                                         val mp = MediaPlayer()
-                                        onVideoMediaPlayerChange(mp)
+                                        localPlayer = mp
+                                        curOnVideoMediaPlayerChange(mp)
                                         try {
                                             mp.setDataSource(ctx, targetUri)
                                             mp.setSurface(surface)
                                             mp.isLooping = true
-                                            val vol = if (isVideoMuted) 0f else 1f
+                                            val vol = if (curIsVideoMuted) 0f else 1f
                                             mp.setVolume(vol, vol)
                                             mp.setOnPreparedListener { readyMp ->
-                                                if (videoMediaPlayer === readyMp && isVideoPlaying) {
+                                                if (localPlayer === readyMp && curIsVideoPlaying) {
                                                     try { readyMp.start() } catch (_: Throwable) {}
                                                 }
                                             }
@@ -695,20 +774,25 @@ internal fun StudioCanvasArea(
                                         } catch (t: Throwable) {
                                             SpectraLog.e("PhotoEditor", "Failed to start Video Studio preview", t)
                                             try { mp.release() } catch (_: Throwable) {}
-                                            if (videoMediaPlayer === mp) onVideoMediaPlayerChange(null)
+                                            if (localPlayer === mp) {
+                                                localPlayer = null
+                                                curOnVideoMediaPlayerChange(null)
+                                            }
                                         }
                                     }
 
                                     override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
 
                                     override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
+                                        val active = localPlayer ?: curVideoMediaPlayer
                                         try {
-                                            videoMediaPlayer?.let { mp ->
+                                            active?.let { mp ->
                                                 try { mp.stop() } catch (_: Throwable) {}
                                                 try { mp.release() } catch (_: Throwable) {}
                                             }
                                         } catch (_: Throwable) {}
-                                        onVideoMediaPlayerChange(null)
+                                        localPlayer = null
+                                        curOnVideoMediaPlayerChange(null)
                                         try { attachedSurface?.release() } catch (_: Throwable) {}
                                         attachedSurface = null
                                         videoGlRenderer.detachOutputSurface(st)

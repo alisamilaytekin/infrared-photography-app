@@ -46,6 +46,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
@@ -407,7 +408,7 @@ internal fun BoxScope.FocusLoupeOverlay(
     val latestOnTargetChange by rememberUpdatedState(onTargetNormChange)
 
     val isPeakSharp = sharpnessScore >= 42f
-    val accentColor = if (isPeakSharp) IrPalette.IrEmerald else IrPalette.IrCyan
+    val accentColor = if (isPeakSharp) Color(0xFF34D399) else LiquidGlassTokens.AccentCrystal
 
     // 1) Draggable target reticle on the viewfinder
     AnimatedVisibility(
@@ -470,14 +471,19 @@ internal fun BoxScope.FocusLoupeOverlay(
             .align(Alignment.TopStart)
             .padding(start = 10.dp, top = 46.dp)
     ) {
-        val loupeShape = RoundedCornerShape(16.dp)
+        val loupeShape = RoundedCornerShape(20.dp)
         Box(
             modifier = Modifier
                 .size(134.dp)
-                .shadow(10.dp, loupeShape)
-                .clip(loupeShape)
-                .background(Color(0xEE090C12))
-                .border(1.4.dp, accentColor.copy(alpha = 0.85f), loupeShape)
+                .shadow(12.dp, loupeShape)
+                .liquidGlassPanel(
+                    cornerRadius = 20.dp,
+                    tintColor = Color(0xFF090D16),
+                    tintAlpha = 0.88f,
+                    elevated = true,
+                    shape = loupeShape
+                )
+                .border(1.2.dp, accentColor.copy(alpha = 0.65f), loupeShape)
                 .clickable { onToggleZoom() }
         ) {
             if (loupeBitmap != null) {
@@ -486,7 +492,9 @@ internal fun BoxScope.FocusLoupeOverlay(
                     contentDescription = null,
                     contentScale = ContentScale.Crop,
                     filterQuality = FilterQuality.Medium,
-                    modifier = Modifier.fillMaxSize()
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .clip(loupeShape)
                 )
             }
 
@@ -515,16 +523,19 @@ internal fun BoxScope.FocusLoupeOverlay(
                 modifier = Modifier
                     .fillMaxWidth()
                     .align(Alignment.TopCenter)
-                    .padding(horizontal = 6.dp, vertical = 5.dp),
+                    .padding(horizontal = 6.dp, vertical = 6.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(Color(0xBB070A10))
-                        .border(0.7.dp, accentColor.copy(alpha = 0.75f), RoundedCornerShape(6.dp))
-                        .padding(horizontal = 5.dp, vertical = 2.dp)
+                        .liquidGlassPanel(
+                            cornerRadius = 50.dp,
+                            tintColor = Color(0xFF0A0E16),
+                            tintAlpha = 0.56f,
+                            elevated = true
+                        )
+                        .padding(horizontal = 7.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = "${zoomFactor.roundToInt()}×",
@@ -535,21 +546,12 @@ internal fun BoxScope.FocusLoupeOverlay(
                     )
                 }
 
-                Box(
-                    modifier = Modifier
-                        .size(20.dp)
-                        .clip(CircleShape)
-                        .background(Color(0xBB070A10))
-                        .border(0.7.dp, Color.White.copy(alpha = 0.28f), CircleShape)
-                        .clickable { onClose() },
-                    contentAlignment = Alignment.Center
+                LiquidGlassIconButton(
+                    onClick = onClose,
+                    size = 24.dp,
+                    contentDescription = stringResource(R.string.cd_close)
                 ) {
-                    Text(
-                        text = "×",
-                        color = Color.White,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Bold
-                    )
+                    LrCloseXIcon(tint = LiquidGlassTokens.TextPrimary, modifier = Modifier.size(10.dp))
                 }
             }
 

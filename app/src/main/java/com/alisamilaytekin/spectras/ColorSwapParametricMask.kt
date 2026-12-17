@@ -234,7 +234,7 @@ internal fun ParametricMaskPresetChips(
     targetedColor: TargetedColorConfig,
     isFineExpanded: Boolean,
     showFineToggle: Boolean = true,
-    @Suppress("UNUSED_PARAMETER") accentColor: Color = LightroomTokens.AccentBlue,
+    @Suppress("UNUSED_PARAMETER") accentColor: Color = LiquidGlassTokens.AccentCrystal,
     onSelectPreset: (width: Float, feather: Float) -> Unit,
     onToggleFine: () -> Unit
 ) {
@@ -249,55 +249,53 @@ internal fun ParametricMaskPresetChips(
             Triple(stringResource(R.string.range_wide), 36f, 26f)
         ).forEach { (lbl, w, f) ->
             val sel = !isCustom && abs(targetedColor.hueWidth - w) < 0.5f
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (sel) LightroomTokens.ElevatedSurface else Color.Transparent)
-                    .clickable { onSelectPreset(w, f) }
-                    .padding(horizontal = 6.dp, vertical = 3.5.dp)
+            LiquidGlassPillButton(
+                onClick = { onSelectPreset(w, f) },
+                selected = sel,
+                style = if (sel) LiquidButtonStyle.SELECTED else LiquidButtonStyle.SUBTLE,
+                minHeight = 26.dp,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)
             ) {
                 Text(
                     text = lbl,
-                    color = if (sel) LightroomTokens.TextPrimary else LightroomTokens.TextSecondary,
+                    color = if (sel) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
                     fontSize = 10.sp,
-                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal
+                    fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1
                 )
             }
         }
 
         if (showFineToggle) {
-            Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(
-                        when {
-                            isFineExpanded -> LightroomTokens.AccentBlue
-                            isCustom -> LightroomTokens.AccentBlueSoft
-                            else -> Color.Transparent
-                        }
-                    )
-                    .clickable(onClick = onToggleFine)
-                    .padding(horizontal = 6.dp, vertical = 3.5.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            LiquidGlassPillButton(
+                onClick = onToggleFine,
+                selected = isFineExpanded,
+                style = when {
+                    isFineExpanded -> LiquidButtonStyle.SELECTED
+                    isCustom -> LiquidButtonStyle.NEUTRAL
+                    else -> LiquidButtonStyle.SUBTLE
+                },
+                minHeight = 26.dp,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)
             ) {
                 if (isCustom && !isFineExpanded) {
                     Box(
                         modifier = Modifier
                             .size(4.5.dp)
                             .clip(CircleShape)
-                            .background(LightroomTokens.AccentBlue)
+                            .background(LiquidGlassTokens.AccentCrystal)
                     )
                 }
                 Text(
                     text = stringResource(R.string.range_fine),
                     color = when {
-                        isFineExpanded -> Color.White
-                        isCustom -> LightroomTokens.AccentBlue
-                        else -> LightroomTokens.TextSecondary
+                        isFineExpanded -> LiquidGlassTokens.TextPrimary
+                        isCustom -> LiquidGlassTokens.AccentCrystal
+                        else -> LiquidGlassTokens.TextSecondary
                     },
                     fontSize = 10.sp,
-                    fontWeight = if (isFineExpanded || isCustom) FontWeight.SemiBold else FontWeight.Normal
+                    fontWeight = if (isFineExpanded || isCustom) FontWeight.SemiBold else FontWeight.Normal,
+                    maxLines = 1
                 )
             }
         }
@@ -356,7 +354,7 @@ internal fun ParametricMaskEditor(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(0.5.dp)
-                .background(LightroomTokens.Hairline)
+                .background(LiquidGlassTokens.HairlineSubtle)
         )
 
         // Row 1: Center wavelength readout with ±1° nudge + Mask Preview toggle + Reset
@@ -370,24 +368,21 @@ internal fun ParametricMaskEditor(
                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                 modifier = Modifier.weight(1f, fill = false)
             ) {
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(LightroomTokens.ElevatedSurface)
-                        .clickable(enabled = enabled) {
-                            val nextHue = normalizedHue(targetedColor.targetHue - 1f)
-                            onUpdateTargetedColor(
-                                targetedColor.copy(
-                                    targetHue = nextHue,
-                                    previewColorInt = AndroidColor.HSVToColor(floatArrayOf(nextHue, 0.88f, 0.94f))
-                                )
+                LiquidGlassIconButton(
+                    onClick = {
+                        val nextHue = normalizedHue(targetedColor.targetHue - 1f)
+                        onUpdateTargetedColor(
+                            targetedColor.copy(
+                                targetHue = nextHue,
+                                previewColorInt = AndroidColor.HSVToColor(floatArrayOf(nextHue, 0.88f, 0.94f))
                             )
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        },
-                    contentAlignment = Alignment.Center
+                        )
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    },
+                    size = 24.dp,
+                    enabled = enabled
                 ) {
-                    Text("−", color = LightroomTokens.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text("−", color = LiquidGlassTokens.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
 
                 val centerLabel = if (approxNm != null) {
@@ -397,7 +392,7 @@ internal fun ParametricMaskEditor(
                 }
                 Text(
                     text = centerLabel,
-                    color = LightroomTokens.TextPrimary,
+                    color = LiquidGlassTokens.TextPrimary,
                     fontSize = 10.5.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Medium,
@@ -405,55 +400,48 @@ internal fun ParametricMaskEditor(
                     overflow = TextOverflow.Ellipsis
                 )
 
-                Box(
-                    modifier = Modifier
-                        .size(22.dp)
-                        .clip(CircleShape)
-                        .background(LightroomTokens.ElevatedSurface)
-                        .clickable(enabled = enabled) {
-                            val nextHue = normalizedHue(targetedColor.targetHue + 1f)
-                            onUpdateTargetedColor(
-                                targetedColor.copy(
-                                    targetHue = nextHue,
-                                    previewColorInt = AndroidColor.HSVToColor(floatArrayOf(nextHue, 0.88f, 0.94f))
-                                )
+                LiquidGlassIconButton(
+                    onClick = {
+                        val nextHue = normalizedHue(targetedColor.targetHue + 1f)
+                        onUpdateTargetedColor(
+                            targetedColor.copy(
+                                targetHue = nextHue,
+                                previewColorInt = AndroidColor.HSVToColor(floatArrayOf(nextHue, 0.88f, 0.94f))
                             )
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        },
-                    contentAlignment = Alignment.Center
+                        )
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    },
+                    size = 24.dp,
+                    enabled = enabled
                 ) {
-                    Text("+", color = LightroomTokens.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
+                    Text("+", color = LiquidGlassTokens.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
                 }
             }
 
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
                 // Live Mask Preview toggle pill
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(
-                            if (isMaskPreviewActive) LightroomTokens.AccentBlue else LightroomTokens.ElevatedSurface
-                        )
-                        .clickable(enabled = enabled) {
-                            manualMaskPinned = !manualMaskPinned
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                        .padding(horizontal = 9.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                LiquidGlassPillButton(
+                    onClick = {
+                        manualMaskPinned = !manualMaskPinned
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    },
+                    enabled = enabled,
+                    selected = isMaskPreviewActive,
+                    minHeight = 26.dp,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
                 ) {
                     Box(
                         modifier = Modifier
                             .size(5.dp)
                             .clip(CircleShape)
-                            .background(if (isMaskPreviewActive) Color.White else LightroomTokens.TextSecondary)
+                            .background(if (isMaskPreviewActive) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary)
                     )
                     Text(
                         text = stringResource(R.string.mask_preview_label),
-                        color = if (isMaskPreviewActive) Color.White else LightroomTokens.TextPrimary,
+                        color = LiquidGlassTokens.TextPrimary,
                         fontSize = 10.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1
@@ -461,18 +449,23 @@ internal fun ParametricMaskEditor(
                 }
 
                 if (targetedColor.hasCustomMask) {
-                    Text(
-                        text = stringResource(R.string.action_reset_band),
-                        color = LightroomTokens.Destructive,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier
-                            .clickable(enabled = enabled) {
-                                onUpdateTargetedColor(targetedColor.withDefaultMask())
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            }
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
-                    )
+                    LiquidGlassPillButton(
+                        onClick = {
+                            onUpdateTargetedColor(targetedColor.withDefaultMask())
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        },
+                        enabled = enabled,
+                        style = LiquidButtonStyle.DESTRUCTIVE,
+                        minHeight = 26.dp,
+                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_reset_band),
+                            color = Color(0xFFFFD8DB),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }
@@ -526,7 +519,7 @@ internal fun ParametricMaskEditor(
                             targetedColor.effectiveHueWidthLow.roundToInt(),
                             targetedColor.effectiveHueFeatherLow.roundToInt()
                         ),
-                        color = IrPalette.TextSecondary,
+                        color = LiquidGlassTokens.TextSecondary,
                         fontSize = 9.5.sp,
                         fontFamily = FontFamily.Monospace
                     )
@@ -536,7 +529,7 @@ internal fun ParametricMaskEditor(
                             targetedColor.effectiveHueWidthHigh.roundToInt(),
                             targetedColor.effectiveHueFeatherHigh.roundToInt()
                         ),
-                        color = IrPalette.TextSecondary,
+                        color = LiquidGlassTokens.TextSecondary,
                         fontSize = 9.5.sp,
                         fontFamily = FontFamily.Monospace
                     )
@@ -654,11 +647,10 @@ private fun HueTrapezoidBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(62.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .border(
-                width = if (activeHandle != HueHandle.NONE) 1.2.dp else 0.6.dp,
-                color = if (activeHandle != HueHandle.NONE) LightroomTokens.AccentBlue else LightroomTokens.Hairline,
-                shape = RoundedCornerShape(10.dp)
+            .liquidGlassWell(
+                cornerRadius = 12.dp,
+                focused = activeHandle != HueHandle.NONE,
+                accentColor = LiquidGlassTokens.AccentCrystal
             )
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -816,7 +808,7 @@ private fun HueTrapezoidBar(
                 strokeWidth = 1.dp.toPx()
             )
 
-            // 6) 4 Draggable Handles (top = solid teal core, bottom = amber feather)
+            // 6) 4 Draggable Handles (top = crystal core, bottom = warm indicator feather)
             fun drawHandle(center: Offset, fill: Color, isSelected: Boolean) {
                 val r = if (isSelected) 7.5.dp.toPx() else 5.5.dp.toPx()
                 drawCircle(color = Color.Black.copy(alpha = 0.65f), radius = r + 1.8.dp.toPx(), center = center)
@@ -824,10 +816,10 @@ private fun HueTrapezoidBar(
                 drawCircle(color = Color.White, radius = r, center = center, style = Stroke(width = 1.6.dp.toPx()))
             }
 
-            drawHandle(Offset(xWL, topY), IrPalette.IrTeal, activeHandle == HueHandle.WIDTH_LOW)
-            drawHandle(Offset(xWH, topY), IrPalette.IrTeal, activeHandle == HueHandle.WIDTH_HIGH)
-            drawHandle(Offset(xFL, botY), IrPalette.IrAmber, activeHandle == HueHandle.FEATHER_LOW)
-            drawHandle(Offset(xFH, botY), IrPalette.IrAmber, activeHandle == HueHandle.FEATHER_HIGH)
+            drawHandle(Offset(xWL, topY), LiquidGlassTokens.AccentCrystal, activeHandle == HueHandle.WIDTH_LOW)
+            drawHandle(Offset(xWH, topY), LiquidGlassTokens.AccentCrystal, activeHandle == HueHandle.WIDTH_HIGH)
+            drawHandle(Offset(xFL, botY), LiquidGlassTokens.IndicatorWarm, activeHandle == HueHandle.FEATHER_LOW)
+            drawHandle(Offset(xFH, botY), LiquidGlassTokens.IndicatorWarm, activeHandle == HueHandle.FEATHER_HIGH)
         }
     }
 }
@@ -859,11 +851,10 @@ private fun LinearParametricGateBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(44.dp)
-            .clip(RoundedCornerShape(10.dp))
-            .border(
-                width = if (activeHandle != LinearHandle.NONE) 1.3.dp else 0.8.dp,
-                color = if (activeHandle != LinearHandle.NONE) IrPalette.IrTeal else Color.White.copy(alpha = 0.24f),
-                shape = RoundedCornerShape(10.dp)
+            .liquidGlassWell(
+                cornerRadius = 12.dp,
+                focused = activeHandle != LinearHandle.NONE,
+                accentColor = LiquidGlassTokens.AccentCrystal
             )
             .pointerInput(Unit) {
                 awaitEachGesture {
@@ -953,7 +944,7 @@ private fun LinearParametricGateBar(
                 val cy = h * 0.5f
                 drawLine(Color.White.copy(alpha = 0.7f), Offset(x, 3.dp.toPx()), Offset(x, h - 3.dp.toPx()), 1.4.dp.toPx())
                 drawCircle(Color.Black.copy(alpha = 0.65f), r + 1.6.dp.toPx(), Offset(x, cy))
-                drawCircle(IrPalette.IrTeal, r, Offset(x, cy))
+                drawCircle(LiquidGlassTokens.AccentCrystal, r, Offset(x, cy))
                 drawCircle(Color.White, r, Offset(x, cy), style = Stroke(width = 1.6.dp.toPx()))
             }
 
@@ -986,14 +977,14 @@ private fun FeatherCompactRow(
     ) {
         Text(
             text = rangeReadout,
-            color = IrPalette.TextPrimary,
+            color = LiquidGlassTokens.TextPrimary,
             fontSize = 9.5.sp,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold
         )
         Text(
             text = stringResource(R.string.mask_feather_label, (feather * 100f).roundToInt()),
-            color = IrPalette.TextSecondary,
+            color = LiquidGlassTokens.TextSecondary,
             fontSize = 9.5.sp,
             fontFamily = FontFamily.Monospace
         )
@@ -1033,14 +1024,14 @@ private fun FeatherCompactRow(
                 )
                 val fillW = (norm * size.width).coerceAtLeast(trackH)
                 drawRoundRect(
-                    color = IrPalette.IrAmber,
+                    color = LiquidGlassTokens.IndicatorWarm,
                     topLeft = Offset(0f, cy - trackH * 0.5f),
                     size = Size(fillW, trackH),
                     cornerRadius = CornerRadius(trackH, trackH)
                 )
                 val cx = norm * size.width
                 drawCircle(Color.Black.copy(alpha = 0.55f), 7.dp.toPx(), Offset(cx, cy))
-                drawCircle(IrPalette.IrAmber, 5.5.dp.toPx(), Offset(cx, cy))
+                drawCircle(LiquidGlassTokens.IndicatorWarm, 5.5.dp.toPx(), Offset(cx, cy))
                 drawCircle(Color.White, 5.5.dp.toPx(), Offset(cx, cy), style = Stroke(width = 1.4.dp.toPx()))
             }
         }
@@ -1070,59 +1061,47 @@ internal fun ProColorSwapModifiersRow(
     Row(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color.White.copy(alpha = 0.05f))
-            .border(0.7.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
-            .padding(horizontal = 7.dp, vertical = 5.dp),
+            .liquidGlassWell(cornerRadius = 12.dp)
+            .padding(horizontal = 8.dp, vertical = 5.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         // Invert Mask chip
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(if (targetedColor.invertMask) IrPalette.IrAmber else Color.White.copy(alpha = 0.09f))
-                .border(
-                    width = 0.7.dp,
-                    color = if (targetedColor.invertMask) Color.White else Color.White.copy(alpha = 0.25f),
-                    shape = RoundedCornerShape(50)
-                )
-                .clickable(enabled = enabled) {
-                    onUpdateTargetedColor(targetedColor.copy(invertMask = !targetedColor.invertMask))
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
-                .padding(horizontal = 7.dp, vertical = 3.dp)
+        LiquidGlassPillButton(
+            onClick = {
+                onUpdateTargetedColor(targetedColor.copy(invertMask = !targetedColor.invertMask))
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            },
+            enabled = enabled,
+            selected = targetedColor.invertMask,
+            minHeight = 25.dp,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
         ) {
             Text(
                 text = stringResource(R.string.pro_mod_invert),
-                color = if (targetedColor.invertMask) Color.Black else IrPalette.TextPrimary,
+                color = if (targetedColor.invertMask) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
                 fontSize = 9.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1
             )
         }
 
         // Skin Protect chip
-        Box(
-            modifier = Modifier
-                .clip(RoundedCornerShape(50))
-                .background(if (targetedColor.skinProtect) IrPalette.IrTeal else Color.White.copy(alpha = 0.09f))
-                .border(
-                    width = 0.7.dp,
-                    color = if (targetedColor.skinProtect) Color.White else Color.White.copy(alpha = 0.25f),
-                    shape = RoundedCornerShape(50)
-                )
-                .clickable(enabled = enabled) {
-                    onUpdateTargetedColor(targetedColor.copy(skinProtect = !targetedColor.skinProtect))
-                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                }
-                .padding(horizontal = 7.dp, vertical = 3.dp)
+        LiquidGlassPillButton(
+            onClick = {
+                onUpdateTargetedColor(targetedColor.copy(skinProtect = !targetedColor.skinProtect))
+                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+            },
+            enabled = enabled,
+            selected = targetedColor.skinProtect,
+            minHeight = 25.dp,
+            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp)
         ) {
             Text(
                 text = stringResource(R.string.pro_mod_skin_protect),
-                color = if (targetedColor.skinProtect) Color.Black else IrPalette.TextPrimary,
+                color = if (targetedColor.skinProtect) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
                 fontSize = 9.sp,
-                fontWeight = FontWeight.ExtraBold,
+                fontWeight = FontWeight.Bold,
                 maxLines = 1
             )
         }
@@ -1131,7 +1110,7 @@ internal fun ProColorSwapModifiersRow(
         val uNorm = targetedColor.uniformity.coerceIn(0f, 1f)
         Text(
             text = stringResource(R.string.pro_mod_uniformity, (uNorm * 100f).roundToInt()),
-            color = if (uNorm > 0.01f) IrPalette.IrTeal else IrPalette.TextSecondary,
+            color = if (uNorm > 0.01f) LiquidGlassTokens.AccentCrystal else LiquidGlassTokens.TextSecondary,
             fontSize = 9.sp,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.Bold,
@@ -1174,14 +1153,14 @@ internal fun ProColorSwapModifiersRow(
                 )
                 val fillW = (uNorm * size.width).coerceAtLeast(trackH)
                 drawRoundRect(
-                    color = IrPalette.IrTeal,
+                    color = LiquidGlassTokens.AccentCrystal,
                     topLeft = Offset(0f, cy - trackH * 0.5f),
                     size = Size(fillW, trackH),
                     cornerRadius = CornerRadius(trackH, trackH)
                 )
                 val cx = uNorm * size.width
                 drawCircle(Color.Black.copy(alpha = 0.55f), 6.5.dp.toPx(), Offset(cx, cy))
-                drawCircle(if (uNorm > 0.01f) IrPalette.IrTeal else Color(0xFF94A3B8), 5.dp.toPx(), Offset(cx, cy))
+                drawCircle(if (uNorm > 0.01f) LiquidGlassTokens.AccentCrystal else Color(0xFF94A3B8), 5.dp.toPx(), Offset(cx, cy))
                 drawCircle(Color.White, 5.dp.toPx(), Offset(cx, cy), style = Stroke(width = 1.3.dp.toPx()))
             }
         }

@@ -15,6 +15,7 @@ import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -587,7 +588,7 @@ internal fun PhotoshopToneCurvePad(
     }
 
     val channelColor = when (selectedChannel) {
-        ToneCurveChannel.MASTER -> IrPalette.TextPrimary
+        ToneCurveChannel.MASTER -> LiquidGlassTokens.TextPrimary
         ToneCurveChannel.RED -> Color(0xFFFF5252)
         ToneCurveChannel.GREEN -> Color(0xFF4ADE80)
         ToneCurveChannel.BLUE -> Color(0xFF38BDF8)
@@ -607,7 +608,7 @@ internal fun PhotoshopToneCurvePad(
         ) {
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 val channels = listOf(
-                    Triple(ToneCurveChannel.MASTER, "RGB", IrPalette.TextPrimary),
+                    Triple(ToneCurveChannel.MASTER, "RGB", LiquidGlassTokens.AccentCrystal),
                     Triple(ToneCurveChannel.RED, "R", Color(0xFFFF5252)),
                     Triple(ToneCurveChannel.GREEN, "G", Color(0xFF4ADE80)),
                     Triple(ToneCurveChannel.BLUE, "B", Color(0xFF38BDF8))
@@ -615,29 +616,35 @@ internal fun PhotoshopToneCurvePad(
                 channels.forEach { (ch, chLabel, accent) ->
                     val selected = selectedChannel == ch
                     val modified = curve.isChannelActive(ch)
+                    val chInteraction = rememberLiquidInteractionSource()
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (selected) accent.copy(alpha = 0.22f) else IrPalette.HudCard)
-                            .border(
-                                0.9.dp,
-                                if (selected) accent else IrPalette.BorderSubtle,
-                                RoundedCornerShape(50)
+                            .height(27.dp)
+                            .liquidGlassButton(
+                                cornerRadius = 50.dp,
+                                selected = selected,
+                                accentColor = accent,
+                                tintAlpha = if (selected) 0.56f else 0.16f,
+                                interactionSource = chInteraction
                             )
-                            .clickable(enabled = enabled) {
+                            .clickable(
+                                enabled = enabled,
+                                interactionSource = chInteraction,
+                                indication = null
+                            ) {
                                 selectedChannel = ch
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
-                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                            .padding(horizontal = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Text(
                             text = chLabel,
-                            color = if (selected) accent else IrPalette.TextSecondary,
+                            color = if (selected) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
                             fontSize = 10.5.sp,
                             fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.Bold
                         )
                         if (modified) {
                             Box(
@@ -654,26 +661,28 @@ internal fun PhotoshopToneCurvePad(
             Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
                 val chModified = curve.isChannelActive(selectedChannel)
                 if (chModified || curve.isModified) {
-                    Text(
-                        text = stringResource(R.string.curve_reset),
-                        color = IrPalette.IrAmber,
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Bold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(IrPalette.IrAmber.copy(alpha = 0.16f))
-                            .border(0.8.dp, IrPalette.IrAmber.copy(alpha = 0.65f), RoundedCornerShape(50))
-                            .clickable(enabled = enabled) {
-                                val next = if (chModified) {
-                                    curve.withPoints(selectedChannel, ToneCurveConfig.DEFAULT_POINTS)
-                                } else {
-                                    ToneCurveConfig()
-                                }
-                                onCurveChange(next)
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    LiquidGlassPillButton(
+                        onClick = {
+                            val next = if (chModified) {
+                                curve.withPoints(selectedChannel, ToneCurveConfig.DEFAULT_POINTS)
+                            } else {
+                                ToneCurveConfig()
                             }
-                            .padding(horizontal = 9.dp, vertical = 4.dp)
-                    )
+                            onCurveChange(next)
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        },
+                        enabled = enabled,
+                        style = LiquidButtonStyle.DESTRUCTIVE,
+                        minHeight = 27.dp,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.curve_reset),
+                            color = Color(0xFFFFD8DB),
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             }
         }
@@ -697,25 +706,23 @@ internal fun PhotoshopToneCurvePad(
             presets.forEach { (preset, label) ->
                 val cfg = preset.toConfig()
                 val active = curve.cacheKey == cfg.cacheKey
-                Text(
-                    text = label,
-                    color = if (active) Color.Black else IrPalette.TextPrimary,
-                    fontSize = 10.sp,
-                    fontWeight = if (active) FontWeight.ExtraBold else FontWeight.SemiBold,
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (active) IrPalette.IrAmber else Color.White.copy(alpha = 0.08f))
-                        .border(
-                            0.7.dp,
-                            if (active) IrPalette.IrAmber else IrPalette.BorderSubtle,
-                            RoundedCornerShape(50)
-                        )
-                        .clickable(enabled = enabled) {
-                            onCurveChange(cfg)
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                        .padding(horizontal = 9.dp, vertical = 4.dp)
-                )
+                LiquidGlassPillButton(
+                    onClick = {
+                        onCurveChange(cfg)
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    },
+                    enabled = enabled,
+                    selected = active,
+                    minHeight = 27.dp,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = label,
+                        color = if (active) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
+                        fontSize = 10.sp,
+                        fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium
+                    )
+                }
             }
         }
 
@@ -727,9 +734,11 @@ internal fun PhotoshopToneCurvePad(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(172.dp)
-                .clip(RoundedCornerShape(12.dp))
-                .background(Color(0xFF0A0D13))
-                .border(0.9.dp, IrPalette.BorderBright.copy(alpha = 0.45f), RoundedCornerShape(12.dp))
+                .liquidGlassWell(
+                    cornerRadius = 16.dp,
+                    focused = activeDragIndex >= 0,
+                    accentColor = channelColor
+                )
                 .clipToBounds()
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
@@ -916,7 +925,7 @@ internal fun PhotoshopToneCurvePad(
                 }
 
                 if (selectedChannel != ToneCurveChannel.MASTER && curve.isChannelActive(ToneCurveChannel.MASTER)) {
-                    drawCurveLut(activeLutTables.master, IrPalette.TextPrimary, 1.3.dp.toPx(), 0.35f)
+                    drawCurveLut(activeLutTables.master, LiquidGlassTokens.TextPrimary, 1.3.dp.toPx(), 0.35f)
                 }
                 if (selectedChannel != ToneCurveChannel.RED && curve.isChannelActive(ToneCurveChannel.RED)) {
                     drawCurveLut(activeLutTables.red, Color(0xFFFF5252), 1.3.dp.toPx(), 0.40f)
@@ -1151,7 +1160,7 @@ internal fun CameraRawToneAndDetailDeck(
                     ActionPillButton(
                         label = stringResource(R.string.action_auto_contrast),
                         selected = false,
-                        accentColor = IrPalette.IrAmber,
+                        accentColor = LiquidGlassTokens.IndicatorWarm,
                         enabled = true,
                         modifier = Modifier.weight(1f),
                         leadingIcon = { tint -> SparkleAutoIcon(tint = tint, modifier = Modifier.size(13.dp)) },
@@ -1160,7 +1169,7 @@ internal fun CameraRawToneAndDetailDeck(
                     ActionPillButton(
                         label = stringResource(R.string.action_channel_swap),
                         selected = editConfig.channelSwap,
-                        accentColor = IrPalette.IrCyan,
+                        accentColor = LiquidGlassTokens.AccentCrystal,
                         enabled = true,
                         modifier = Modifier.weight(1f),
                         leadingIcon = { tint -> SwapChannelIcon(tint = tint, modifier = Modifier.size(13.dp)) },
@@ -1358,7 +1367,7 @@ internal fun CameraRawToneAndDetailDeck(
                     valueRange = 0f..0.35f,
                     enabled = true,
                     gradient = Brush.horizontalGradient(
-                        listOf(Color(0xFF334155), IrPalette.IrAmber)
+                        listOf(Color(0xFF334155), LiquidGlassTokens.IndicatorWarm)
                     ),
                     onDraggingChange = onDraggingChange,
                     onStepMinus = { updateGrade(curHue, curSat - 0.03f) },
@@ -1374,7 +1383,7 @@ internal fun CameraRawToneAndDetailDeck(
                     ActionPillButton(
                         label = stringResource(R.string.grade_reset),
                         selected = true,
-                        accentColor = IrPalette.IrAmber,
+                        accentColor = LiquidGlassTokens.IndicatorWarm,
                         enabled = true,
                         modifier = Modifier.fillMaxWidth().alpha(ghostChromeAlpha),
                         leadingIcon = { tint -> ResetIcon(tint = tint, modifier = Modifier.size(13.dp)) },
@@ -1433,10 +1442,13 @@ internal fun VideoStudioSeekAndTrimBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(12.dp))
-            .background(IrPalette.HudScrim)
-            .border(0.8.dp, Color.White.copy(alpha = 0.16f), RoundedCornerShape(12.dp))
-            .padding(horizontal = 10.dp, vertical = 6.dp),
+            .liquidGlassPanel(
+                cornerRadius = 18.dp,
+                tintColor = LiquidGlassTokens.GlassBackdrop,
+                tintAlpha = 0.72f,
+                elevated = true
+            )
+            .padding(horizontal = 12.dp, vertical = 7.dp),
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
         Row(
@@ -1446,14 +1458,14 @@ internal fun VideoStudioSeekAndTrimBar(
         ) {
             Text(
                 text = "${formatTimeMmSs(curPos)} / ${formatTimeMmSs(safeTotal)}",
-                color = IrPalette.TextPrimary,
+                color = LiquidGlassTokens.TextPrimary,
                 fontSize = 10.5.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.Bold
             )
             Text(
                 text = stringResource(R.string.video_trim_range, formatTimeMmSs(safeStart), formatTimeMmSs(safeEnd)),
-                color = if (safeStart > 50L || safeEnd < safeTotal - 50L) IrPalette.IrAmber else IrPalette.TextSecondary,
+                color = if (safeStart > 50L || safeEnd < safeTotal - 50L) LiquidGlassTokens.IndicatorWarm else LiquidGlassTokens.TextSecondary,
                 fontSize = 10.5.sp,
                 fontFamily = FontFamily.Monospace,
                 fontWeight = FontWeight.SemiBold
@@ -1536,7 +1548,7 @@ internal fun VideoStudioSeekAndTrimBar(
                 )
 
                 drawRoundRect(
-                    color = IrPalette.IrAmber.copy(alpha = 0.35f),
+                    color = LiquidGlassTokens.IndicatorWarm.copy(alpha = 0.35f),
                     topLeft = Offset(startX, cy - trackH * 0.5f),
                     size = Size((endX - startX).coerceAtLeast(2f), trackH),
                     cornerRadius = CornerRadius(trackH * 0.5f, trackH * 0.5f)
@@ -1546,13 +1558,13 @@ internal fun VideoStudioSeekAndTrimBar(
                 val handleH = 18.dp.toPx()
                 val handleW = 5.dp.toPx()
                 drawRoundRect(
-                    color = IrPalette.IrAmber,
+                    color = LiquidGlassTokens.IndicatorWarm,
                     topLeft = Offset(startX - handleW * 0.5f, cy - handleH * 0.5f),
                     size = Size(handleW, handleH),
                     cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
                 )
                 drawRoundRect(
-                    color = IrPalette.IrAmber,
+                    color = LiquidGlassTokens.IndicatorWarm,
                     topLeft = Offset(endX - handleW * 0.5f, cy - handleH * 0.5f),
                     size = Size(handleW, handleH),
                     cornerRadius = CornerRadius(3.dp.toPx(), 3.dp.toPx())
@@ -1560,7 +1572,7 @@ internal fun VideoStudioSeekAndTrimBar(
 
                 // Live Playhead
                 drawLine(
-                    color = IrPalette.IrTeal,
+                    color = LiquidGlassTokens.AccentCrystal,
                     start = Offset(playX, cy - 12.dp.toPx()),
                     end = Offset(playX, cy + 12.dp.toPx()),
                     strokeWidth = 2.dp.toPx(),

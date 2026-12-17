@@ -39,9 +39,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -62,6 +59,7 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
@@ -248,11 +246,10 @@ internal fun ContinuousColorTablePad(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(animatedPadHeight)
-                .clip(RoundedCornerShape(12.dp))
-                .border(
-                    width = if (isDragging) 1.2.dp else 0.6.dp,
-                    color = if (isDragging) Color.White else LightroomTokens.Hairline,
-                    shape = RoundedCornerShape(12.dp)
+                .liquidGlassWell(
+                    cornerRadius = 16.dp,
+                    focused = isDragging,
+                    accentColor = Color.White
                 )
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -366,35 +363,30 @@ internal fun ContinuousColorTablePad(
                     // Tek tık Color Pop / Tek Renk (seçili renk canlı kalır, arka plan dramatik S&B olur!)
                     if (onToggleColorPop != null) {
                         item(key = "sw_color_pop") {
-                            Row(
-                                modifier = Modifier
-                                    .height(26.dp)
-                                    .clip(RoundedCornerShape(50))
-                                    .background(
-                                        if (isColorPop) LightroomTokens.AccentBlue else LightroomTokens.ElevatedSurface
-                                    )
-                                    .semantics {
-                                        role = Role.Button
-                                        selected = isColorPop
-                                    }
-                                    .clickable(enabled = enabled, role = Role.Button) {
-                                        onUserInteract()
-                                        onToggleColorPop()
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    }
-                                    .padding(horizontal = 8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            LiquidGlassPillButton(
+                                onClick = {
+                                    onUserInteract()
+                                    onToggleColorPop()
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                },
+                                enabled = enabled,
+                                selected = isColorPop,
+                                minHeight = 27.dp,
+                                contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp),
+                                modifier = Modifier.semantics {
+                                    role = Role.Button
+                                    selected = isColorPop
+                                }
                             ) {
                                 Box(
                                     modifier = Modifier
                                         .size(6.5.dp)
                                         .clip(CircleShape)
-                                        .background(if (isColorPop) Color.White else thumbColor)
+                                        .background(if (isColorPop) LiquidGlassTokens.TextPrimary else thumbColor)
                                 )
                                 Text(
                                     text = stringResource(R.string.color_pop_label),
-                                    color = if (isColorPop) Color.White else LightroomTokens.TextPrimary,
+                                    color = LiquidGlassTokens.TextPrimary,
                                     fontSize = 10.sp,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1
@@ -432,32 +424,28 @@ internal fun ContinuousColorTablePad(
                     }
                     // Tek tık S&B / Renksiz (seçili objeyi gümüş/siyah-beyaz yapar)
                     item(key = "sw_bw") {
-                        Box(
-                            modifier = Modifier
-                                .height(26.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(
-                                    if (isDesaturated) Color.White else LightroomTokens.ElevatedSurface
-                                )
-                                .semantics {
-                                    role = Role.Button
-                                    selected = isDesaturated
+                        LiquidGlassPillButton(
+                            onClick = {
+                                onUserInteract()
+                                if (isDesaturated) {
+                                    onColorTransformChange(targetedColor.deltaHue, 0f, targetedColor.deltaLum)
+                                } else {
+                                    onColorTransformChange(0f, -1.0f, 0f)
                                 }
-                                .clickable(enabled = enabled, role = Role.Button) {
-                                    onUserInteract()
-                                    if (isDesaturated) {
-                                        onColorTransformChange(targetedColor.deltaHue, 0f, targetedColor.deltaLum)
-                                    } else {
-                                        onColorTransformChange(0f, -1.0f, 0f)
-                                    }
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                                .padding(horizontal = 8.dp),
-                            contentAlignment = Alignment.Center
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            },
+                            enabled = enabled,
+                            selected = isDesaturated,
+                            minHeight = 27.dp,
+                            contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp),
+                            modifier = Modifier.semantics {
+                                role = Role.Button
+                                selected = isDesaturated
+                            }
                         ) {
                             Text(
                                 text = stringResource(R.string.color_table_desaturate),
-                                color = if (isDesaturated) Color.Black else LightroomTokens.TextPrimary,
+                                color = LiquidGlassTokens.TextPrimary,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Medium
                             )
@@ -469,34 +457,20 @@ internal fun ContinuousColorTablePad(
                 trailingAction?.invoke()
 
                 // Compact icon-only expand/collapse pad toggle
-                Box(
-                    modifier = Modifier
-                        .size(26.dp)
-                        .clip(CircleShape)
-                        .background(
-                            if (isLargePad) LightroomTokens.AccentBlue.copy(alpha = 0.32f)
-                            else LightroomTokens.ElevatedSurface
-                        )
-                        .border(
-                            width = 0.7.dp,
-                            color = if (isLargePad) LightroomTokens.AccentBlue else Color.White.copy(alpha = 0.16f),
-                            shape = CircleShape
-                        )
-                        .semantics {
-                            role = Role.Button
-                            selected = isLargePad
-                            contentDescription = expandCd
-                        }
-                        .clickable(enabled = enabled, role = Role.Button) {
-                            onUserInteract()
-                            isLargePad = !isLargePad
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        },
-                    contentAlignment = Alignment.Center
+                LiquidGlassIconButton(
+                    onClick = {
+                        onUserInteract()
+                        isLargePad = !isLargePad
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    },
+                    size = 28.dp,
+                    enabled = enabled,
+                    selected = isLargePad,
+                    contentDescription = expandCd
                 ) {
                     LrExpandIcon(
                         expanded = isLargePad,
-                        tint = if (isLargePad) Color.White else LightroomTokens.TextSecondary,
+                        tint = if (isLargePad) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
                         modifier = Modifier.size(13.dp)
                     )
                 }
@@ -504,28 +478,23 @@ internal fun ContinuousColorTablePad(
                 // Compact icon-only reset (shown only when modified)
                 val isChanged = isColorPop || abs(targetedColor.deltaHue) > 1f || abs(targetedColor.deltaSat) > 0.02f || abs(targetedColor.deltaLum) > 0.02f
                 if (isChanged) {
-                    Box(
-                        modifier = Modifier
-                            .size(26.dp)
-                            .clip(CircleShape)
-                            .background(LightroomTokens.Destructive.copy(alpha = 0.16f))
-                            .semantics {
-                                role = Role.Button
-                                contentDescription = resetCd
+                    LiquidGlassIconButton(
+                        onClick = {
+                            onUserInteract()
+                            if (onResetAll != null) {
+                                onResetAll()
+                            } else {
+                                onColorTransformChange(0f, 0f, 0f)
                             }
-                            .clickable(enabled = enabled, role = Role.Button) {
-                                onUserInteract()
-                                if (onResetAll != null) {
-                                    onResetAll()
-                                } else {
-                                    onColorTransformChange(0f, 0f, 0f)
-                                }
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            },
-                        contentAlignment = Alignment.Center
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        },
+                        size = 28.dp,
+                        enabled = enabled,
+                        destructive = true,
+                        contentDescription = resetCd
                     ) {
                         LrUndoIcon(
-                            tint = LightroomTokens.Destructive,
+                            tint = Color(0xFFFFD8DB),
                             modifier = Modifier.size(13.dp)
                         )
                     }
@@ -674,6 +643,11 @@ internal fun ColorSwapShowcaseScreen(
     var isComparingOriginal by remember { mutableStateOf(false) }
     var demoImageViewRef by remember { mutableStateOf<ImageView?>(null) }
     var legacyRenderedBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    val showcaseBackdrop = rememberLiveGlassBackdropState()
+
+    LaunchedEffect(baseDemoBitmap) {
+        showcaseBackdrop.publishFrame(baseDemoBitmap)
+    }
 
     // Kullanıcı dokunana kadar canlı renk geçişi önizlemesiyle merak uyandır
     LaunchedEffect(userInteracted) {
@@ -713,8 +687,11 @@ internal fun ColorSwapShowcaseScreen(
             updateEditorImageViewShader(
                 view = demoImageViewRef,
                 config = demoEditConfig,
-                bypass = isComparingOriginal
+                bypass = isComparingOriginal,
+                onBackdropRenderEffectUpdated = { showcaseBackdrop.publishPreviewEffect(it) }
             )
+        } else {
+            showcaseBackdrop.publishPreviewEffect(null)
         }
     }
 
@@ -744,7 +721,7 @@ internal fun ColorSwapShowcaseScreen(
     val liveTargetHue = normalizedHue(demoTargetedColor.targetHue + demoTargetedColor.deltaHue)
     val liveAccentColor by animateColorAsState(
         targetValue = if (demoTargetedColor.deltaSat <= -0.85f) {
-            IrPalette.IrTeal
+            LiquidGlassTokens.AccentCrystal
         } else {
             Color(hslToArgbInt(liveTargetHue, 0.88f, 0.56f))
         },
@@ -760,375 +737,359 @@ internal fun ColorSwapShowcaseScreen(
         label = "hintAlpha"
     )
 
-    Box(
-        modifier = Modifier
-            .fillMaxSize()
-            .background(LightroomTokens.CanvasBlack)
-            .pointerInput(Unit) {}
-            .statusBarsPadding()
-            .navigationBarsPadding()
-    ) {
-        Column(
+    CompositionLocalProvider(LocalLiveGlassBackdrop provides showcaseBackdrop) {
+        Box(
             modifier = Modifier
                 .fillMaxSize()
-                .verticalScroll(rememberScrollState())
-                .padding(horizontal = 16.dp, vertical = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+                .background(LiquidGlassTokens.ObsidianVoid)
+                .pointerInput(Unit) {}
+                .statusBarsPadding()
+                .navigationBarsPadding()
         ) {
-            // 1) Üst Satır: SpectraS + Sade Rozet + Dil Seçici
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Text(
-                        text = "SpectraS",
-                        color = LightroomTokens.TextPrimary,
-                        fontSize = 21.sp,
-                        fontWeight = FontWeight.Bold,
-                        letterSpacing = 0.2.sp
-                    )
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(6.dp))
-                            .background(LightroomTokens.ElevatedSurface)
-                            .padding(horizontal = 7.dp, vertical = 3.dp)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.showcase_badge),
-                            color = LightroomTokens.TextSecondary,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(LightroomTokens.SubtleSurface)
-                        .border(0.6.dp, LightroomTokens.ButtonBorder, RoundedCornerShape(50))
-                        .clickable(onClick = onOpenLanguageDialog)
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                ) {
-                    GlobeIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(13.dp))
-                    Text(
-                        text = activeLanguage.shortCode,
-                        color = LightroomTokens.TextPrimary,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        fontFamily = FontFamily.Monospace
-                    )
-                }
-            }
-
-            // 2) Başlık & Alt Metin
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                Text(
-                    text = stringResource(R.string.showcase_title),
-                    color = LightroomTokens.TextPrimary,
-                    fontSize = 21.sp,
-                    fontWeight = FontWeight.Bold,
-                    lineHeight = 25.sp
-                )
-                Text(
-                    text = stringResource(R.string.showcase_subtitle),
-                    color = LightroomTokens.TextSecondary,
-                    fontSize = 12.5.sp,
-                    lineHeight = 17.sp
-                )
-            }
-
-            // 3) CANLI İNTERAKTİF DEMO KARTI (Fotoğrafın kendisi tek renk yıldızı!)
             Column(
                 modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(LightroomTokens.SheetSurface)
-                    .border(0.6.dp, LightroomTokens.Hairline, RoundedCornerShape(16.dp))
-                    .padding(10.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Box(
+                // 1) Üst Satır: SpectraS + Liquid Glass Rozet + Dil Seçici
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = "SpectraS",
+                            color = LiquidGlassTokens.TextPrimary,
+                            fontSize = 21.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 0.2.sp
+                        )
+                        Box(
+                            modifier = Modifier
+                                .liquidGlassWell(cornerRadius = 50.dp)
+                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = stringResource(R.string.showcase_badge),
+                                color = LiquidGlassTokens.TextSecondary,
+                                fontSize = 9.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    LiquidGlassPillButton(
+                        onClick = onOpenLanguageDialog,
+                        minHeight = 32.dp,
+                        contentPadding = PaddingValues(horizontal = 11.dp, vertical = 4.dp)
+                    ) {
+                        GlobeIcon(tint = LiquidGlassTokens.TextSecondary, modifier = Modifier.size(13.dp))
+                        Text(
+                            text = activeLanguage.shortCode,
+                            color = LiquidGlassTokens.TextPrimary,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            fontFamily = FontFamily.Monospace
+                        )
+                    }
+                }
+
+                // 2) Başlık & Alt Metin
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text(
+                        text = stringResource(R.string.showcase_title),
+                        color = LiquidGlassTokens.TextPrimary,
+                        fontSize = 21.sp,
+                        fontWeight = FontWeight.Bold,
+                        lineHeight = 25.sp
+                    )
+                    Text(
+                        text = stringResource(R.string.showcase_subtitle),
+                        color = LiquidGlassTokens.TextSecondary,
+                        fontSize = 12.5.sp,
+                        lineHeight = 17.sp
+                    )
+                }
+
+                // 3) CANLI İNTERAKTİF DEMO KARTI (Apple Liquid Glass + Gerçek Zamanlı Refraksiyon)
+                Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .aspectRatio(16f / 9.4f)
-                        .clip(RoundedCornerShape(11.dp))
-                        .background(LightroomTokens.CanvasBlack)
+                        .liquidGlassPanel(
+                            cornerRadius = 22.dp,
+                            tintColor = Color(0xFF0E131D),
+                            tintAlpha = 0.86f,
+                            elevated = true
+                        )
+                        .padding(10.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    val bmpToShow = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && !isComparingOriginal) {
-                        legacyRenderedBitmap ?: legacySmallBitmap ?: baseDemoBitmap
-                    } else {
-                        baseDemoBitmap
-                    }
-
-                    if (bmpToShow != null) {
-                        AndroidView(
-                            modifier = Modifier.fillMaxSize(),
-                            factory = { ctx ->
-                                ImageView(ctx).apply {
-                                    scaleType = ImageView.ScaleType.CENTER_CROP
-                                    setImageBitmap(bmpToShow)
-                                    demoImageViewRef = this
-                                }
-                            },
-                            update = { iv ->
-                                if (demoImageViewRef !== iv) demoImageViewRef = iv
-                                if (!bmpToShow.isRecycled) iv.setImageBitmap(bmpToShow)
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    updateEditorImageViewShader(iv, demoEditConfig, isComparingOriginal)
-                                }
-                            },
-                            onRelease = { iv ->
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    iv.setRenderEffect(null)
-                                }
-                                iv.setImageBitmap(null)
-                                if (demoImageViewRef === iv) demoImageViewRef = null
-                            }
-                        )
-                    }
-
-                    // Sol üst: Canlı renk dönüşüm rozeti (Kaynak → Hedef)
-                    Row(
-                        modifier = Modifier
-                            .align(Alignment.TopStart)
-                            .padding(8.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(Color(0xC8000000))
-                            .border(0.6.dp, LightroomTokens.ButtonBorder, RoundedCornerShape(50))
-                            .padding(horizontal = 9.dp, vertical = 4.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(Color(0xFFD90429))
-                                .border(0.8.dp, Color.White, CircleShape)
-                        )
-                        Text("→", color = LightroomTokens.TextSecondary, fontSize = 10.sp)
-                        Box(
-                            modifier = Modifier
-                                .size(10.dp)
-                                .clip(CircleShape)
-                                .background(if (isComparingOriginal) Color(0xFFD90429) else liveAccentColor)
-                                .border(0.8.dp, Color.White, CircleShape)
-                        )
-                        Text(
-                            text = when {
-                                isComparingOriginal -> stringResource(R.string.action_compare)
-                                demoTargetedColor.colorPop -> "${stringResource(R.string.color_pop_label)} · ${getHueName(context, liveTargetHue)}"
-                                demoTargetedColor.deltaSat <= -0.85f -> stringResource(R.string.color_table_desaturate)
-                                else -> getHueName(context, liveTargetHue)
-                            },
-                            color = Color.White,
-                            fontSize = 10.5.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1
-                        )
-                    }
-
-                    // Sağ üst: Basılı tut Orijinal karşılaştırma düğmesi
                     Box(
                         modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .padding(8.dp)
-                            .clip(RoundedCornerShape(50))
-                            .background(if (isComparingOriginal) LightroomTokens.AccentBlue else Color(0xC8000000))
-                            .border(
-                                0.6.dp,
-                                if (isComparingOriginal) LightroomTokens.AccentBlue else LightroomTokens.ButtonBorder,
-                                RoundedCornerShape(50)
-                            )
-                            .pointerInput(Unit) {
-                                awaitEachGesture {
-                                    val down = awaitFirstDown(requireUnconsumed = false)
-                                    isComparingOriginal = true
-                                    down.consume()
-                                    while (true) {
-                                        val ev = awaitPointerEvent()
-                                        if (ev.changes.all { !it.pressed }) break
-                                    }
-                                    isComparingOriginal = false
-                                }
-                            }
-                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                            .fillMaxWidth()
+                            .aspectRatio(16f / 9.4f)
+                            .liquidGlassWell(cornerRadius = 15.dp)
+                            .onGloballyPositioned { showcaseBackdrop.updateBounds(it, fitCenter = false) }
                     ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        val bmpToShow = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && !isComparingOriginal) {
+                            legacyRenderedBitmap ?: legacySmallBitmap ?: baseDemoBitmap
+                        } else {
+                            baseDemoBitmap
+                        }
+
+                        if (bmpToShow != null) {
+                            AndroidView(
+                                modifier = Modifier.fillMaxSize(),
+                                factory = { ctx ->
+                                    ImageView(ctx).apply {
+                                        scaleType = ImageView.ScaleType.CENTER_CROP
+                                        setImageBitmap(bmpToShow)
+                                        demoImageViewRef = this
+                                    }
+                                },
+                                update = { iv ->
+                                    if (demoImageViewRef !== iv) demoImageViewRef = iv
+                                    if (!bmpToShow.isRecycled) iv.setImageBitmap(bmpToShow)
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        updateEditorImageViewShader(
+                                            view = iv,
+                                            config = demoEditConfig,
+                                            bypass = isComparingOriginal,
+                                            onBackdropRenderEffectUpdated = { showcaseBackdrop.publishPreviewEffect(it) }
+                                        )
+                                    } else {
+                                        showcaseBackdrop.publishPreviewEffect(null)
+                                    }
+                                },
+                                onRelease = { iv ->
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        iv.setRenderEffect(null)
+                                    }
+                                    showcaseBackdrop.publishPreviewEffect(null)
+                                    iv.setImageBitmap(null)
+                                    if (demoImageViewRef === iv) demoImageViewRef = null
+                                }
+                            )
+                        }
+
+                        // Sol üst: Canlı renk dönüşüm rozeti (Kaynak → Hedef)
+                        LiquidGlassBannerPill(
+                            modifier = Modifier
+                                .align(Alignment.TopStart)
+                                .padding(8.dp)
                         ) {
-                            CompareEyeIcon(
-                                tint = Color.White,
-                                modifier = Modifier.size(12.dp)
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(Color(0xFFD90429))
+                                    .border(0.8.dp, Color.White, CircleShape)
+                            )
+                            Text("→", color = LiquidGlassTokens.TextSecondary, fontSize = 10.sp)
+                            Box(
+                                modifier = Modifier
+                                    .size(10.dp)
+                                    .clip(CircleShape)
+                                    .background(if (isComparingOriginal) Color(0xFFD90429) else liveAccentColor)
+                                    .border(0.8.dp, Color.White, CircleShape)
                             )
                             Text(
-                                text = stringResource(R.string.action_compare),
-                                color = Color.White,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Medium
+                                text = when {
+                                    isComparingOriginal -> stringResource(R.string.action_compare)
+                                    demoTargetedColor.colorPop -> "${stringResource(R.string.color_pop_label)} · ${getHueName(context, liveTargetHue)}"
+                                    demoTargetedColor.deltaSat <= -0.85f -> stringResource(R.string.color_table_desaturate)
+                                    else -> getHueName(context, liveTargetHue)
+                                },
+                                color = LiquidGlassTokens.TextPrimary,
+                                fontSize = 10.5.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1
+                            )
+                        }
+
+                        // Sağ üst: Basılı tut Orijinal karşılaştırma düğmesi
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(8.dp)
+                                .liquidGlassButton(
+                                    cornerRadius = 50.dp,
+                                    selected = isComparingOriginal,
+                                    accentColor = LiquidGlassTokens.AccentCrystal,
+                                    tintColor = Color(0xFF0A0C10),
+                                    tintAlpha = if (isComparingOriginal) 0.65f else 0.22f
+                                )
+                                .pointerInput(Unit) {
+                                    awaitEachGesture {
+                                        val down = awaitFirstDown(requireUnconsumed = false)
+                                        isComparingOriginal = true
+                                        down.consume()
+                                        while (true) {
+                                            val ev = awaitPointerEvent()
+                                            if (ev.changes.all { !it.pressed }) break
+                                        }
+                                        isComparingOriginal = false
+                                    }
+                                }
+                                .padding(horizontal = 10.dp, vertical = 5.dp)
+                        ) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                CompareEyeIcon(
+                                    tint = LiquidGlassTokens.TextPrimary,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    text = stringResource(R.string.action_compare),
+                                    color = LiquidGlassTokens.TextPrimary,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Medium
+                                )
+                            }
+                        }
+                    }
+
+                    // Kullanıcıyı renk tablosuna dokunmaya yönlendiren sade metin
+                    Text(
+                        text = stringResource(R.string.showcase_drag_hint),
+                        color = if (userInteracted) LiquidGlassTokens.TextSecondary else LiquidGlassTokens.TextPrimary,
+                        fontSize = 11.5.sp,
+                        fontWeight = FontWeight.Medium,
+                        modifier = Modifier.alpha(if (userInteracted) 1f else hintAlpha)
+                    )
+
+                    // KESİNTİSİZ RENK TABLOSU DOĞRUDAN AÇILIŞ SAYFASINDA!
+                    ContinuousColorTablePad(
+                        targetedColor = demoTargetedColor,
+                        enabled = true,
+                        padHeight = 96.dp,
+                        showQuickSwatches = true,
+                        onUserInteract = { userInteracted = true },
+                        onToggleColorPop = {
+                            val nextPop = !demoTargetedColor.colorPop
+                            val nextSat = if (nextPop && demoTargetedColor.deltaSat <= -0.80f) 0.08f else demoTargetedColor.deltaSat
+                            demoTargetedColor = demoTargetedColor.copy(
+                                colorPop = nextPop,
+                                deltaSat = nextSat
+                            )
+                        },
+                        onResetAll = {
+                            demoTargetedColor = baseRedTarget.copy(
+                                deltaHue = 0f,
+                                deltaSat = 0f,
+                                deltaLum = 0f,
+                                colorPop = false
+                            )
+                        },
+                        onColorTransformChange = { dHue, dSat, dLum ->
+                            val clearPop = dSat <= -0.85f && demoTargetedColor.colorPop
+                            demoTargetedColor = demoTargetedColor.copy(
+                                deltaHue = dHue,
+                                deltaSat = dSat,
+                                deltaLum = dLum,
+                                colorPop = if (clearPop) false else demoTargetedColor.colorPop
+                            )
+                        }
+                    )
+                }
+
+                // 4) Kullanım Alanı Etiketleri (Liquid Glass çipler)
+                val ideaTags = listOf(
+                    R.string.showcase_idea_outfit,
+                    R.string.showcase_idea_car,
+                    R.string.showcase_idea_flower,
+                    R.string.showcase_idea_eyes
+                )
+                LazyRow(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                ) {
+                    items(ideaTags, key = { it }) { resId ->
+                        Box(
+                            modifier = Modifier
+                                .liquidGlassWell(cornerRadius = 50.dp)
+                                .padding(horizontal = 11.dp, vertical = 5.dp)
+                        ) {
+                            Text(
+                                text = stringResource(resId),
+                                color = LiquidGlassTokens.TextSecondary,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                maxLines = 1
                             )
                         }
                     }
                 }
 
-                // Kullanıcıyı renk tablosuna dokunmaya yönlendiren sade metin
-                Text(
-                    text = stringResource(R.string.showcase_drag_hint),
-                    color = if (userInteracted) LightroomTokens.TextSecondary else LightroomTokens.TextPrimary,
-                    fontSize = 11.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier.alpha(if (userInteracted) 1f else hintAlpha)
-                )
+                Spacer(modifier = Modifier.weight(1f, fill = false))
 
-                // KESİNTİSİZ RENK TABLOSU DOĞRUDAN AÇILIŞ SAYFASINDA!
-                ContinuousColorTablePad(
-                    targetedColor = demoTargetedColor,
-                    enabled = true,
-                    padHeight = 96.dp,
-                    showQuickSwatches = true,
-                    onUserInteract = { userInteracted = true },
-                    onToggleColorPop = {
-                        val nextPop = !demoTargetedColor.colorPop
-                        val nextSat = if (nextPop && demoTargetedColor.deltaSat <= -0.80f) 0.08f else demoTargetedColor.deltaSat
-                        demoTargetedColor = demoTargetedColor.copy(
-                            colorPop = nextPop,
-                            deltaSat = nextSat
-                        )
-                    },
-                    onResetAll = {
-                        demoTargetedColor = baseRedTarget.copy(
-                            deltaHue = 0f,
-                            deltaSat = 0f,
-                            deltaLum = 0f,
-                            colorPop = false
-                        )
-                    },
-                    onColorTransformChange = { dHue, dSat, dLum ->
-                        val clearPop = dSat <= -0.85f && demoTargetedColor.colorPop
-                        demoTargetedColor = demoTargetedColor.copy(
-                            deltaHue = dHue,
-                            deltaSat = dSat,
-                            deltaLum = dLum,
-                            colorPop = if (clearPop) false else demoTargetedColor.colorPop
-                        )
-                    }
-                )
-            }
-
-            // 4) Kullanım Alanı Etiketleri (Sade mat monokrom çipler — sıfır neon konfeti)
-            val ideaTags = listOf(
-                R.string.showcase_idea_outfit,
-                R.string.showcase_idea_car,
-                R.string.showcase_idea_flower,
-                R.string.showcase_idea_eyes
-            )
-            LazyRow(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                items(ideaTags, key = { it }) { resId ->
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(LightroomTokens.SubtleSurface)
-                            .padding(horizontal = 10.dp, vertical = 5.dp)
-                    ) {
-                        Text(
-                            text = stringResource(resId),
-                            color = LightroomTokens.TextSecondary,
-                            fontSize = 11.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1
-                        )
-                    }
-                }
-            }
-
-            Spacer(modifier = Modifier.weight(1f, fill = false))
-
-            // 5) Ana ve İkincil Hemen Başla Aksiyonları (Tek odak: Lightroom Blue)
-            Button(
-                onClick = onStartLiveCamera,
-                colors = ButtonDefaults.buttonColors(containerColor = LightroomTokens.AccentBlue),
-                shape = RoundedCornerShape(12.dp),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(48.dp)
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                // 5) Ana ve İkincil Hemen Başla Aksiyonları (Liquid Glass CTA)
+                LiquidGlassPillButton(
+                    onClick = onStartLiveCamera,
+                    style = LiquidButtonStyle.SELECTED,
+                    minHeight = 50.dp,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    PipetteIcon(tint = Color.White, modifier = Modifier.size(16.dp))
+                    PipetteIcon(tint = LiquidGlassTokens.TextPrimary, modifier = Modifier.size(16.dp))
                     Text(
                         text = stringResource(R.string.showcase_cta_camera),
-                        color = Color.White,
+                        color = LiquidGlassTokens.TextPrimary,
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-            }
 
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                OutlinedButton(
-                    onClick = onStartPickPhoto,
-                    shape = RoundedCornerShape(11.dp),
-                    border = androidx.compose.foundation.BorderStroke(0.8.dp, LightroomTokens.ButtonBorder),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                    LiquidGlassPillButton(
+                        onClick = onStartPickPhoto,
+                        style = LiquidButtonStyle.NEUTRAL,
+                        minHeight = 44.dp,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.weight(1f)
                     ) {
-                        GalleryIcon(tint = LightroomTokens.TextPrimary, modifier = Modifier.size(15.dp))
+                        GalleryIcon(tint = LiquidGlassTokens.TextPrimary, modifier = Modifier.size(15.dp))
                         Text(
                             text = stringResource(R.string.showcase_cta_photo),
-                            color = LightroomTokens.TextPrimary,
+                            color = LiquidGlassTokens.TextPrimary,
                             fontSize = 12.5.sp,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                }
 
-                OutlinedButton(
-                    onClick = onOpenAllModes,
-                    shape = RoundedCornerShape(11.dp),
-                    border = androidx.compose.foundation.BorderStroke(0.8.dp, LightroomTokens.ButtonBorder),
-                    modifier = Modifier
-                        .weight(1f)
-                        .height(44.dp),
-                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 0.dp)
-                ) {
-                    Text(
-                        text = stringResource(R.string.showcase_cta_modes),
-                        color = LightroomTokens.TextPrimary,
-                        fontSize = 12.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
+                    LiquidGlassPillButton(
+                        onClick = onOpenAllModes,
+                        style = LiquidButtonStyle.NEUTRAL,
+                        minHeight = 44.dp,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.showcase_cta_modes),
+                            color = LiquidGlassTokens.TextPrimary,
+                            fontSize = 12.5.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
                 }
             }
         }

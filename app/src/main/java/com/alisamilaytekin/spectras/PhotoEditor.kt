@@ -88,7 +88,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
 import androidx.core.content.edit
 import androidx.core.graphics.get
 import kotlinx.coroutines.Dispatchers
@@ -787,7 +786,8 @@ internal fun updateEditorImageViewShader(
     lutIntensity: Float = 1f,
     splitWipePos: Float = -1f,
     maskPreview: Boolean = false,
-    maskPreviewSlotIndex: Int = 0
+    maskPreviewSlotIndex: Int = 0,
+    onBackdropRenderEffectUpdated: ((RenderEffect?) -> Unit)? = null
 ) {
     if (view == null) return
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -798,6 +798,7 @@ internal fun updateEditorImageViewShader(
             val activeMaskPreview = !bypass && activeMaskSlot.isActive && maskPreview
             if (bypass || (!config.hasAnyEdit && !hasLut && !hasWipe && !activeMaskPreview)) {
                 view.setRenderEffect(null)
+                onBackdropRenderEffectUpdated?.invoke(null)
                 return
             }
             val shader = RuntimeShader(EDITOR_FULL_SKSL)
@@ -942,10 +943,15 @@ internal fun updateEditorImageViewShader(
             shader.setFloatUniform("uBandLumB", bd(4).deltaLum, bd(5).deltaLum, bd(6).deltaLum, bd(7).deltaLum)
             shader.setFloatUniform("uBandLumC", bd(8).deltaLum, bd(9).deltaLum, bd(10).deltaLum, bd(11).deltaLum)
 
-            view.setRenderEffect(RenderEffect.createRuntimeShaderEffect(shader, "uContent"))
+            val effect = RenderEffect.createRuntimeShaderEffect(shader, "uContent")
+            view.setRenderEffect(effect)
+            onBackdropRenderEffectUpdated?.invoke(effect)
         } catch (e: Throwable) {
+            onBackdropRenderEffectUpdated?.invoke(null)
             SpectraLog.wThrottled("agsl_editor", 10_000L, "PhotoEditor", "AGSL RenderEffect failed", e)
         }
+    } else {
+        onBackdropRenderEffectUpdated?.invoke(null)
     }
 }
 
@@ -3002,88 +3008,73 @@ internal fun PhotoEditorScreen(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .height(50.dp)
-                .background(LightroomTokens.CanvasBlack)
-                .padding(horizontal = 6.dp),
+                .height(52.dp)
+                .background(LiquidGlassTokens.ObsidianVoid)
+                .padding(horizontal = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
             // Sol: Kameraya geri dön (←)
-            Box(
-                modifier = Modifier
-                    .minimumInteractiveComponentSize()
-                    .size(44.dp)
-                    .clip(CircleShape)
-                    .semantics(mergeDescendants = true) {
-                        role = Role.Button
-                        contentDescription = strBackCd
-                    }
-                    .clickable(role = Role.Button) {
-                        requestExitStudio()
-                    },
-                contentAlignment = Alignment.Center
+            LiquidGlassIconButton(
+                onClick = { requestExitStudio() },
+                size = 38.dp,
+                contentDescription = strBackCd
             ) {
-                LrBackIcon(tint = LightroomTokens.TextPrimary, modifier = Modifier.size(22.dp))
+                LrBackIcon(tint = LiquidGlassTokens.TextPrimary, modifier = Modifier.size(19.dp))
             }
 
-            // Sağ: Net beyaz vektör ikonlar (Geri Al · İleri Al · Karşılaştır · Paylaş · Kaydet · ⋮)
+            // Sağ: Liquid Glass aksiyon kapsülleri (Geri Al · İleri Al · Karşılaştır · Paylaş · Kaydet · ⋮)
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(2.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 if (hasMedia) {
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .semantics(mergeDescendants = true) {
-                                role = Role.Button
-                                contentDescription = strTopUndoCd
+                    LiquidGlassIconButton(
+                        onClick = {
+                            undoStack.undo()?.let { snap ->
+                                applyHistorySnapshot(snap)
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showEditorStatus(resources.getString(R.string.status_undone))
                             }
-                            .clickable(enabled = topCanUndo, role = Role.Button) {
-                                undoStack.undo()?.let { snap ->
-                                    applyHistorySnapshot(snap)
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showEditorStatus(resources.getString(R.string.status_undone))
-                                }
-                            },
-                        contentAlignment = Alignment.Center
+                        },
+                        size = 36.dp,
+                        enabled = topCanUndo,
+                        contentDescription = strTopUndoCd
                     ) {
                         LrUndoIcon(
-                            tint = if (topCanUndo) LightroomTokens.TextPrimary else LightroomTokens.TextMuted,
-                            modifier = Modifier.size(21.dp)
+                            tint = if (topCanUndo) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextMuted,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .semantics(mergeDescendants = true) {
-                                role = Role.Button
-                                contentDescription = strTopRedoCd
+                    LiquidGlassIconButton(
+                        onClick = {
+                            undoStack.redo()?.let { snap ->
+                                applyHistorySnapshot(snap)
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                showEditorStatus(resources.getString(R.string.status_redone))
                             }
-                            .clickable(enabled = topCanRedo, role = Role.Button) {
-                                undoStack.redo()?.let { snap ->
-                                    applyHistorySnapshot(snap)
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    showEditorStatus(resources.getString(R.string.status_redone))
-                                }
-                            },
-                        contentAlignment = Alignment.Center
+                        },
+                        size = 36.dp,
+                        enabled = topCanRedo,
+                        contentDescription = strTopRedoCd
                     ) {
                         LrRedoIcon(
-                            tint = if (topCanRedo) LightroomTokens.TextPrimary else LightroomTokens.TextMuted,
-                            modifier = Modifier.size(21.dp)
+                            tint = if (topCanRedo) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextMuted,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                     // Basılı tutarak Önce/Sonra karşılaştırma
                     Box(
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
-                            .size(40.dp)
-                            .clip(CircleShape)
+                            .size(36.dp)
+                            .liquidGlassButton(
+                                cornerRadius = 50.dp,
+                                selected = isComparingOriginal,
+                                accentColor = LiquidGlassTokens.AccentCrystal,
+                                tintAlpha = if (isComparingOriginal) 0.65f else 0.16f,
+                                shape = CircleShape
+                            )
                             .semantics(mergeDescendants = true) {
                                 role = Role.Button
                                 contentDescription = strCompareCd
@@ -3104,174 +3095,115 @@ internal fun PhotoEditorScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         CompareEyeIcon(
-                            tint = if (isComparingOriginal) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
-                            modifier = Modifier.size(20.dp)
+                            tint = if (isComparingOriginal) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
+                            modifier = Modifier.size(18.dp)
                         )
                     }
                     // Paylaş
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .semantics(mergeDescendants = true) {
-                                role = Role.Button
-                                contentDescription = strShareCd
-                            }
-                            .clickable(
-                                enabled = !isSavingPhoto && !isExportingVideo && !isBatchExporting,
-                                role = Role.Button
-                            ) {
-                                if (isVideoMedia) exportGalleryVideo(andShare = true)
-                                else exportPhoto(andShare = true)
-                            },
-                        contentAlignment = Alignment.Center
+                    LiquidGlassIconButton(
+                        onClick = {
+                            if (isVideoMedia) exportGalleryVideo(andShare = true)
+                            else exportPhoto(andShare = true)
+                        },
+                        size = 36.dp,
+                        enabled = !isSavingPhoto && !isExportingVideo && !isBatchExporting,
+                        contentDescription = strShareCd
                     ) {
-                        ShareIcon(tint = LightroomTokens.TextPrimary, modifier = Modifier.size(19.dp))
+                        ShareIcon(tint = LiquidGlassTokens.TextPrimary, modifier = Modifier.size(17.dp))
                     }
                     // Kaydet (Lightroom indirme ikonu)
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .semantics(mergeDescendants = true) {
-                                role = Role.Button
-                                contentDescription = strSaveExportCd
-                            }
-                            .clickable(
-                                enabled = !isSavingPhoto && !isExportingVideo && !isBatchExporting,
-                                role = Role.Button
-                            ) {
-                                if (isVideoMedia) exportGalleryVideo(andShare = false)
-                                else exportPhoto(andShare = false)
-                            },
-                        contentAlignment = Alignment.Center
+                    LiquidGlassIconButton(
+                        onClick = {
+                            if (isVideoMedia) exportGalleryVideo(andShare = false)
+                            else exportPhoto(andShare = false)
+                        },
+                        size = 36.dp,
+                        enabled = !isSavingPhoto && !isExportingVideo && !isBatchExporting,
+                        selected = isSavingPhoto || isExportingVideo,
+                        contentDescription = strSaveExportCd
                     ) {
                         if (isSavingPhoto || isExportingVideo) {
                             CircularProgressIndicator(
-                                color = LightroomTokens.AccentBlue,
+                                color = LiquidGlassTokens.AccentCrystal,
                                 strokeWidth = 2.dp,
-                                modifier = Modifier.size(18.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         } else {
-                            LrDownloadSaveIcon(tint = LightroomTokens.TextPrimary, modifier = Modifier.size(21.dp))
+                            LrDownloadSaveIcon(tint = LiquidGlassTokens.TextPrimary, modifier = Modifier.size(18.dp))
                         }
                     }
                 }
 
                 // ⋮ Daha Fazla menüsü (Fotoğraf/Video Aç · Böl · Çerçeve · Reels · Toplu · R↔B · Histogram · Galeri · Sıfırla)
                 Box {
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(40.dp)
-                            .clip(CircleShape)
-                            .semantics(mergeDescendants = true) {
-                                role = Role.Button
-                                contentDescription = strMoreOptionsCd
-                            }
-                            .clickable(role = Role.Button) { showStudioMoreMenu = true },
-                        contentAlignment = Alignment.Center
+                    LiquidGlassIconButton(
+                        onClick = { showStudioMoreMenu = true },
+                        size = 36.dp,
+                        selected = showStudioMoreMenu,
+                        contentDescription = strMoreOptionsCd
                     ) {
-                        LrMoreVertIcon(tint = LightroomTokens.TextPrimary, modifier = Modifier.size(20.dp))
+                        LrMoreVertIcon(
+                            tint = if (showStudioMoreMenu) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
+                            modifier = Modifier.size(18.dp)
+                        )
                     }
-                    DropdownMenu(
+                    LiquidGlassDropdownMenu(
                         expanded = showStudioMoreMenu,
                         onDismissRequest = { showStudioMoreMenu = false },
-                        modifier = Modifier.background(LightroomTokens.SubtleSurface)
+                        yOffsetDp = 42.dp
                     ) {
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(R.string.editor_choose_gallery),
-                                    color = LightroomTokens.TextPrimary,
-                                    fontSize = 13.5.sp
-                                )
-                            },
+                        LiquidGlassDropdownItem(
+                            text = stringResource(R.string.editor_choose_gallery),
                             onClick = {
                                 showStudioMoreMenu = false
                                 photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             }
                         )
-                        DropdownMenuItem(
-                            text = {
-                                Text(
-                                    text = stringResource(R.string.editor_choose_video),
-                                    color = LightroomTokens.TextPrimary,
-                                    fontSize = 13.5.sp
-                                )
-                            },
+                        LiquidGlassDropdownItem(
+                            text = stringResource(R.string.editor_choose_video),
                             onClick = {
                                 showStudioMoreMenu = false
                                 videoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
                             }
                         )
                         if (hasMedia) {
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = if (splitWipeActive) "${stringResource(R.string.split_wipe_btn)}  ✓" else stringResource(R.string.split_wipe_btn),
-                                        color = if (splitWipeActive) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
-                                        fontSize = 13.5.sp
-                                    )
-                                },
+                            LiquidGlassDropdownItem(
+                                text = stringResource(R.string.split_wipe_btn),
+                                selected = splitWipeActive,
                                 onClick = {
                                     showStudioMoreMenu = false
                                     splitWipeActive = !splitWipeActive
                                 }
                             )
                             if (!isVideoMedia) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = stringResource(R.string.export_style_btn),
-                                            color = if (exportStyle != ExportLayoutStyle.ORIGINAL) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
-                                            fontSize = 13.5.sp
-                                        )
-                                    },
+                                LiquidGlassDropdownItem(
+                                    text = stringResource(R.string.export_style_btn),
+                                    selected = exportStyle != ExportLayoutStyle.ORIGINAL,
                                     onClick = {
                                         showStudioMoreMenu = false
                                         exportDialogIsVideo = false
                                         showExportStyleDialog = true
                                     }
                                 )
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = stringResource(R.string.reel_btn_short),
-                                            color = LightroomTokens.TextPrimary,
-                                            fontSize = 13.5.sp
-                                        )
-                                    },
+                                LiquidGlassDropdownItem(
+                                    text = stringResource(R.string.reel_btn_short),
                                     onClick = {
                                         showStudioMoreMenu = false
                                         exportDialogIsVideo = true
                                         showExportStyleDialog = true
                                     }
                                 )
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = stringResource(R.string.batch_btn_short),
-                                            color = LightroomTokens.TextPrimary,
-                                            fontSize = 13.5.sp
-                                        )
-                                    },
+                                LiquidGlassDropdownItem(
+                                    text = stringResource(R.string.batch_btn_short),
                                     onClick = {
                                         showStudioMoreMenu = false
                                         batchPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                                     }
                                 )
                             }
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = if (editConfig.channelSwap) "$strBadgeSwap  ✓" else strBadgeSwap,
-                                        color = if (editConfig.channelSwap) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
-                                        fontSize = 13.5.sp
-                                    )
-                                },
+                            LiquidGlassDropdownItem(
+                                text = strBadgeSwap,
+                                selected = editConfig.channelSwap,
                                 onClick = {
                                     showStudioMoreMenu = false
                                     val next = !editConfig.channelSwap
@@ -3284,27 +3216,16 @@ internal fun PhotoEditorScreen(
                                     )
                                 }
                             )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = if (showStudioHistogram) "${stringResource(R.string.lr_menu_histogram)}  ✓" else stringResource(R.string.lr_menu_histogram),
-                                        color = if (showStudioHistogram) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
-                                        fontSize = 13.5.sp
-                                    )
-                                },
+                            LiquidGlassDropdownItem(
+                                text = stringResource(R.string.lr_menu_histogram),
+                                selected = showStudioHistogram,
                                 onClick = {
                                     showStudioMoreMenu = false
                                     showStudioHistogram = !showStudioHistogram
                                 }
                             )
-                            DropdownMenuItem(
-                                text = {
-                                    Text(
-                                        text = stringResource(R.string.editor_open_sys_gallery),
-                                        color = LightroomTokens.TextPrimary,
-                                        fontSize = 13.5.sp
-                                    )
-                                },
+                            LiquidGlassDropdownItem(
+                                text = stringResource(R.string.editor_open_sys_gallery),
                                 onClick = {
                                     showStudioMoreMenu = false
                                     if (!openGallerySafely(context, lastExportedUri ?: currentUri)) {
@@ -3313,15 +3234,9 @@ internal fun PhotoEditorScreen(
                                 }
                             )
                             if (canResetStudio) {
-                                DropdownMenuItem(
-                                    text = {
-                                        Text(
-                                            text = stringResource(R.string.action_reset_all),
-                                            color = LightroomTokens.Destructive,
-                                            fontSize = 13.5.sp,
-                                            fontWeight = FontWeight.Medium
-                                        )
-                                    },
+                                LiquidGlassDropdownItem(
+                                    text = stringResource(R.string.action_reset_all),
+                                    destructive = true,
                                     onClick = {
                                         showStudioMoreMenu = false
                                         editConfig = PhotoEditConfig()
@@ -3360,89 +3275,91 @@ internal fun PhotoEditorScreen(
                         contentAlignment = Alignment.Center
                     ) {
             if (!hasMedia && !isLoadingPhoto) {
-                // Boş Stüdyo başlangıç kartı (Mat Lightroom darkroom)
+                // Boş Stüdyo başlangıç kartı (Apple Liquid Glass)
                 Column(
                     modifier = Modifier
                         .padding(horizontal = 24.dp)
-                        .clip(RoundedCornerShape(18.dp))
-                        .background(LightroomTokens.SheetSurface)
-                        .border(0.8.dp, LightroomTokens.Hairline, RoundedCornerShape(18.dp))
+                        .liquidGlassPanel(
+                            cornerRadius = 26.dp,
+                            tintColor = Color(0xFF0E131D),
+                            tintAlpha = 0.88f,
+                            elevated = true
+                        )
                         .padding(24.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(54.dp)
-                            .clip(CircleShape)
-                            .background(LightroomTokens.ElevatedSurface),
+                            .size(56.dp)
+                            .liquidGlassWell(cornerRadius = 28.dp),
                         contentAlignment = Alignment.Center
                     ) {
-                        GalleryIcon(tint = LightroomTokens.TextPrimary, modifier = Modifier.size(24.dp))
+                        GalleryIcon(tint = LiquidGlassTokens.TextPrimary, modifier = Modifier.size(24.dp))
                     }
                     Text(
                         text = stringResource(R.string.editor_empty_title),
-                        color = LightroomTokens.TextPrimary,
+                        color = LiquidGlassTokens.TextPrimary,
                         fontSize = 17.sp,
                         fontWeight = FontWeight.SemiBold,
                         textAlign = TextAlign.Center
                     )
                     Text(
                         text = stringResource(R.string.editor_empty_subtitle),
-                        color = LightroomTokens.TextSecondary,
+                        color = LiquidGlassTokens.TextSecondary,
                         fontSize = 13.sp,
                         textAlign = TextAlign.Center
                     )
                     Spacer(modifier = Modifier.height(4.dp))
-                    Button(
+                    LiquidGlassPillButton(
                         onClick = { photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                        colors = ButtonDefaults.buttonColors(containerColor = LightroomTokens.AccentBlue),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.fillMaxWidth().height(44.dp)
+                        style = LiquidButtonStyle.SELECTED,
+                        minHeight = 46.dp,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = stringResource(R.string.editor_choose_gallery),
-                            color = Color.White,
+                            color = LiquidGlassTokens.TextPrimary,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 14.sp
                         )
                     }
-                    OutlinedButton(
+                    LiquidGlassPillButton(
                         onClick = { videoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
-                        shape = RoundedCornerShape(10.dp),
-                        border = androidx.compose.foundation.BorderStroke(0.8.dp, LightroomTokens.ButtonBorder),
-                        modifier = Modifier.fillMaxWidth().height(42.dp)
+                        style = LiquidButtonStyle.NEUTRAL,
+                        minHeight = 42.dp,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = stringResource(R.string.editor_choose_video),
-                            color = LightroomTokens.TextPrimary,
+                            color = LiquidGlassTokens.TextPrimary,
                             fontWeight = FontWeight.Medium,
                             fontSize = 13.sp
                         )
                     }
-                    OutlinedButton(
+                    LiquidGlassPillButton(
                         onClick = { loadSampleDemoPhoto() },
-                        shape = RoundedCornerShape(10.dp),
-                        border = androidx.compose.foundation.BorderStroke(0.8.dp, LightroomTokens.ButtonBorder),
-                        modifier = Modifier.fillMaxWidth().height(42.dp)
+                        style = LiquidButtonStyle.NEUTRAL,
+                        minHeight = 42.dp,
+                        modifier = Modifier.fillMaxWidth()
                     ) {
                         Text(
                             text = stringResource(R.string.editor_try_sample),
-                            color = LightroomTokens.TextPrimary,
+                            color = LiquidGlassTokens.TextPrimary,
                             fontWeight = FontWeight.Medium,
                             fontSize = 13.sp
                         )
                     }
                     if (lastCapturedUri != null) {
-                        OutlinedButton(
+                        LiquidGlassPillButton(
                             onClick = { currentUri = lastCapturedUri },
-                            shape = RoundedCornerShape(10.dp),
-                            border = androidx.compose.foundation.BorderStroke(0.8.dp, LightroomTokens.ButtonBorder),
-                            modifier = Modifier.fillMaxWidth().height(42.dp)
+                            style = LiquidButtonStyle.SUBTLE,
+                            minHeight = 42.dp,
+                            modifier = Modifier.fillMaxWidth()
                         ) {
                             Text(
                                 text = stringResource(R.string.editor_use_last_shot),
-                                color = LightroomTokens.TextSecondary,
+                                color = LiquidGlassTokens.TextSecondary,
                                 fontWeight = FontWeight.Medium,
                                 fontSize = 13.sp
                             )
@@ -3721,14 +3638,18 @@ internal fun PhotoEditorScreen(
                                             lutIntensity = lutIntensity,
                                             splitWipePos = if (splitWipeActive) splitWipePos else -1f,
                                             maskPreview = isMaskPreviewActive,
-                                            maskPreviewSlotIndex = activeStudioSlotIndex
+                                            maskPreviewSlotIndex = activeStudioSlotIndex,
+                                            onBackdropRenderEffectUpdated = { studioBackdropState.publishPreviewEffect(it) }
                                         )
+                                    } else {
+                                        studioBackdropState.publishPreviewEffect(null)
                                     }
                                 },
                                 onRelease = { iv ->
                                     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                                         iv.setRenderEffect(null)
                                     }
+                                    studioBackdropState.publishPreviewEffect(null)
                                     iv.setImageBitmap(null)
                                     if (imageViewRef === iv) imageViewRef = null
                                 }
@@ -3794,15 +3715,16 @@ internal fun PhotoEditorScreen(
 
                     // Aktif seçici kenar çerçevesi & hedef işareti
                     Canvas(modifier = Modifier.fillMaxSize()) {
+                        val reticleAccent = if (isPipetteActive) LiquidGlassTokens.AccentCrystal else LiquidGlassTokens.IndicatorWarm
                         if (isSpotWbActive || isPipetteActive) {
                             drawRect(
-                                color = if (isPipetteActive) IrPalette.IrTeal.copy(alpha = 0.85f) else IrPalette.IrAmber.copy(alpha = 0.85f),
+                                color = reticleAccent.copy(alpha = 0.85f),
                                 style = Stroke(width = 2.dp.toPx())
                             )
                         }
                         pickedMarkerPos?.let { pos ->
                             drawCircle(
-                                color = if (isPipetteActive) IrPalette.IrTeal else IrPalette.IrAmber,
+                                color = reticleAccent,
                                 radius = 20.dp.toPx(),
                                 center = pos,
                                 style = Stroke(width = 2.dp.toPx())
@@ -3828,16 +3750,19 @@ internal fun PhotoEditorScreen(
                             ) {
                                 Row(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(8.dp))
-                                        .background(Color.Black.copy(alpha = 0.72f))
-                                        .border(0.6.dp, LightroomTokens.ButtonBorder, RoundedCornerShape(8.dp))
-                                        .padding(horizontal = 8.dp, vertical = 4.dp),
+                                        .liquidGlassPanel(
+                                            cornerRadius = 50.dp,
+                                            tintColor = Color(0xFF0A0C10),
+                                            tintAlpha = 0.24f,
+                                            elevated = true
+                                        )
+                                        .padding(horizontal = 10.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     Text(
                                         text = "${editConfig.kelvin.toInt()}K · $strTintShort ${formatSigned(editConfig.tint)} · $strEvShort ${formatSignedDecimal(editConfig.exposureEv, appLocale)}",
-                                        color = LightroomTokens.TextPrimary,
+                                        color = LiquidGlassTokens.TextPrimary,
                                         fontSize = 10.5.sp,
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.Medium,
@@ -3859,23 +3784,21 @@ internal fun PhotoEditorScreen(
                         }
 
                         if (!isVideoMedia && canvasZoom > 1.05f) {
-                            Text(
-                                text = "${String.format(appLocale, "%.1f", canvasZoom)}× · ${stringResource(R.string.action_reset)}",
-                                color = Color.White,
-                                fontSize = 11.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.SemiBold,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(LightroomTokens.ElevatedSurface.copy(alpha = 0.92f))
-                                    .border(0.6.dp, LightroomTokens.ButtonBorder, RoundedCornerShape(50))
-                                    .clickable {
-                                        canvasZoom = 1f
-                                        canvasPan = Offset.Zero
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    }
-                                    .padding(horizontal = 10.dp, vertical = 4.dp)
-                            )
+                            LiquidGlassBannerPill(
+                                onClick = {
+                                    canvasZoom = 1f
+                                    canvasPan = Offset.Zero
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                }
+                            ) {
+                                Text(
+                                    text = "${String.format(appLocale, "%.1f", canvasZoom)}× · ${stringResource(R.string.action_reset)}",
+                                    color = LiquidGlassTokens.TextPrimary,
+                                    fontSize = 11.sp,
+                                    fontFamily = FontFamily.Monospace,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                            }
                         }
 
                         // Seçici aktif şeridi (Pipet / Noktasal BD)
@@ -3886,30 +3809,41 @@ internal fun PhotoEditorScreen(
                         }
                         AnimatedVisibility(visible = toolPrompt != null, enter = fadeIn(tween(140)), exit = fadeOut(tween(160))) {
                             toolPrompt?.let { prompt ->
-                                Row(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(LightroomTokens.SheetSurface.copy(alpha = 0.94f))
-                                        .border(0.8.dp, LightroomTokens.AccentBlue, RoundedCornerShape(50))
-                                        .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Box(modifier = Modifier.size(6.dp).clip(CircleShape).background(LightroomTokens.AccentBlue))
-                                    Text(text = prompt, color = LightroomTokens.TextPrimary, fontSize = 12.sp, fontWeight = FontWeight.Medium)
-                                    Text(
-                                        text = strCancelPick,
-                                        color = Color.White,
-                                        fontSize = 11.sp,
-                                        fontWeight = FontWeight.SemiBold,
-                                        modifier = Modifier
-                                            .clip(RoundedCornerShape(50))
-                                            .background(LightroomTokens.AccentBlue)
-                                            .clickable {
+                                val dotColor = if (isPipetteActive) LiquidGlassTokens.AccentCrystal else LiquidGlassTokens.IndicatorWarm
+                                LiquidGlassBannerPill(
+                                    accentColor = dotColor,
+                                    leadingContent = {
+                                        Box(
+                                            modifier = Modifier
+                                                .size(6.dp)
+                                                .clip(CircleShape)
+                                                .background(dotColor)
+                                        )
+                                    },
+                                    trailingContent = {
+                                        LiquidGlassPillButton(
+                                            onClick = {
                                                 isSpotWbActive = false
                                                 isPipetteActive = false
-                                            }
-                                            .padding(horizontal = 10.dp, vertical = 4.dp)
+                                            },
+                                            selected = true,
+                                            minHeight = 26.dp,
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
+                                        ) {
+                                            Text(
+                                                text = strCancelPick,
+                                                color = LiquidGlassTokens.TextPrimary,
+                                                fontSize = 11.sp,
+                                                fontWeight = FontWeight.SemiBold
+                                            )
+                                        }
+                                    }
+                                ) {
+                                    Text(
+                                        text = prompt,
+                                        color = LiquidGlassTokens.TextPrimary,
+                                        fontSize = 12.sp,
+                                        fontWeight = FontWeight.Medium
                                     )
                                 }
                             }
@@ -3918,23 +3852,12 @@ internal fun PhotoEditorScreen(
                         val banner = if (isComparingOriginal) strCompareBanner else if (toolPrompt == null) statusText else null
                         AnimatedVisibility(visible = banner != null, enter = fadeIn(tween(140)), exit = fadeOut(tween(180))) {
                             banner?.let { msg ->
-                                Box(
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(
-                                            if (isComparingOriginal) LightroomTokens.AccentBlue
-                                            else LightroomTokens.SheetSurface.copy(alpha = 0.92f)
-                                        )
-                                        .border(
-                                            0.6.dp,
-                                            if (isComparingOriginal) LightroomTokens.AccentBlue else LightroomTokens.ButtonBorder,
-                                            RoundedCornerShape(50)
-                                        )
-                                        .padding(horizontal = 12.dp, vertical = 5.dp)
+                                LiquidGlassBannerPill(
+                                    accentColor = if (isComparingOriginal) LiquidGlassTokens.AccentCrystal else null
                                 ) {
                                     Text(
                                         text = msg,
-                                        color = Color.White,
+                                        color = LiquidGlassTokens.TextPrimary,
                                         fontSize = 11.5.sp,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
@@ -3970,7 +3893,7 @@ internal fun PhotoEditorScreen(
                                 ) {
                                     Text(
                                         text = strBadgeSwap,
-                                        color = LightroomTokens.TextPrimary,
+                                        color = LiquidGlassTokens.TextPrimary,
                                         fontSize = 10.sp,
                                         fontFamily = FontFamily.Monospace,
                                         fontWeight = FontWeight.SemiBold
@@ -4005,7 +3928,7 @@ internal fun PhotoEditorScreen(
                                 ) {
                                     LrPlayPauseIcon(
                                         isPlaying = isVideoPlaying,
-                                        tint = LightroomTokens.TextPrimary,
+                                        tint = LiquidGlassTokens.TextPrimary,
                                         modifier = Modifier.size(15.dp)
                                     )
                                 }
@@ -4022,7 +3945,7 @@ internal fun PhotoEditorScreen(
                                         .liquidGlassButton(
                                             cornerRadius = 50.dp,
                                             selected = isVideoMuted,
-                                            accentColor = LightroomTokens.AccentBlue,
+                                            accentColor = LiquidGlassTokens.AccentCrystal,
                                             tintColor = Color(0xFF101622),
                                             tintAlpha = if (isVideoMuted) 0.60f else 0.22f,
                                             interactionSource = muteInteraction,
@@ -4037,7 +3960,7 @@ internal fun PhotoEditorScreen(
                                 ) {
                                     LrVolumeIcon(
                                         muted = isVideoMuted,
-                                        tint = Color.White,
+                                        tint = LiquidGlassTokens.TextPrimary,
                                         modifier = Modifier.size(16.dp)
                                     )
                                 }
@@ -4046,7 +3969,7 @@ internal fun PhotoEditorScreen(
                     }
                 }
             } else {
-                CircularProgressIndicator(color = LightroomTokens.AccentBlue, strokeWidth = 2.5.dp)
+                CircularProgressIndicator(color = LiquidGlassTokens.AccentCrystal, strokeWidth = 2.5.dp)
             }
         }
 
@@ -4226,15 +4149,15 @@ internal fun PhotoEditorScreen(
                     if (hasMedia && !isSpotWbActive && !isPipetteActive) {
                         Box(
                             modifier = Modifier
-                                .width(1.dp)
-                                .fillMaxHeight()
-                                .background(LightroomTokens.Hairline)
-                        )
-                        Box(
-                            modifier = Modifier
                                 .width(340.dp)
                                 .fillMaxHeight()
-                                .background(LightroomTokens.SheetSurface)
+                                .liquidGlassPanel(
+                                    cornerRadius = 24.dp,
+                                    tintColor = Color(0xFF0A0E16),
+                                    tintAlpha = 0.84f,
+                                    elevated = true,
+                                    shape = RoundedCornerShape(topStart = 24.dp, bottomStart = 24.dp)
+                                )
                         ) {
                             studioPanelArea(true)
                         }
@@ -4306,15 +4229,15 @@ internal fun PhotoEditorScreen(
             previewCardBmp = rendered
         }
 
-        Dialog(onDismissRequest = { if (!isExportingReel) showExportStyleDialog = false }) {
+        LiquidGlassDialog(
+            onDismissRequest = { if (!isExportingReel) showExportStyleDialog = false },
+            maxWidth = 420.dp,
+            contentPadding = PaddingValues(16.dp)
+        ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(20.dp))
-                    .background(IrPalette.SurfaceElevated)
-                    .border(1.dp, IrPalette.BorderBright, RoundedCornerShape(20.dp))
-                    .verticalScroll(rememberScrollState())
-                    .padding(14.dp),
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 Row(
@@ -4324,25 +4247,18 @@ internal fun PhotoEditorScreen(
                 ) {
                     Text(
                         text = stringResource(R.string.export_style_title),
-                        color = IrPalette.TextPrimary,
-                        fontSize = 15.5.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        color = LiquidGlassTokens.TextPrimary,
+                        fontSize = 16.sp,
+                        fontWeight = FontWeight.Bold
                     )
                     if (!isExportingReel) {
                         val strCloseExportCd = stringResource(R.string.cd_close)
-                        Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .size(32.dp)
-                                .clip(CircleShape)
-                                .semantics(mergeDescendants = true) {
-                                    role = Role.Button
-                                    contentDescription = strCloseExportCd
-                                }
-                                .clickable(role = Role.Button) { showExportStyleDialog = false },
-                            contentAlignment = Alignment.Center
+                        LiquidGlassIconButton(
+                            onClick = { showExportStyleDialog = false },
+                            size = 32.dp,
+                            contentDescription = strCloseExportCd
                         ) {
-                            LrCloseXIcon(tint = IrPalette.TextSecondary, modifier = Modifier.size(16.dp))
+                            LrCloseXIcon(tint = LiquidGlassTokens.TextSecondary, modifier = Modifier.size(14.dp))
                         }
                     }
                 }
@@ -4363,9 +4279,7 @@ internal fun PhotoEditorScreen(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(190.dp)
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(Color(0xFF06080D))
-                        .border(0.9.dp, IrPalette.BorderSubtle, RoundedCornerShape(14.dp))
+                        .liquidGlassWell(cornerRadius = 16.dp)
                         .padding(6.dp),
                     contentAlignment = Alignment.Center
                 ) {
@@ -4379,7 +4293,7 @@ internal fun PhotoEditorScreen(
                         )
                     } else {
                         CircularProgressIndicator(
-                            color = IrPalette.IrTeal,
+                            color = LiquidGlassTokens.AccentCrystal,
                             strokeWidth = 2.dp,
                             modifier = Modifier.size(24.dp)
                         )
@@ -4389,15 +4303,19 @@ internal fun PhotoEditorScreen(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
                                 .padding(4.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(Color(0xD9EF4444))
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
+                                .liquidGlassButton(
+                                    cornerRadius = 50.dp,
+                                    selected = true,
+                                    accentColor = LiquidGlassTokens.DestructiveRuby,
+                                    tintAlpha = 0.72f
+                                )
+                                .padding(horizontal = 9.dp, vertical = 3.dp)
                         ) {
                             Text(
-                                text = "▶ 1080p · 30fps MP4",
-                                color = Color.White,
+                                text = "1080p · 30fps MP4",
+                                color = LiquidGlassTokens.TextPrimary,
                                 fontSize = 9.5.sp,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.Bold
                             )
                         }
                     }
@@ -4419,26 +4337,30 @@ internal fun PhotoEditorScreen(
                             ) {
                                 pair.forEach { (style, titleRes, descRes) ->
                                     val selected = exportStyle == style
+                                    val styleInteraction = rememberLiquidInteractionSource()
                                     Column(
                                         modifier = Modifier
                                             .weight(1f)
-                                            .clip(RoundedCornerShape(12.dp))
-                                            .background(if (selected) IrPalette.IrTeal.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f))
-                                            .border(
-                                                width = if (selected) 1.4.dp else 0.8.dp,
-                                                color = if (selected) IrPalette.IrTeal else IrPalette.BorderSubtle,
-                                                shape = RoundedCornerShape(12.dp)
+                                            .liquidGlassButton(
+                                                cornerRadius = 14.dp,
+                                                selected = selected,
+                                                accentColor = LiquidGlassTokens.AccentCrystal,
+                                                tintAlpha = if (selected) 0.54f else 0.16f,
+                                                interactionSource = styleInteraction
                                             )
-                                            .clickable {
+                                            .clickable(
+                                                interactionSource = styleInteraction,
+                                                indication = null
+                                            ) {
                                                 exportStyle = style
                                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                             }
-                                            .padding(horizontal = 10.dp, vertical = 8.dp),
+                                            .padding(horizontal = 11.dp, vertical = 9.dp),
                                         verticalArrangement = Arrangement.spacedBy(2.dp)
                                     ) {
                                         Text(
                                             text = stringResource(titleRes),
-                                            color = if (selected) IrPalette.IrTeal else IrPalette.TextPrimary,
+                                            color = if (selected) LiquidGlassTokens.AccentCrystal else LiquidGlassTokens.TextPrimary,
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.Bold,
                                             maxLines = 1,
@@ -4446,7 +4368,7 @@ internal fun PhotoEditorScreen(
                                         )
                                         Text(
                                             text = stringResource(descRes),
-                                            color = IrPalette.TextSecondary,
+                                            color = LiquidGlassTokens.TextSecondary,
                                             fontSize = 10.sp,
                                             lineHeight = 12.sp,
                                             maxLines = 2,
@@ -4458,21 +4380,25 @@ internal fun PhotoEditorScreen(
                         }
 
                         val qrSelected = exportStyle == ExportLayoutStyle.QR_RECIPE_CARD
+                        val qrInteraction = rememberLiquidInteractionSource()
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
-                                .background(if (qrSelected) IrPalette.IrTeal.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f))
-                                .border(
-                                    width = if (qrSelected) 1.4.dp else 0.8.dp,
-                                    color = if (qrSelected) IrPalette.IrTeal else IrPalette.BorderSubtle,
-                                    shape = RoundedCornerShape(12.dp)
+                                .liquidGlassButton(
+                                    cornerRadius = 14.dp,
+                                    selected = qrSelected,
+                                    accentColor = LiquidGlassTokens.AccentCrystal,
+                                    tintAlpha = if (qrSelected) 0.54f else 0.16f,
+                                    interactionSource = qrInteraction
                                 )
-                                .clickable {
+                                .clickable(
+                                    interactionSource = qrInteraction,
+                                    indication = null
+                                ) {
                                     exportStyle = ExportLayoutStyle.QR_RECIPE_CARD
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                                .padding(horizontal = 11.dp, vertical = 9.dp),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically
                         ) {
@@ -4482,7 +4408,7 @@ internal fun PhotoEditorScreen(
                             ) {
                                 Text(
                                     text = stringResource(R.string.export_style_qr),
-                                    color = if (qrSelected) IrPalette.IrTeal else IrPalette.TextPrimary,
+                                    color = if (qrSelected) LiquidGlassTokens.AccentCrystal else LiquidGlassTokens.TextPrimary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -4490,7 +4416,7 @@ internal fun PhotoEditorScreen(
                                 )
                                 Text(
                                     text = stringResource(R.string.export_style_qr_desc),
-                                    color = IrPalette.TextSecondary,
+                                    color = LiquidGlassTokens.TextSecondary,
                                     fontSize = 10.sp,
                                     lineHeight = 12.sp,
                                     maxLines = 2,
@@ -4499,13 +4425,16 @@ internal fun PhotoEditorScreen(
                             }
                             Text(
                                 text = "QR",
-                                color = if (qrSelected) Color.Black else IrPalette.IrTeal,
+                                color = if (qrSelected) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.AccentCrystal,
                                 fontSize = 10.sp,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.ExtraBold,
                                 modifier = Modifier
-                                    .clip(RoundedCornerShape(7.dp))
-                                    .background(if (qrSelected) IrPalette.IrTeal else IrPalette.IrTeal.copy(alpha = 0.16f))
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .background(
+                                        if (qrSelected) LiquidGlassTokens.AccentCrystal.copy(alpha = 0.45f)
+                                        else LiquidGlassTokens.AccentCrystalSoft
+                                    )
                                     .padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
@@ -4516,60 +4445,50 @@ internal fun PhotoEditorScreen(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
-                        OutlinedButton(
+                        LiquidGlassPillButton(
                             onClick = {
                                 val chosen = exportStyle
                                 showExportStyleDialog = false
                                 exportPhoto(andShare = false, styleOverride = chosen)
                             },
                             enabled = !isSavingPhoto,
-                            shape = RoundedCornerShape(12.dp),
-                            border = androidx.compose.foundation.BorderStroke(1.dp, IrPalette.IrAmber.copy(alpha = 0.75f)),
-                            modifier = Modifier.weight(1f).height(42.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp)
+                            style = LiquidButtonStyle.NEUTRAL,
+                            minHeight = 42.dp,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                SaveIcon(tint = IrPalette.IrAmber, modifier = Modifier.size(14.dp))
-                                Text(
-                                    text = stringResource(R.string.editor_save),
-                                    color = IrPalette.IrAmber,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            SaveIcon(tint = LiquidGlassTokens.TextPrimary, modifier = Modifier.size(14.dp))
+                            Text(
+                                text = stringResource(R.string.editor_save),
+                                color = LiquidGlassTokens.TextPrimary,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
 
-                        Button(
+                        LiquidGlassPillButton(
                             onClick = {
                                 val chosen = exportStyle
                                 showExportStyleDialog = false
                                 exportPhoto(andShare = true, styleOverride = chosen)
                             },
                             enabled = !isSavingPhoto,
-                            colors = ButtonDefaults.buttonColors(containerColor = IrPalette.IrTeal),
-                            shape = RoundedCornerShape(12.dp),
-                            modifier = Modifier.weight(1.25f).height(42.dp),
-                            contentPadding = PaddingValues(horizontal = 8.dp)
+                            style = LiquidButtonStyle.SELECTED,
+                            minHeight = 42.dp,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                            modifier = Modifier.weight(1.25f)
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(5.dp)
-                            ) {
-                                ShareIcon(tint = Color.Black, modifier = Modifier.size(14.dp))
-                                Text(
-                                    text = stringResource(R.string.export_style_save_share),
-                                    color = Color.Black,
-                                    fontSize = 12.5.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
+                            ShareIcon(tint = LiquidGlassTokens.TextPrimary, modifier = Modifier.size(14.dp))
+                            Text(
+                                text = stringResource(R.string.export_style_save_share),
+                                color = LiquidGlassTokens.TextPrimary,
+                                fontSize = 12.5.sp,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
                         }
                     }
                 } else {
@@ -4582,21 +4501,26 @@ internal fun PhotoEditorScreen(
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         reelItems.forEach { (rStyle, titleRes, descRes) ->
                             val selected = selectedReelStyle == rStyle
+                            val reelInteraction = rememberLiquidInteractionSource()
                             Row(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .clip(RoundedCornerShape(12.dp))
-                                    .background(if (selected) IrPalette.IrTeal.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f))
-                                    .border(
-                                        width = if (selected) 1.4.dp else 0.8.dp,
-                                        color = if (selected) IrPalette.IrTeal else IrPalette.BorderSubtle,
-                                        shape = RoundedCornerShape(12.dp)
+                                    .liquidGlassButton(
+                                        cornerRadius = 14.dp,
+                                        selected = selected,
+                                        accentColor = LiquidGlassTokens.AccentCrystal,
+                                        tintAlpha = if (selected) 0.54f else 0.16f,
+                                        interactionSource = reelInteraction
                                     )
-                                    .clickable(enabled = !isExportingReel) {
+                                    .clickable(
+                                        enabled = !isExportingReel,
+                                        interactionSource = reelInteraction,
+                                        indication = null
+                                    ) {
                                         selectedReelStyle = rStyle
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     }
-                                    .padding(horizontal = 11.dp, vertical = 8.dp),
+                                    .padding(horizontal = 11.dp, vertical = 9.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
@@ -4606,7 +4530,7 @@ internal fun PhotoEditorScreen(
                                 ) {
                                     Text(
                                         text = stringResource(titleRes),
-                                        color = if (selected) IrPalette.IrTeal else IrPalette.TextPrimary,
+                                        color = if (selected) LiquidGlassTokens.AccentCrystal else LiquidGlassTokens.TextPrimary,
                                         fontSize = 12.sp,
                                         fontWeight = FontWeight.Bold,
                                         maxLines = 1,
@@ -4614,19 +4538,37 @@ internal fun PhotoEditorScreen(
                                     )
                                     Text(
                                         text = stringResource(descRes),
-                                        color = IrPalette.TextSecondary,
+                                        color = LiquidGlassTokens.TextSecondary,
                                         fontSize = 10.sp,
                                         lineHeight = 12.sp,
                                         maxLines = 2,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
-                                Text(
-                                    text = if (selected) "●" else "○",
-                                    color = if (selected) IrPalette.IrTeal else IrPalette.TextTertiary,
-                                    fontSize = 14.sp,
-                                    modifier = Modifier.padding(start = 8.dp)
-                                )
+                                Canvas(
+                                    modifier = Modifier
+                                        .padding(start = 8.dp)
+                                        .size(16.dp)
+                                ) {
+                                    val r = size.minDimension * 0.45f
+                                    if (selected) {
+                                        drawCircle(
+                                            color = LiquidGlassTokens.AccentCrystal,
+                                            radius = r,
+                                            style = Stroke(width = 1.6.dp.toPx())
+                                        )
+                                        drawCircle(
+                                            color = LiquidGlassTokens.AccentCrystal,
+                                            radius = r * 0.52f
+                                        )
+                                    } else {
+                                        drawCircle(
+                                            color = LiquidGlassTokens.TextMuted,
+                                            radius = r,
+                                            style = Stroke(width = 1.3.dp.toPx())
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -4634,7 +4576,7 @@ internal fun PhotoEditorScreen(
                     if (isExportingReel) {
                         Column(
                             modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(5.dp)
+                            verticalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Row(
                                 modifier = Modifier.fillMaxWidth(),
@@ -4642,26 +4584,20 @@ internal fun PhotoEditorScreen(
                             ) {
                                 Text(
                                     text = stringResource(R.string.reel_exporting_label),
-                                    color = IrPalette.IrTeal,
+                                    color = LiquidGlassTokens.AccentCrystal,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Bold
                                 )
                                 Text(
                                     text = "${(reelExportProgress * 100f).roundToInt()}%",
-                                    color = IrPalette.TextPrimary,
+                                    color = LiquidGlassTokens.TextPrimary,
                                     fontSize = 11.sp,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.Bold
                                 )
                             }
-                            LinearProgressIndicator(
-                                progress = { reelExportProgress.coerceIn(0f, 1f) },
-                                color = IrPalette.IrTeal,
-                                trackColor = Color.White.copy(alpha = 0.12f),
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .height(6.dp)
-                                    .clip(RoundedCornerShape(50))
+                            LiquidGlassProgressBar(
+                                progress = reelExportProgress.coerceIn(0f, 1f)
                             )
                         }
                     } else {
@@ -4669,45 +4605,40 @@ internal fun PhotoEditorScreen(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            OutlinedButton(
+                            LiquidGlassPillButton(
                                 onClick = { exportReelVideo(andShare = false, style = selectedReelStyle) },
                                 enabled = !isSavingPhoto && !isExportingReel,
-                                shape = RoundedCornerShape(12.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, IrPalette.IrAmber.copy(alpha = 0.75f)),
-                                modifier = Modifier.weight(1f).height(42.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp)
+                                style = LiquidButtonStyle.NEUTRAL,
+                                minHeight = 42.dp,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.weight(1f)
                             ) {
                                 Text(
                                     text = stringResource(R.string.reel_save_mp4),
-                                    color = IrPalette.IrAmber,
+                                    color = LiquidGlassTokens.TextPrimary,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                            LiquidGlassPillButton(
+                                onClick = { exportReelVideo(andShare = true, style = selectedReelStyle) },
+                                enabled = !isSavingPhoto && !isExportingReel,
+                                style = LiquidButtonStyle.SELECTED,
+                                minHeight = 42.dp,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                                modifier = Modifier.weight(1.25f)
+                            ) {
+                                ShareIcon(tint = LiquidGlassTokens.TextPrimary, modifier = Modifier.size(14.dp))
+                                Text(
+                                    text = stringResource(R.string.reel_share_mp4),
+                                    color = LiquidGlassTokens.TextPrimary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
-                            }
-                            Button(
-                                onClick = { exportReelVideo(andShare = true, style = selectedReelStyle) },
-                                enabled = !isSavingPhoto && !isExportingReel,
-                                colors = ButtonDefaults.buttonColors(containerColor = IrPalette.IrTeal),
-                                shape = RoundedCornerShape(12.dp),
-                                modifier = Modifier.weight(1.25f).height(42.dp),
-                                contentPadding = PaddingValues(horizontal = 8.dp)
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    ShareIcon(tint = Color.Black, modifier = Modifier.size(14.dp))
-                                    Text(
-                                        text = stringResource(R.string.reel_share_mp4),
-                                        color = Color.Black,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.ExtraBold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
                             }
                         }
                     }
@@ -4717,82 +4648,36 @@ internal fun PhotoEditorScreen(
     }
 
     // Stüdyo ayarlarını ortak Özel Ön Ayar olarak kaydetme diyalogu (Canlı Kamerada da çalışır!)
-    if (showSavePresetDialog) {
-        AlertDialog(
-            onDismissRequest = { showSavePresetDialog = false },
-            containerColor = IrPalette.SurfaceElevated,
-            titleContentColor = IrPalette.TextPrimary,
-            textContentColor = IrPalette.TextSecondary,
-            title = {
-                Text(
-                    text = stringResource(R.string.dialog_save_preset_title),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
+    SavePresetDialog(
+        visible = showSavePresetDialog,
+        presetNameInput = presetNameInput,
+        onPresetNameChange = { presetNameInput = it },
+        summaryText = "$strWbShort ${editConfig.kelvin.toInt()}K · $strTintShort ${formatSigned(editConfig.tint)} · C ${String.format(appLocale, "%.2f", editConfig.contrast)}x · S ${String.format(appLocale, "%.2f", editConfig.saturation)}x${if (editConfig.channelSwap) " · $strBadgeSwap" else ""}",
+        onDismiss = { showSavePresetDialog = false },
+        onConfirmSave = {
+            val trimmed = presetNameInput.trim()
+            if (trimmed.isNotEmpty()) {
+                onSaveCustomPreset(
+                    CameraPreset(
+                        name = trimmed,
+                        kelvin = editConfig.kelvin,
+                        tint = editConfig.tint,
+                        contrast = editConfig.contrast,
+                        saturation = editConfig.saturation,
+                        channelSwap = editConfig.channelSwap,
+                        colorBands = editConfig.colorBands,
+                        lookGrade = editConfig.lookGrade,
+                        targetedColor = editConfig.targetedColor
+                    )
                 )
-            },
-            text = {
-                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(
-                        text = "$strWbShort ${editConfig.kelvin.toInt()}K · $strTintShort ${formatSigned(editConfig.tint)} · C ${String.format(appLocale, "%.2f", editConfig.contrast)}x · S ${String.format(appLocale, "%.2f", editConfig.saturation)}x${if (editConfig.channelSwap) " · $strBadgeSwap" else ""}",
-                        color = IrPalette.IrAmber,
-                        fontSize = 12.sp,
-                        fontFamily = FontFamily.Monospace
-                    )
-                    OutlinedTextField(
-                        value = presetNameInput,
-                        onValueChange = { presetNameInput = it },
-                        label = { Text(stringResource(R.string.dialog_preset_name_label)) },
-                        placeholder = { Text(stringResource(R.string.dialog_preset_name_hint)) },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(
-                            focusedTextColor = IrPalette.TextPrimary,
-                            unfocusedTextColor = IrPalette.TextPrimary,
-                            focusedBorderColor = IrPalette.IrAmber,
-                            unfocusedBorderColor = IrPalette.BorderSubtle,
-                            focusedLabelColor = IrPalette.IrAmber,
-                            unfocusedLabelColor = IrPalette.TextSecondary
-                        )
-                    )
-                }
-            },
-            confirmButton = {
-                Button(
-                    onClick = {
-                        val trimmed = presetNameInput.trim()
-                        if (trimmed.isNotEmpty()) {
-                            onSaveCustomPreset(
-                                CameraPreset(
-                                    name = trimmed,
-                                    kelvin = editConfig.kelvin,
-                                    tint = editConfig.tint,
-                                    contrast = editConfig.contrast,
-                                    saturation = editConfig.saturation,
-                                    channelSwap = editConfig.channelSwap,
-                                    colorBands = editConfig.colorBands,
-                                    lookGrade = editConfig.lookGrade,
-                                    targetedColor = editConfig.targetedColor
-                                )
-                            )
-                            presetNameInput = ""
-                            showSavePresetDialog = false
-                            showEditorStatus(resources.getString(R.string.status_preset_saved, trimmed))
-                        } else {
-                            showEditorStatus(resources.getString(R.string.status_enter_name))
-                        }
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = IrPalette.IrAmber)
-                ) {
-                    Text(stringResource(R.string.dialog_save), color = Color.Black, fontWeight = FontWeight.Bold)
-                }
-            },
-            dismissButton = {
-                TextButton(onClick = { showSavePresetDialog = false }) {
-                    Text(stringResource(R.string.dialog_cancel), color = IrPalette.TextSecondary)
-                }
+                presetNameInput = ""
+                showSavePresetDialog = false
+                showEditorStatus(resources.getString(R.string.status_preset_saved, trimmed))
+            } else {
+                showEditorStatus(resources.getString(R.string.status_enter_name))
             }
-        )
-    }
+        }
+    )
 
     val cropSrc = rawSourcePreviewBitmap
     if (showCropDialog && !isVideoMedia && cropSrc != null && !cropSrc.isRecycled) {
@@ -4815,16 +4700,10 @@ internal fun PhotoEditorScreen(
     }
 
     if (isExportingVideo) {
-        Dialog(onDismissRequest = {}) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(IrPalette.SurfaceElevated)
-                    .border(1.dp, IrPalette.IrTeal.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
-                    .padding(18.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
+        LiquidGlassDialog(
+            onDismissRequest = {},
+            maxWidth = 360.dp,
+            title = {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -4832,70 +4711,69 @@ internal fun PhotoEditorScreen(
                 ) {
                     Text(
                         text = stringResource(R.string.video_studio_exporting),
-                        color = IrPalette.TextPrimary,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        color = LiquidGlassTokens.TextPrimary,
+                        fontSize = 15.5.sp,
+                        fontWeight = FontWeight.Bold
                     )
                     Text(
                         text = "${(videoExportProgress * 100f).roundToInt()}%",
-                        color = IrPalette.IrTeal,
+                        color = LiquidGlassTokens.AccentCrystal,
                         fontSize = 13.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold
                     )
                 }
-                LinearProgressIndicator(
-                    progress = { videoExportProgress.coerceIn(0.02f, 1f) },
-                    color = IrPalette.IrTeal,
-                    trackColor = Color.White.copy(alpha = 0.12f),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(7.dp)
-                        .clip(RoundedCornerShape(50))
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
-                ) {
-                    TextButton(
-                        enabled = !isCancellingVideoExport,
-                        onClick = {
-                            isCancellingVideoExport = true
-                            videoExportCancelFlag?.set(true)
-                        }
-                    ) {
-                        Text(
-                            text = stringResource(R.string.action_cancel),
-                            color = if (isCancellingVideoExport) IrPalette.TextSecondary else IrPalette.IrCoral,
-                            fontWeight = FontWeight.Bold
-                        )
+            },
+            confirmAction = {
+                LiquidGlassPillButton(
+                    enabled = !isCancellingVideoExport,
+                    style = if (isCancellingVideoExport) LiquidButtonStyle.SUBTLE else LiquidButtonStyle.DESTRUCTIVE,
+                    minHeight = 38.dp,
+                    onClick = {
+                        isCancellingVideoExport = true
+                        videoExportCancelFlag?.set(true)
                     }
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_cancel),
+                        color = if (isCancellingVideoExport) LiquidGlassTokens.TextSecondary else Color(0xFFFFD8DB),
+                        fontSize = 13.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
                 }
             }
+        ) {
+            LiquidGlassProgressBar(
+                progress = videoExportProgress.coerceIn(0.02f, 1f)
+            )
         }
     }
 
     if (showUnsavedExitDialog) {
-        AlertDialog(
+        LiquidGlassDialog(
             onDismissRequest = { showUnsavedExitDialog = false },
-            containerColor = IrPalette.SurfaceElevated,
-            titleContentColor = IrPalette.TextPrimary,
-            textContentColor = IrPalette.TextSecondary,
+            maxWidth = 400.dp,
             title = {
                 Text(
                     text = stringResource(R.string.dialog_unsaved_exit_title),
-                    fontSize = 18.sp,
+                    color = LiquidGlassTokens.TextPrimary,
+                    fontSize = 17.5.sp,
                     fontWeight = FontWeight.Bold
                 )
-            },
-            text = {
-                Text(
-                    text = stringResource(R.string.dialog_unsaved_exit_message),
-                    fontSize = 13.5.sp
-                )
-            },
-            confirmButton = {
-                Button(
+            }
+        ) {
+            Text(
+                text = stringResource(R.string.dialog_unsaved_exit_message),
+                color = LiquidGlassTokens.TextSecondary,
+                fontSize = 13.5.sp,
+                lineHeight = 19.sp
+            )
+            Spacer(modifier = Modifier.height(18.dp))
+            Column(
+                modifier = Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                LiquidGlassPillButton(
                     onClick = {
                         showUnsavedExitDialog = false
                         val wantPro = experienceMode == ExperienceMode.PRO
@@ -4910,39 +4788,58 @@ internal fun PhotoEditorScreen(
                         }
                     },
                     enabled = !isSavingPhoto && !isExportingVideo && !isBatchExporting,
-                    colors = ButtonDefaults.buttonColors(containerColor = LightroomTokens.AccentBlue)
+                    style = LiquidButtonStyle.SELECTED,
+                    minHeight = 44.dp,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = stringResource(R.string.action_save_exit),
-                        color = Color.White,
+                        color = LiquidGlassTokens.TextPrimary,
+                        fontSize = 13.5.sp,
                         fontWeight = FontWeight.Bold
                     )
                 }
-            },
-            dismissButton = {
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = { showUnsavedExitDialog = false }) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    LiquidGlassPillButton(
+                        onClick = { showUnsavedExitDialog = false },
+                        style = LiquidButtonStyle.SUBTLE,
+                        minHeight = 40.dp,
+                        modifier = Modifier.weight(1f)
+                    ) {
                         Text(
                             text = stringResource(R.string.action_stay),
-                            color = IrPalette.TextSecondary
+                            color = LiquidGlassTokens.TextSecondary,
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                    TextButton(
+                    LiquidGlassPillButton(
                         onClick = {
                             showUnsavedExitDialog = false
                             hasUnsavedChanges = false
                             onSwitchToCamera(experienceMode == ExperienceMode.PRO)
-                        }
+                        },
+                        style = LiquidButtonStyle.DESTRUCTIVE,
+                        minHeight = 40.dp,
+                        modifier = Modifier.weight(1f)
                     ) {
                         Text(
                             text = stringResource(R.string.action_discard_exit),
-                            color = IrPalette.IrCoral,
-                            fontWeight = FontWeight.SemiBold
+                            color = Color(0xFFFFD8DB),
+                            fontSize = 13.sp,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
             }
-        )
+        }
     }
     }
 }

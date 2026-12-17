@@ -7,12 +7,9 @@ import android.graphics.RectF
 import android.media.ExifInterface
 import android.net.Uri
 import android.util.Log
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
-import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -23,22 +20,12 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.LinearProgressIndicator
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
-import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -48,7 +35,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
@@ -57,17 +43,12 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.role
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.util.Locale
@@ -245,20 +226,17 @@ internal fun StudioCropDialog(
         )
     }
 
-    Dialog(
+    LiquidGlassDialog(
         onDismissRequest = onDismiss,
-        properties = DialogProperties(usePlatformDefaultWidth = false)
+        maxWidth = 430.dp,
+        contentPadding = PaddingValues(16.dp)
     ) {
-        BoxWithConstraints(modifier = Modifier.fillMaxWidth(0.95f)) {
+        BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
             val cropPreviewHeight = (maxHeight * 0.44f).coerceIn(150.dp, 300.dp)
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(18.dp))
-                    .background(LightroomTokens.SheetSurface)
-                    .border(0.6.dp, LightroomTokens.Hairline, RoundedCornerShape(18.dp))
-                    .verticalScroll(rememberScrollState())
-                    .padding(16.dp),
+                    .verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
@@ -268,24 +246,17 @@ internal fun StudioCropDialog(
                 ) {
                     Text(
                         text = stringResource(R.string.crop_dialog_title),
-                        color = LightroomTokens.TextPrimary,
+                        color = LiquidGlassTokens.TextPrimary,
                         fontSize = 16.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                     val strCloseCropCd = stringResource(R.string.cd_close)
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .semantics {
-                                role = Role.Button
-                                contentDescription = strCloseCropCd
-                            }
-                            .clickable(role = Role.Button) { onDismiss() },
-                        contentAlignment = Alignment.Center
+                    LiquidGlassIconButton(
+                        onClick = onDismiss,
+                        size = 32.dp,
+                        contentDescription = strCloseCropCd
                     ) {
-                        LrCloseXIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(16.dp))
+                        LrCloseXIcon(tint = LiquidGlassTokens.TextSecondary, modifier = Modifier.size(14.dp))
                     }
                 }
 
@@ -295,9 +266,7 @@ internal fun StudioCropDialog(
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(cropPreviewHeight)
-                        .clip(RoundedCornerShape(12.dp))
-                    .background(LightroomTokens.CanvasBlack)
-                    .border(0.6.dp, LightroomTokens.Hairline, RoundedCornerShape(12.dp))
+                        .liquidGlassWell(cornerRadius = 14.dp)
                     .pointerInput(dispBmp.width, dispBmp.height, draft.aspectPreset) {
                         var activeDragMode = 0 // 0=pan, 1=TL, 2=TR, 3=BL, 4=BR
                         detectDragGestures(
@@ -488,19 +457,17 @@ internal fun StudioCropDialog(
             ) {
                 items(ratioOptions, key = { it.first.name }) { (preset, label) ->
                     val selected = draft.aspectPreset == preset
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (selected) LightroomTokens.AccentBlue else LightroomTokens.ElevatedSurface)
-                            .clickable { applyAspectPreset(preset) }
-                            .padding(horizontal = 11.dp, vertical = 6.dp),
-                        contentAlignment = Alignment.Center
+                    LiquidGlassPillButton(
+                        onClick = { applyAspectPreset(preset) },
+                        selected = selected,
+                        minHeight = 30.dp,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                     ) {
                         Text(
                             text = label,
-                            color = if (selected) Color.White else LightroomTokens.TextPrimary,
+                            color = if (selected) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
                             fontSize = 11.5.sp,
-                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal
+                            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
                         )
                     }
                 }
@@ -557,19 +524,17 @@ internal fun StudioCropDialog(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OutlinedButton(
+                LiquidGlassPillButton(
                     onClick = { draft = StudioCropConfig() },
                     enabled = draft.isModified,
-                    shape = RoundedCornerShape(10.dp),
-                    border = BorderStroke(0.8.dp, LightroomTokens.ButtonBorder),
-                    modifier = Modifier
-                        .weight(0.9f)
-                        .height(42.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp)
+                    style = LiquidButtonStyle.SUBTLE,
+                    minHeight = 42.dp,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.weight(0.9f)
                 ) {
                     Text(
                         text = stringResource(R.string.dialog_confirm),
-                        color = if (draft.isModified) LightroomTokens.TextPrimary else LightroomTokens.TextMuted,
+                        color = if (draft.isModified) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextMuted,
                         fontSize = 12.5.sp,
                         fontWeight = FontWeight.Medium,
                         maxLines = 1,
@@ -577,18 +542,16 @@ internal fun StudioCropDialog(
                     )
                 }
 
-                Button(
+                LiquidGlassPillButton(
                     onClick = { onApply(draft) },
-                    colors = ButtonDefaults.buttonColors(containerColor = LightroomTokens.AccentBlue),
-                    shape = RoundedCornerShape(10.dp),
-                    modifier = Modifier
-                        .weight(1.3f)
-                        .height(42.dp),
-                    contentPadding = PaddingValues(horizontal = 8.dp)
+                    style = LiquidButtonStyle.SELECTED,
+                    minHeight = 42.dp,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
+                    modifier = Modifier.weight(1.3f)
                 ) {
                     Text(
                         text = stringResource(R.string.crop_apply_btn),
-                        color = Color.White,
+                        color = LiquidGlassTokens.TextPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -712,16 +675,10 @@ internal fun BatchExportProgressDialog(
     completed: Int,
     total: Int
 ) {
-    Dialog(onDismissRequest = {}) {
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .clip(RoundedCornerShape(18.dp))
-                .background(IrPalette.SurfaceElevated)
-                .border(1.dp, IrPalette.IrAmber.copy(alpha = 0.7f), RoundedCornerShape(18.dp))
-                .padding(18.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
-        ) {
+    LiquidGlassDialog(
+        onDismissRequest = {},
+        maxWidth = 360.dp,
+        title = {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
@@ -729,28 +686,21 @@ internal fun BatchExportProgressDialog(
             ) {
                 Text(
                     text = stringResource(R.string.batch_exporting_title),
-                    color = IrPalette.TextPrimary,
-                    fontSize = 15.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    color = LiquidGlassTokens.TextPrimary,
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.Bold
                 )
                 Text(
                     text = "$completed / $total",
-                    color = IrPalette.IrAmber,
+                    color = LiquidGlassTokens.AccentCrystal,
                     fontSize = 13.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold
                 )
             }
-            val frac = if (total > 0) (completed.toFloat() / total.toFloat()).coerceIn(0.03f, 1f) else 0.05f
-            LinearProgressIndicator(
-                progress = { frac },
-                color = IrPalette.IrAmber,
-                trackColor = Color.White.copy(alpha = 0.12f),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(7.dp)
-                    .clip(RoundedCornerShape(50))
-            )
         }
+    ) {
+        val frac = if (total > 0) (completed.toFloat() / total.toFloat()).coerceIn(0.03f, 1f) else 0.05f
+        LiquidGlassProgressBar(progress = frac)
     }
 }

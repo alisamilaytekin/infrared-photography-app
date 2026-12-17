@@ -384,11 +384,9 @@ internal fun ProPhase3SlotsAndToolsBar(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color.White.copy(alpha = 0.045f))
-            .border(0.7.dp, Color.White.copy(alpha = 0.14f), RoundedCornerShape(10.dp))
-            .padding(horizontal = 7.dp, vertical = 5.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+            .liquidGlassWell(cornerRadius = 14.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         // Row 1: Multi-Slot pills (1..4 + Add) + OKLCH toggle
         Row(
@@ -398,7 +396,7 @@ internal fun ProPhase3SlotsAndToolsBar(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 for (i in 0 until count) {
                     val slot = MultiSlotColorHelper.getSlot(rootConfig, i)
@@ -409,94 +407,94 @@ internal fun ProPhase3SlotsAndToolsBar(
                     } else {
                         Color(if (slot.previewColorInt != 0) slot.previewColorInt else hslToArgbInt(slot.targetHue, 0.85f, 0.50f))
                     }
+                    val slotInteraction = rememberLiquidInteractionSource()
                     Row(
                         modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (isSel) IrPalette.IrTeal else Color.White.copy(alpha = 0.09f))
-                            .border(
-                                width = if (isSel) 1.dp else 0.7.dp,
-                                color = if (isSel) Color.White else dotColor.copy(alpha = 0.65f),
-                                shape = RoundedCornerShape(50)
+                            .height(25.dp)
+                            .liquidGlassButton(
+                                cornerRadius = 50.dp,
+                                selected = isSel,
+                                accentColor = LiquidGlassTokens.AccentCrystal,
+                                tintAlpha = if (isSel) 0.58f else 0.16f,
+                                interactionSource = slotInteraction
                             )
-                            .clickable(enabled = enabled) {
+                            .clickable(
+                                enabled = enabled,
+                                interactionSource = slotInteraction,
+                                indication = null
+                            ) {
                                 onSelectSlot(i)
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                             }
-                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                            .padding(horizontal = 7.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
                         Box(
                             modifier = Modifier
                                 .size(7.dp)
                                 .clip(CircleShape)
                                 .background(dotColor)
-                                .border(0.6.dp, Color.White.copy(alpha = 0.8f), CircleShape)
+                                .border(0.6.dp, Color.White.copy(alpha = 0.85f), CircleShape)
                         )
                         Text(
                             text = "${i + 1}",
-                            color = if (isSel) Color.Black else IrPalette.TextPrimary,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            color = if (isSel) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.Bold
                         )
                         if (isSel && count > 1) {
-                            Text(
-                                text = "×",
-                                color = Color.Black.copy(alpha = 0.75f),
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Black,
-                                modifier = Modifier.clickable(enabled = enabled) {
-                                    onRemoveSlot(i)
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                }
-                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .clip(CircleShape)
+                                    .clickable(enabled = enabled) {
+                                        onRemoveSlot(i)
+                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                    },
+                                contentAlignment = Alignment.Center
+                            ) {
+                                LrCloseXIcon(tint = LiquidGlassTokens.TextPrimary, modifier = Modifier.size(9.dp))
+                            }
                         }
                     }
                 }
 
                 if (count < MultiSlotColorHelper.MAX_SLOTS) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(IrPalette.IrTeal.copy(alpha = 0.16f))
-                            .border(0.7.dp, IrPalette.IrTeal.copy(alpha = 0.6f), RoundedCornerShape(50))
-                            .clickable(enabled = enabled) {
-                                onAddSlot()
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                    LiquidGlassIconButton(
+                        onClick = {
+                            onAddSlot()
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        },
+                        size = 25.dp,
+                        enabled = enabled
                     ) {
                         Text(
                             text = "+",
-                            color = IrPalette.IrTeal,
-                            fontSize = 10.sp,
-                            fontWeight = FontWeight.ExtraBold
+                            color = LiquidGlassTokens.TextPrimary,
+                            fontSize = 12.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
             }
 
             // OKLCH Perceptual Color Space toggle
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(if (activeSlot.perceptualMode) IrPalette.IrAmber else Color.White.copy(alpha = 0.09f))
-                    .border(
-                        width = 0.8.dp,
-                        color = if (activeSlot.perceptualMode) Color.White else IrPalette.IrAmber.copy(alpha = 0.55f),
-                        shape = RoundedCornerShape(50)
-                    )
-                    .clickable(enabled = enabled) {
-                        onTogglePerceptual()
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                    }
-                    .padding(horizontal = 7.dp, vertical = 3.dp)
+            LiquidGlassPillButton(
+                onClick = {
+                    onTogglePerceptual()
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                },
+                enabled = enabled,
+                selected = activeSlot.perceptualMode,
+                minHeight = 25.dp,
+                contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = stringResource(R.string.pro_mode_oklch),
-                    color = if (activeSlot.perceptualMode) Color.Black else IrPalette.IrAmber,
-                    fontSize = 9.sp,
-                    fontWeight = FontWeight.ExtraBold
+                    color = if (activeSlot.perceptualMode) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
+                    fontSize = 9.5.sp,
+                    fontWeight = FontWeight.SemiBold
                 )
             }
         }
@@ -505,11 +503,11 @@ internal fun ProPhase3SlotsAndToolsBar(
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(4.dp)
+            horizontalArrangement = Arrangement.spacedBy(5.dp)
         ) {
             Text(
                 text = stringResource(R.string.smart_pipette_label),
-                color = IrPalette.TextTertiary,
+                color = LiquidGlassTokens.TextMuted,
                 fontSize = 9.sp,
                 fontWeight = FontWeight.SemiBold
             )
@@ -520,27 +518,37 @@ internal fun ProPhase3SlotsAndToolsBar(
             ).forEach { (mode, lbl) ->
                 val sel = pipetteMode == mode
                 val chipAccent = when (mode) {
-                    SmartPipetteMode.PICK -> IrPalette.IrTeal
-                    SmartPipetteMode.ADD -> Color(0xFF22C55E)
-                    SmartPipetteMode.EXCLUDE -> IrPalette.IrCoral
+                    SmartPipetteMode.PICK -> LiquidGlassTokens.AccentCrystal
+                    SmartPipetteMode.ADD -> LiquidGlassTokens.IndicatorWarm
+                    SmartPipetteMode.EXCLUDE -> LiquidGlassTokens.DestructiveRuby
                 }
+                val modeInteraction = rememberLiquidInteractionSource()
                 Box(
                     modifier = Modifier
                         .weight(1f)
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(if (sel) chipAccent else Color.White.copy(alpha = 0.07f))
-                        .clickable(enabled = enabled) {
+                        .height(25.dp)
+                        .liquidGlassButton(
+                            cornerRadius = 50.dp,
+                            selected = sel,
+                            accentColor = chipAccent,
+                            tintAlpha = if (sel) 0.58f else 0.14f,
+                            interactionSource = modeInteraction
+                        )
+                        .clickable(
+                            enabled = enabled,
+                            interactionSource = modeInteraction,
+                            indication = null
+                        ) {
                             onSelectPipetteMode(mode)
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                        .padding(vertical = 3.dp),
+                        },
                     contentAlignment = Alignment.Center
                 ) {
                     Text(
                         text = lbl,
-                        color = if (sel) Color.Black else IrPalette.TextSecondary,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.ExtraBold,
+                        color = if (sel) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
+                        fontSize = 9.5.sp,
+                        fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Medium,
                         maxLines = 1
                     )
                 }
@@ -569,15 +577,12 @@ internal fun StudioRadialMaskControls(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color.White.copy(alpha = 0.045f))
-            .border(
-                width = 0.7.dp,
-                color = if (targetedColor.spatialEnabled) IrPalette.IrTeal.copy(alpha = 0.55f) else Color.White.copy(alpha = 0.14f),
-                shape = RoundedCornerShape(10.dp)
+            .liquidGlassWell(
+                cornerRadius = 14.dp,
+                focused = targetedColor.spatialEnabled
             )
-            .padding(horizontal = 7.dp, vertical = 5.dp),
-        verticalArrangement = Arrangement.spacedBy(5.dp)
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Row(
             modifier = Modifier.fillMaxWidth(),
@@ -586,42 +591,42 @@ internal fun StudioRadialMaskControls(
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
             ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(if (targetedColor.spatialEnabled) IrPalette.IrTeal else Color.White.copy(alpha = 0.09f))
-                        .clickable(enabled = enabled) {
-                            onUpdateTargetedColor(targetedColor.copy(spatialEnabled = !targetedColor.spatialEnabled))
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                LiquidGlassPillButton(
+                    onClick = {
+                        onUpdateTargetedColor(targetedColor.copy(spatialEnabled = !targetedColor.spatialEnabled))
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    },
+                    enabled = enabled,
+                    selected = targetedColor.spatialEnabled,
+                    minHeight = 26.dp,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.spatial_mask_toggle),
-                        color = if (targetedColor.spatialEnabled) Color.Black else IrPalette.TextPrimary,
-                        fontSize = 9.sp,
-                        fontWeight = FontWeight.ExtraBold
+                        color = LiquidGlassTokens.TextPrimary,
+                        fontSize = 9.5.sp,
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
 
                 if (targetedColor.spatialEnabled) {
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(if (targetedColor.spatialInvert) IrPalette.IrAmber else Color.White.copy(alpha = 0.09f))
-                            .clickable(enabled = enabled) {
-                                onUpdateTargetedColor(targetedColor.copy(spatialInvert = !targetedColor.spatialInvert))
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            }
-                            .padding(horizontal = 7.dp, vertical = 3.dp)
+                    LiquidGlassPillButton(
+                        onClick = {
+                            onUpdateTargetedColor(targetedColor.copy(spatialInvert = !targetedColor.spatialInvert))
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                        },
+                        enabled = enabled,
+                        selected = targetedColor.spatialInvert,
+                        minHeight = 26.dp,
+                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp)
                     ) {
                         Text(
                             text = if (targetedColor.spatialInvert) stringResource(R.string.spatial_mask_outside) else stringResource(R.string.spatial_mask_inside),
-                            color = if (targetedColor.spatialInvert) Color.Black else IrPalette.TextSecondary,
-                            fontSize = 9.sp,
-                            fontWeight = FontWeight.Bold
+                            color = if (targetedColor.spatialInvert) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold
                         )
                     }
                 }
@@ -630,7 +635,7 @@ internal fun StudioRadialMaskControls(
             if (targetedColor.spatialEnabled) {
                 Text(
                     text = stringResource(R.string.spatial_mask_drag_hint),
-                    color = IrPalette.TextTertiary,
+                    color = LiquidGlassTokens.TextMuted,
                     fontSize = 9.sp
                 )
             }
@@ -646,7 +651,7 @@ internal fun StudioRadialMaskControls(
                 val rNorm = ((targetedColor.spatialRadius - 0.06f) / 0.74f).coerceIn(0f, 1f)
                 Text(
                     text = stringResource(R.string.spatial_mask_radius, (targetedColor.spatialRadius * 100f).roundToInt()),
-                    color = IrPalette.TextSecondary,
+                    color = LiquidGlassTokens.TextSecondary,
                     fontSize = 9.sp,
                     fontFamily = FontFamily.Monospace
                 )
@@ -676,8 +681,8 @@ internal fun StudioRadialMaskControls(
                         val cy = size.height * 0.5f
                         val th = 3.5.dp.toPx()
                         drawRoundRect(Color.White.copy(alpha = 0.16f), Offset(0f, cy - th * 0.5f), Size(size.width, th), CornerRadius(th, th))
-                        drawRoundRect(IrPalette.IrTeal, Offset(0f, cy - th * 0.5f), Size((rNorm * size.width).coerceAtLeast(th), th), CornerRadius(th, th))
-                        drawCircle(IrPalette.IrTeal, 5.dp.toPx(), Offset(rNorm * size.width, cy))
+                        drawRoundRect(LiquidGlassTokens.AccentCrystal, Offset(0f, cy - th * 0.5f), Size((rNorm * size.width).coerceAtLeast(th), th), CornerRadius(th, th))
+                        drawCircle(LiquidGlassTokens.AccentCrystal, 5.dp.toPx(), Offset(rNorm * size.width, cy))
                         drawCircle(Color.White, 5.dp.toPx(), Offset(rNorm * size.width, cy), style = Stroke(1.3.dp.toPx()))
                     }
                 }
@@ -686,7 +691,7 @@ internal fun StudioRadialMaskControls(
                 val fNorm = ((targetedColor.spatialFeather - 0.02f) / 0.43f).coerceIn(0f, 1f)
                 Text(
                     text = stringResource(R.string.mask_feather_label, (targetedColor.spatialFeather * 100f).roundToInt()),
-                    color = IrPalette.TextSecondary,
+                    color = LiquidGlassTokens.TextSecondary,
                     fontSize = 9.sp,
                     fontFamily = FontFamily.Monospace
                 )
@@ -716,8 +721,8 @@ internal fun StudioRadialMaskControls(
                         val cy = size.height * 0.5f
                         val th = 3.5.dp.toPx()
                         drawRoundRect(Color.White.copy(alpha = 0.16f), Offset(0f, cy - th * 0.5f), Size(size.width, th), CornerRadius(th, th))
-                        drawRoundRect(IrPalette.IrAmber, Offset(0f, cy - th * 0.5f), Size((fNorm * size.width).coerceAtLeast(th), th), CornerRadius(th, th))
-                        drawCircle(IrPalette.IrAmber, 5.dp.toPx(), Offset(fNorm * size.width, cy))
+                        drawRoundRect(LiquidGlassTokens.IndicatorWarm, Offset(0f, cy - th * 0.5f), Size((fNorm * size.width).coerceAtLeast(th), th), CornerRadius(th, th))
+                        drawCircle(LiquidGlassTokens.IndicatorWarm, 5.dp.toPx(), Offset(fNorm * size.width, cy))
                         drawCircle(Color.White, 5.dp.toPx(), Offset(fNorm * size.width, cy), style = Stroke(1.3.dp.toPx()))
                     }
                 }
@@ -811,9 +816,9 @@ internal fun RadialSpatialMaskCanvasOverlay(
             val rInner = targetedColor.spatialRadius * rect[3] * z
             val rOuter = (targetedColor.spatialRadius + targetedColor.spatialFeather) * rect[3] * z
 
-            // Outer feather ring (dashed amber)
+            // Outer feather ring (dashed warm indicator)
             drawCircle(
-                color = IrPalette.IrAmber.copy(alpha = 0.65f),
+                color = LiquidGlassTokens.IndicatorWarm.copy(alpha = 0.65f),
                 radius = rOuter,
                 center = Offset(cx, cy),
                 style = Stroke(
@@ -821,16 +826,16 @@ internal fun RadialSpatialMaskCanvasOverlay(
                     pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f, 8f))
                 )
             )
-            // Inner core ring (solid teal)
+            // Inner core ring (solid crystal blue)
             drawCircle(
-                color = IrPalette.IrTeal.copy(alpha = 0.90f),
+                color = LiquidGlassTokens.AccentCrystal.copy(alpha = 0.90f),
                 radius = rInner,
                 center = Offset(cx, cy),
                 style = Stroke(width = 1.8.dp.toPx())
             )
             // Center drag handle
             drawCircle(Color.Black.copy(alpha = 0.6f), 11.dp.toPx(), Offset(cx, cy))
-            drawCircle(IrPalette.IrTeal, 8.dp.toPx(), Offset(cx, cy))
+            drawCircle(LiquidGlassTokens.AccentCrystal, 8.dp.toPx(), Offset(cx, cy))
             drawCircle(Color.White, 8.dp.toPx(), Offset(cx, cy), style = Stroke(1.8.dp.toPx()))
         }
     }

@@ -190,7 +190,7 @@ internal fun ExperienceWelcomeOverlay(
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(LightroomTokens.CanvasBlack)
+                .background(LiquidGlassTokens.ObsidianVoid)
                 .pointerInput(Unit) {}
                 .statusBarsPadding()
                 .navigationBarsPadding()
@@ -200,7 +200,7 @@ internal fun ExperienceWelcomeOverlay(
                 modifier = Modifier.fillMaxSize(),
                 verticalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                // Üst başlık + Sağ üst monokrom Dil seçici
+                // Üst başlık + Sağ üst Liquid Glass Dil seçici
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
@@ -212,32 +212,27 @@ internal fun ExperienceWelcomeOverlay(
                     ) {
                         Text(
                             text = "SpectraS",
-                            color = LightroomTokens.TextPrimary,
+                            color = LiquidGlassTokens.TextPrimary,
                             fontSize = 23.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 0.2.sp
                         )
                         Text(
                             text = stringResource(R.string.welcome_title),
-                            color = LightroomTokens.TextSecondary,
+                            color = LiquidGlassTokens.TextSecondary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Medium
                         )
                     }
-                    Row(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(LightroomTokens.SubtleSurface)
-                            .border(0.6.dp, LightroomTokens.ButtonBorder, RoundedCornerShape(50))
-                            .clickable { onOpenLanguageDialog() }
-                            .padding(horizontal = 11.dp, vertical = 7.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    LiquidGlassPillButton(
+                        onClick = onOpenLanguageDialog,
+                        minHeight = 32.dp,
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp)
                     ) {
-                        GlobeIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(14.dp))
+                        GlobeIcon(tint = LiquidGlassTokens.TextSecondary, modifier = Modifier.size(14.dp))
                         Text(
                             text = activeLanguage.shortCode,
-                            color = LightroomTokens.TextPrimary,
+                            color = LiquidGlassTokens.TextPrimary,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
                             fontFamily = FontFamily.Monospace
@@ -247,7 +242,7 @@ internal fun ExperienceWelcomeOverlay(
 
                 Text(
                     text = stringResource(R.string.welcome_subtitle),
-                    color = LightroomTokens.TextSecondary,
+                    color = LiquidGlassTokens.TextSecondary,
                     fontSize = 12.sp,
                     lineHeight = 16.sp
                 )
@@ -295,17 +290,22 @@ internal fun ExperienceWelcomeOverlay(
                             animationSpec = tween(220),
                             label = "welcomeCardH_${mode.prefKey}"
                         )
+                        val cardInteraction = rememberLiquidInteractionSource()
                         Box(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(cardHeight)
-                                .clip(RoundedCornerShape(16.dp))
-                                .border(
-                                    width = if (selected) 1.8.dp else 0.6.dp,
-                                    color = if (selected) LightroomTokens.AccentBlue else LightroomTokens.Hairline,
-                                    shape = RoundedCornerShape(16.dp)
+                                .liquidGlassButton(
+                                    cornerRadius = 22.dp,
+                                    selected = selected,
+                                    accentColor = LiquidGlassTokens.AccentCrystal,
+                                    tintAlpha = if (selected) 0.36f else 0.14f,
+                                    interactionSource = cardInteraction
                                 )
-                                .clickable {
+                                .clickable(
+                                    interactionSource = cardInteraction,
+                                    indication = null
+                                ) {
                                     pickedWelcomeMode = mode
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
@@ -314,16 +314,20 @@ internal fun ExperienceWelcomeOverlay(
                                 painter = painterResource(id = imageRes),
                                 contentDescription = stringResource(titleRes),
                                 contentScale = ContentScale.Crop,
-                                modifier = Modifier.fillMaxSize()
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .clip(RoundedCornerShape(22.dp))
                             )
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .clip(RoundedCornerShape(22.dp))
                                     .background(Color.Black.copy(alpha = if (selected) 0.08f else 0.34f))
                             )
                             Box(
                                 modifier = Modifier
                                     .fillMaxSize()
+                                    .clip(RoundedCornerShape(22.dp))
                                     .background(
                                         Brush.verticalGradient(
                                             colorStops = arrayOf(
@@ -340,19 +344,23 @@ internal fun ExperienceWelcomeOverlay(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .align(Alignment.TopCenter)
-                                    .padding(horizontal = 11.dp, vertical = 10.dp),
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.SpaceBetween
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(Color(0xC0000000))
-                                        .padding(horizontal = 8.dp, vertical = 3.5.dp)
+                                        .liquidGlassPanel(
+                                            cornerRadius = 50.dp,
+                                            tintColor = Color(0xFF0A0C10),
+                                            tintAlpha = 0.42f,
+                                            elevated = true
+                                        )
+                                        .padding(horizontal = 9.dp, vertical = 4.dp)
                                 ) {
                                     Text(
                                         text = stringResource(tagsRes),
-                                        color = LightroomTokens.TextPrimary,
+                                        color = LiquidGlassTokens.TextPrimary,
                                         fontSize = 10.sp,
                                         fontWeight = FontWeight.Medium,
                                         maxLines = 1,
@@ -360,15 +368,25 @@ internal fun ExperienceWelcomeOverlay(
                                     )
                                 }
                                 if (selected) {
-                                    Box(
+                                    Row(
                                         modifier = Modifier
-                                            .clip(RoundedCornerShape(50))
-                                            .background(LightroomTokens.AccentBlue)
-                                            .padding(horizontal = 9.dp, vertical = 4.dp)
+                                            .liquidGlassButton(
+                                                cornerRadius = 50.dp,
+                                                selected = true,
+                                                accentColor = LiquidGlassTokens.AccentCrystal,
+                                                tintAlpha = 0.72f
+                                            )
+                                            .padding(horizontal = 10.dp, vertical = 4.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp)
                                     ) {
+                                        LiquidGlassCheckIcon(
+                                            modifier = Modifier.size(11.dp),
+                                            color = LiquidGlassTokens.TextPrimary
+                                        )
                                         Text(
-                                            text = "✓ ${stringResource(R.string.welcome_selected_badge)}",
-                                            color = Color.White,
+                                            text = stringResource(R.string.welcome_selected_badge),
+                                            color = LiquidGlassTokens.TextPrimary,
                                             fontSize = 10.sp,
                                             fontWeight = FontWeight.SemiBold,
                                             maxLines = 1
@@ -377,10 +395,8 @@ internal fun ExperienceWelcomeOverlay(
                                 } else {
                                     Box(
                                         modifier = Modifier
-                                            .size(20.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(0x66000000))
-                                            .border(1.3.dp, Color.White.copy(alpha = 0.55f), CircleShape)
+                                            .size(22.dp)
+                                            .liquidGlassWell(cornerRadius = 11.dp)
                                     )
                                 }
                             }
@@ -389,12 +405,12 @@ internal fun ExperienceWelcomeOverlay(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .align(Alignment.BottomStart)
-                                    .padding(horizontal = 13.dp, vertical = 11.dp),
+                                    .padding(horizontal = 14.dp, vertical = 12.dp),
                                 verticalArrangement = Arrangement.spacedBy(2.dp)
                             ) {
                                 Text(
                                     text = stringResource(titleRes),
-                                    color = Color.White,
+                                    color = LiquidGlassTokens.TextPrimary,
                                     fontSize = 17.sp,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
@@ -402,7 +418,7 @@ internal fun ExperienceWelcomeOverlay(
                                 )
                                 Text(
                                     text = stringResource(descRes),
-                                    color = LightroomTokens.TextSecondary,
+                                    color = LiquidGlassTokens.TextSecondary,
                                     fontSize = 11.5.sp,
                                     lineHeight = 15.sp,
                                     maxLines = 2,
@@ -413,25 +429,21 @@ internal fun ExperienceWelcomeOverlay(
                     }
                 }
 
-                // Alt aksiyon düğmesi (Lightroom Blue)
+                // Alt aksiyon düğmesi (Apple Liquid Glass Crystal CTA)
                 val pickedTitle = when (pickedWelcomeMode) {
                     ExperienceMode.COLOR_SWAP -> stringResource(R.string.exp_color_swap_title)
                     ExperienceMode.AESTHETIC -> stringResource(R.string.exp_aesthetic_title)
                     ExperienceMode.PRO -> stringResource(R.string.exp_pro_title)
                 }
-                Button(
-                    onClick = {
-                        onStartSelectedMode(pickedWelcomeMode)
-                    },
-                    colors = ButtonDefaults.buttonColors(containerColor = LightroomTokens.AccentBlue),
-                    shape = RoundedCornerShape(12.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
+                LiquidGlassPillButton(
+                    onClick = { onStartSelectedMode(pickedWelcomeMode) },
+                    style = LiquidButtonStyle.SELECTED,
+                    minHeight = 50.dp,
+                    modifier = Modifier.fillMaxWidth()
                 ) {
                     Text(
                         text = "${stringResource(R.string.welcome_start)} · $pickedTitle",
-                        color = Color.White,
+                        color = LiquidGlassTokens.TextPrimary,
                         fontSize = 14.5.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,

@@ -20,6 +20,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -181,9 +182,7 @@ internal fun LightroomStudioBottomSheet(
     }
 
     val outerMod = if (isSidePane) {
-        Modifier
-            .fillMaxSize()
-            .background(LightroomTokens.SheetSurface)
+        Modifier.fillMaxSize()
     } else {
         Modifier
             .fillMaxWidth()
@@ -397,7 +396,7 @@ internal fun LightroomStudioBottomSheet(
                                     .liquidGlassButton(
                                         cornerRadius = 50.dp,
                                         selected = isSel,
-                                        accentColor = LightroomTokens.AccentBlue,
+                                        accentColor = LiquidGlassTokens.AccentCrystal,
                                         tintColor = Color(0xFF141B28),
                                         tintAlpha = if (isSel) 0.62f else 0.24f,
                                         interactionSource = presetInteraction
@@ -621,26 +620,28 @@ internal fun LightroomStudioBottomSheet(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(8.dp)
                                         ) {
-                                            Text(
-                                                text = stringResource(R.string.action_auto_short),
-                                                color = LightroomTokens.TextPrimary,
-                                                fontSize = 12.sp,
-                                                fontWeight = FontWeight.Medium,
-                                                modifier = Modifier
-                                                    .clip(RoundedCornerShape(6.dp))
-                                                    .background(LightroomTokens.SubtleSurface)
-                                                    .clickable { onRunAutoWb() }
-                                                    .padding(horizontal = 10.dp, vertical = 5.dp)
-                                            )
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(30.dp)
-                                                    .clip(RoundedCornerShape(7.dp))
-                                                    .background(if (isSpotWbActive) LightroomTokens.AccentBlue else LightroomTokens.SubtleSurface)
-                                                    .clickable { onToggleSpotWb() },
-                                                contentAlignment = Alignment.Center
+                                            LiquidGlassPillButton(
+                                                onClick = onRunAutoWb,
+                                                minHeight = 30.dp,
+                                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                                             ) {
-                                                PipetteIcon(tint = LightroomTokens.TextPrimary, modifier = Modifier.size(15.dp))
+                                                Text(
+                                                    text = stringResource(R.string.action_auto_short),
+                                                    color = LiquidGlassTokens.TextPrimary,
+                                                    fontSize = 12.sp,
+                                                    fontWeight = FontWeight.Medium
+                                                )
+                                            }
+                                            LiquidGlassIconButton(
+                                                onClick = onToggleSpotWb,
+                                                size = 32.dp,
+                                                selected = isSpotWbActive,
+                                                contentDescription = stringResource(R.string.cd_spot_wb)
+                                            ) {
+                                                PipetteIcon(
+                                                    tint = if (isSpotWbActive) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
                                             }
                                         }
                                     }
@@ -1005,64 +1006,49 @@ private fun LightroomColorMixSubSheet(
             modifier = Modifier.alpha(ghostChromeAlpha),
             onDone = onDone,
             trailingActions = {
-                val multiInteraction = rememberLiquidInteractionSource()
-                Text(
-                    text = stringResource(R.string.action_multi_select),
-                    color = if (isMultiBandMode) LightroomTokens.TextPrimary else LightroomTokens.TextSecondary,
-                    fontSize = 10.5.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier
-                        .liquidGlassButton(
-                            cornerRadius = 50.dp,
-                            selected = isMultiBandMode,
-                            accentColor = LightroomTokens.AccentBlue,
-                            tintColor = Color(0xFF141B28),
-                            tintAlpha = if (isMultiBandMode) 0.62f else 0.24f,
-                            interactionSource = multiInteraction
-                        )
-                        .clickable(
-                            interactionSource = multiInteraction,
-                            indication = null
-                        ) {
-                            val next = !isMultiBandMode
-                            onMultiBandModeChange(next)
-                            if (!next) onSelectedBandsChange(setOf(primaryBand))
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                        .padding(horizontal = 9.dp, vertical = 5.dp)
-                )
-                if (selectedModified || editConfig.colorBands.hasBandModification) {
-                    val resetInteraction = rememberLiquidInteractionSource()
+                LiquidGlassPillButton(
+                    onClick = {
+                        val next = !isMultiBandMode
+                        onMultiBandModeChange(next)
+                        if (!next) onSelectedBandsChange(setOf(primaryBand))
+                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    },
+                    selected = isMultiBandMode,
+                    minHeight = 28.dp,
+                    contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                ) {
                     Text(
-                        text = stringResource(R.string.action_reset),
-                        color = LightroomTokens.TextSecondary,
+                        text = stringResource(R.string.action_multi_select),
+                        color = if (isMultiBandMode) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
                         fontSize = 10.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier
-                            .liquidGlassButton(
-                                cornerRadius = 50.dp,
-                                selected = false,
-                                tintColor = Color(0xFF141B28),
-                                tintAlpha = 0.24f,
-                                interactionSource = resetInteraction
-                            )
-                            .clickable(
-                                interactionSource = resetInteraction,
-                                indication = null
-                            ) {
-                                onEditConfigChange(
-                                    editConfig.copy(
-                                        colorBands = if (selectedModified) {
-                                            editConfig.colorBands.updateAll(activeBands) { BandHslAdjustment() }
-                                        } else {
-                                            ColorBandsConfig(colorZones = editConfig.colorBands.colorZones)
-                                        }
-                                    )
-                                )
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            }
-                            .padding(horizontal = 9.dp, vertical = 5.dp)
+                        fontWeight = FontWeight.Medium
                     )
+                }
+                if (selectedModified || editConfig.colorBands.hasBandModification) {
+                    LiquidGlassPillButton(
+                        onClick = {
+                            onEditConfigChange(
+                                editConfig.copy(
+                                    colorBands = if (selectedModified) {
+                                        editConfig.colorBands.updateAll(activeBands) { BandHslAdjustment() }
+                                    } else {
+                                        ColorBandsConfig(colorZones = editConfig.colorBands.colorZones)
+                                    }
+                                )
+                            )
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        },
+                        style = LiquidButtonStyle.SUBTLE,
+                        minHeight = 28.dp,
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.action_reset),
+                            color = LiquidGlassTokens.TextSecondary,
+                            fontSize = 10.5.sp,
+                            fontWeight = FontWeight.Medium
+                        )
+                    }
                 }
             }
         )

@@ -18,6 +18,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -84,7 +85,7 @@ internal fun LightroomSlimSlider(
     enabled: Boolean = true,
     isModified: Boolean = abs(value - defaultValue) > 0.01f,
     snapTolerance: Float = 0f,
-    @Suppress("UNUSED_PARAMETER") accentColor: Color = LightroomTokens.AccentBlue,
+    @Suppress("UNUSED_PARAMETER") accentColor: Color = LiquidGlassTokens.AccentCrystal,
     onDraggingChange: (Boolean) -> Unit = {},
     onReset: () -> Unit,
     onValueChange: (Float) -> Unit,
@@ -114,10 +115,10 @@ internal fun LightroomSlimSlider(
  * 3. Camera Pro Mode (`ControlTab.RENK -> ColorPanelMode.PIPET`)
  *
  * Strictly obeys DESIGN.md & Unslop rules:
- * - Zero neon box clutter, zero stacked toolbars, single `#1473E6` accent
+ * - Zero neon box clutter, zero stacked toolbars, unified Liquid Glass crystal accents
  * - Empty state never auto-explodes a giant curve box; user picks a color or taps Curves intentionally
- * - PRO mode switches via clean borderless [LightroomUnderlineTabBar]
- * - Sliders use authentic [LightroomSlider] with hollow white ring & blue value underline
+ * - PRO mode switches via clean Liquid Glass segmented control
+ * - Sliders use authentic [LightroomSlider] with Liquid Glass crystal capsule thumb
  */
 @Composable
 internal fun LightroomColorSwapWorkbench(
@@ -136,7 +137,7 @@ internal fun LightroomColorSwapWorkbench(
     isCollapsed: Boolean = false,
     onToggleCollapse: () -> Unit = {},
     enabled: Boolean = true,
-    @Suppress("UNUSED_PARAMETER") accentColor: Color = LightroomTokens.AccentBlue,
+    @Suppress("UNUSED_PARAMETER") accentColor: Color = LiquidGlassTokens.AccentCrystal,
     ghostChromeAlpha: Float = 1f,
     emptyPromptText: String? = null,
     onActivatePipette: () -> Unit,
@@ -307,21 +308,26 @@ internal fun LightroomColorSwapWorkbench(
                         } else {
                             Color(if (slot.previewColorInt != 0) slot.previewColorInt else hslToArgbInt(slot.targetHue, 0.85f, 0.50f))
                         }
+                        val slotInteraction = rememberLiquidInteractionSource()
                         Row(
                             modifier = Modifier
-                                .height(26.dp)
-                                .clip(RoundedCornerShape(50))
-                                .background(if (isSel) LightroomTokens.ElevatedSurface else Color.Transparent)
-                                .border(
-                                    width = if (isSel) 1.dp else 0.6.dp,
-                                    color = if (isSel) Color.White.copy(alpha = 0.75f) else LightroomTokens.Hairline,
-                                    shape = RoundedCornerShape(50)
+                                .height(28.dp)
+                                .liquidGlassButton(
+                                    cornerRadius = 50.dp,
+                                    selected = isSel,
+                                    accentColor = LiquidGlassTokens.AccentCrystal,
+                                    tintAlpha = if (isSel) 0.56f else 0.16f,
+                                    interactionSource = slotInteraction
                                 )
-                                .clickable(enabled = enabled) {
+                                .clickable(
+                                    enabled = enabled,
+                                    interactionSource = slotInteraction,
+                                    indication = null
+                                ) {
                                     onSelectSlot(i)
                                     haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 }
-                                .padding(horizontal = 7.dp),
+                                .padding(horizontal = 8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                         ) {
@@ -334,7 +340,7 @@ internal fun LightroomColorSwapWorkbench(
                             )
                             Text(
                                 text = "${i + 1}",
-                                color = if (isSel) LightroomTokens.TextPrimary else LightroomTokens.TextSecondary,
+                                color = if (isSel) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
                                 fontSize = 10.5.sp,
                                 fontWeight = FontWeight.SemiBold
                             )
@@ -356,30 +362,26 @@ internal fun LightroomColorSwapWorkbench(
                                         },
                                     contentAlignment = Alignment.Center
                                 ) {
-                                    LrCloseXIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(10.dp))
+                                    LrCloseXIcon(tint = LiquidGlassTokens.TextSecondary, modifier = Modifier.size(10.dp))
                                 }
                             }
                         }
                     }
 
                     if (slotCount < MultiSlotColorHelper.MAX_SLOTS) {
-                        Box(
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .background(LightroomTokens.SubtleSurface)
-                                .border(0.7.dp, LightroomTokens.ButtonBorder, CircleShape)
-                                .clickable(enabled = enabled) {
-                                    val (nextRoot, newIdx) = MultiSlotColorHelper.addSlot(targetedColor)
-                                    onUpdateTargetedColor(nextRoot)
-                                    onSelectSlot(newIdx)
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                },
-                            contentAlignment = Alignment.Center
+                        LiquidGlassIconButton(
+                            onClick = {
+                                val (nextRoot, newIdx) = MultiSlotColorHelper.addSlot(targetedColor)
+                                onUpdateTargetedColor(nextRoot)
+                                onSelectSlot(newIdx)
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            },
+                            size = 28.dp,
+                            enabled = enabled
                         ) {
                             Text(
                                 text = "+",
-                                color = LightroomTokens.TextPrimary,
+                                color = LiquidGlassTokens.TextPrimary,
                                 fontSize = 14.sp,
                                 fontWeight = FontWeight.Medium
                             )
@@ -393,7 +395,7 @@ internal fun LightroomColorSwapWorkbench(
                             } else {
                                 getHueName(context, activeSlot.targetHue)
                             },
-                            color = LightroomTokens.TextSecondary,
+                            color = LiquidGlassTokens.TextSecondary,
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.Medium,
                             maxLines = 1,
@@ -447,7 +449,7 @@ internal fun LightroomColorSwapWorkbench(
                             else ->
                                 getHueName(context, activeSlot.targetHue)
                         },
-                        color = LightroomTokens.TextPrimary,
+                        color = LiquidGlassTokens.TextPrimary,
                         fontSize = 13.sp,
                         fontWeight = FontWeight.SemiBold,
                         maxLines = 1,
@@ -456,24 +458,22 @@ internal fun LightroomColorSwapWorkbench(
                 }
             }
 
-            // Right monochrome action cluster
+            // Right Liquid Glass action cluster
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
                 if (isMaskPreviewActive) {
-                    Box(
-                        modifier = Modifier
-                            .height(26.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(LightroomTokens.AccentBlue)
-                            .clickable(enabled = enabled) { onMaskPreviewChange(false) }
-                            .padding(horizontal = 8.dp),
-                        contentAlignment = Alignment.Center
+                    LiquidGlassPillButton(
+                        onClick = { onMaskPreviewChange(false) },
+                        enabled = enabled,
+                        selected = true,
+                        minHeight = 28.dp,
+                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp)
                     ) {
                         Text(
                             text = stringResource(R.string.mask_preview_label),
-                            color = LightroomTokens.TextPrimary,
+                            color = LiquidGlassTokens.TextPrimary,
                             fontSize = 10.5.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -497,44 +497,35 @@ internal fun LightroomColorSwapWorkbench(
                     )
                 }
 
-                // Minimal monochrome pipette button
                 val strPipetteCd = stringResource(R.string.cd_pipette)
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(LightroomTokens.SubtleSurface)
-                        .semantics(mergeDescendants = true) {
-                            role = Role.Button
-                            contentDescription = strPipetteCd
-                        }
-                        .clickable(enabled = enabled, role = Role.Button, onClick = onActivatePipette),
-                    contentAlignment = Alignment.Center
+                LiquidGlassIconButton(
+                    onClick = onActivatePipette,
+                    size = 30.dp,
+                    enabled = enabled,
+                    selected = isPipetteActive,
+                    contentDescription = strPipetteCd
                 ) {
-                    PipetteIcon(tint = LightroomTokens.TextPrimary, modifier = Modifier.size(14.dp))
+                    PipetteIcon(
+                        tint = if (isPipetteActive) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
+                        modifier = Modifier.size(14.dp)
+                    )
                 }
 
-                // Minimal monochrome clear button
                 val strClearSwapCd = stringResource(R.string.cd_close)
-                Box(
-                    modifier = Modifier
-                        .size(28.dp)
-                        .clip(RoundedCornerShape(8.dp))
-                        .background(LightroomTokens.SubtleSurface)
-                        .semantics(mergeDescendants = true) {
-                            role = Role.Button
-                            contentDescription = strClearSwapCd
-                        }
-                        .clickable(enabled = enabled, role = Role.Button) {
-                            onMaskPreviewChange(false)
-                            onSelectSlot(0)
-                            activeProTab = ColorSwapProTab.COLOR
-                            onUpdateTargetedColor(TargetedColorConfig())
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        },
-                    contentAlignment = Alignment.Center
+                LiquidGlassIconButton(
+                    onClick = {
+                        onMaskPreviewChange(false)
+                        onSelectSlot(0)
+                        activeProTab = ColorSwapProTab.COLOR
+                        onUpdateTargetedColor(TargetedColorConfig())
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    },
+                    size = 30.dp,
+                    enabled = enabled,
+                    destructive = true,
+                    contentDescription = strClearSwapCd
                 ) {
-                    LrCloseXIcon(tint = LightroomTokens.Destructive, modifier = Modifier.size(13.dp))
+                    LrCloseXIcon(tint = Color(0xFFFFD8DB), modifier = Modifier.size(12.dp))
                 }
 
                 if (showCollapseButton) {
@@ -543,16 +534,12 @@ internal fun LightroomColorSwapWorkbench(
                         animationSpec = tween(200),
                         label = "lrCsChev"
                     )
-                    Box(
-                        modifier = Modifier
-                            .size(28.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(LightroomTokens.SubtleSurface)
-                            .clickable(onClick = onToggleCollapse),
-                        contentAlignment = Alignment.Center
+                    LiquidGlassIconButton(
+                        onClick = onToggleCollapse,
+                        size = 30.dp
                     ) {
                         ChevronIcon(
-                            tint = LightroomTokens.TextPrimary,
+                            tint = LiquidGlassTokens.TextPrimary,
                             modifier = Modifier
                                 .size(12.dp)
                                 .rotate(chevRot)
@@ -596,8 +583,7 @@ internal fun LightroomColorSwapWorkbench(
 
                         Row(
                             modifier = Modifier
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(LightroomTokens.SubtleSurface)
+                                .liquidGlassWell(cornerRadius = 50.dp)
                                 .padding(2.dp),
                             horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
@@ -606,21 +592,37 @@ internal fun LightroomColorSwapWorkbench(
                                 PipetteControlStyle.SLIDERS to stringResource(R.string.color_table_mode_sliders)
                             ).forEach { (style, lbl) ->
                                 val sel = colorInputStyle == style
+                                val modeInteraction = rememberLiquidInteractionSource()
                                 Box(
                                     modifier = Modifier
-                                        .height(24.dp)
-                                        .clip(RoundedCornerShape(6.dp))
-                                        .background(if (sel) LightroomTokens.ElevatedSurface else Color.Transparent)
-                                        .clickable(enabled = enabled) {
+                                        .height(25.dp)
+                                        .then(
+                                            if (sel) {
+                                                Modifier.liquidGlassButton(
+                                                    cornerRadius = 50.dp,
+                                                    selected = true,
+                                                    accentColor = LiquidGlassTokens.AccentCrystal,
+                                                    tintAlpha = 0.62f,
+                                                    interactionSource = modeInteraction
+                                                )
+                                            } else {
+                                                Modifier.clip(RoundedCornerShape(50))
+                                            }
+                                        )
+                                        .clickable(
+                                            enabled = enabled,
+                                            interactionSource = modeInteraction,
+                                            indication = null
+                                        ) {
                                             colorInputStyle = style
                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                         }
-                                        .padding(horizontal = 8.dp),
+                                        .padding(horizontal = 9.dp),
                                     contentAlignment = Alignment.Center
                                 ) {
                                     Text(
                                         text = lbl,
-                                        color = if (sel) LightroomTokens.TextPrimary else LightroomTokens.TextSecondary,
+                                        color = if (sel) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
                                         fontSize = 10.5.sp,
                                         fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                                         maxLines = 1
@@ -639,7 +641,7 @@ internal fun LightroomColorSwapWorkbench(
                         onStatusMessage = onStatusMessage
                     )
                 } else {
-                    // PRO MODE: Borderless Lightroom Underline Tab Bar (ZERO nested boxes!)
+                    // PRO MODE: Borderless Liquid Glass Segmented Tab Bar
                     val currentTab = if (activeProTab == ColorSwapProTab.REGION && !showSpatialMask) {
                         ColorSwapProTab.COLOR
                     } else {
@@ -717,21 +719,18 @@ internal fun LightroomColorSwapWorkbench(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.SpaceBetween
                                         ) {
-                                            Box(
-                                                modifier = Modifier
-                                                    .height(24.dp)
-                                                    .clip(RoundedCornerShape(7.dp))
-                                                    .background(LightroomTokens.SubtleSurface)
-                                                    .clickable(enabled = enabled) {
-                                                        colorInputStyle = PipetteControlStyle.TABLE
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    }
-                                                    .padding(horizontal = 9.dp),
-                                                contentAlignment = Alignment.Center
+                                            LiquidGlassPillButton(
+                                                onClick = {
+                                                    colorInputStyle = PipetteControlStyle.TABLE
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                },
+                                                enabled = enabled,
+                                                minHeight = 26.dp,
+                                                contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp)
                                             ) {
                                                 Text(
                                                     text = stringResource(R.string.color_table_mode_pad),
-                                                    color = LightroomTokens.TextPrimary,
+                                                    color = LiquidGlassTokens.TextPrimary,
                                                     fontSize = 10.5.sp,
                                                     fontWeight = FontWeight.Medium,
                                                     maxLines = 1
@@ -742,48 +741,40 @@ internal fun LightroomColorSwapWorkbench(
                                                 horizontalArrangement = Arrangement.spacedBy(5.dp),
                                                 verticalAlignment = Alignment.CenterVertically
                                             ) {
-                                                Box(
-                                                    modifier = Modifier
-                                                        .height(24.dp)
-                                                        .clip(RoundedCornerShape(7.dp))
-                                                        .background(if (activeSlot.colorPop) LightroomTokens.AccentBlue else LightroomTokens.SubtleSurface)
-                                                        .clickable(enabled = enabled) {
-                                                            val nextPop = !activeSlot.colorPop
-                                                            val nextSat = if (nextPop && activeSlot.deltaSat <= -0.80f) 0f else activeSlot.deltaSat
-                                                            updateActiveSlot(activeSlot.copy(colorPop = nextPop, deltaSat = nextSat))
-                                                            onStatusMessage(
-                                                                resources.getString(
-                                                                    if (nextPop) R.string.status_color_pop_on else R.string.status_color_pop_off
-                                                                )
+                                                LiquidGlassPillButton(
+                                                    onClick = {
+                                                        val nextPop = !activeSlot.colorPop
+                                                        val nextSat = if (nextPop && activeSlot.deltaSat <= -0.80f) 0f else activeSlot.deltaSat
+                                                        updateActiveSlot(activeSlot.copy(colorPop = nextPop, deltaSat = nextSat))
+                                                        onStatusMessage(
+                                                            resources.getString(
+                                                                if (nextPop) R.string.status_color_pop_on else R.string.status_color_pop_off
                                                             )
-                                                        }
-                                                        .padding(horizontal = 8.dp),
-                                                    contentAlignment = Alignment.Center
+                                                        )
+                                                    },
+                                                    enabled = enabled,
+                                                    selected = activeSlot.colorPop,
+                                                    minHeight = 26.dp,
+                                                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp)
                                                 ) {
                                                     Text(
                                                         text = stringResource(R.string.color_pop_label),
-                                                        color = LightroomTokens.TextPrimary,
+                                                        color = LiquidGlassTokens.TextPrimary,
                                                         fontSize = 10.sp,
                                                         fontWeight = FontWeight.Medium
                                                     )
                                                 }
-                                                Box(
-                                                    modifier = Modifier
-                                                        .size(24.dp)
-                                                        .clip(CircleShape)
-                                                        .background(LightroomTokens.SubtleSurface)
-                                                        .semantics {
-                                                            role = Role.Button
-                                                            contentDescription = resetCd
-                                                        }
-                                                        .clickable(enabled = enabled, role = Role.Button) {
-                                                            updateActiveSlot(activeSlot.copy(deltaHue = 0f, deltaSat = 0f, deltaLum = 0f, colorPop = false))
-                                                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                        },
-                                                    contentAlignment = Alignment.Center
+                                                LiquidGlassIconButton(
+                                                    onClick = {
+                                                        updateActiveSlot(activeSlot.copy(deltaHue = 0f, deltaSat = 0f, deltaLum = 0f, colorPop = false))
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    },
+                                                    size = 26.dp,
+                                                    enabled = enabled,
+                                                    contentDescription = resetCd
                                                 ) {
                                                     LrUndoIcon(
-                                                        tint = LightroomTokens.TextSecondary,
+                                                        tint = LiquidGlassTokens.TextSecondary,
                                                         modifier = Modifier.size(13.dp)
                                                     )
                                                 }
@@ -797,24 +788,17 @@ internal fun LightroomColorSwapWorkbench(
                                         inputStyle = colorInputStyle,
                                         enabled = enabled,
                                         tableTrailingAction = {
-                                            Box(
-                                                modifier = Modifier
-                                                    .size(26.dp)
-                                                    .clip(CircleShape)
-                                                    .background(LightroomTokens.ElevatedSurface)
-                                                    .border(0.7.dp, Color.White.copy(alpha = 0.16f), CircleShape)
-                                                    .semantics {
-                                                        role = Role.Button
-                                                        contentDescription = slidersCd
-                                                    }
-                                                    .clickable(enabled = enabled, role = Role.Button) {
-                                                        colorInputStyle = PipetteControlStyle.SLIDERS
-                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                    },
-                                                contentAlignment = Alignment.Center
+                                            LiquidGlassIconButton(
+                                                onClick = {
+                                                    colorInputStyle = PipetteControlStyle.SLIDERS
+                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                },
+                                                size = 28.dp,
+                                                enabled = enabled,
+                                                contentDescription = slidersCd
                                             ) {
                                                 LrSlidersEditIcon(
-                                                    tint = LightroomTokens.TextPrimary,
+                                                    tint = LiquidGlassTokens.TextPrimary,
                                                     modifier = Modifier.size(13.dp)
                                                 )
                                             }
@@ -844,7 +828,10 @@ internal fun LightroomColorSwapWorkbench(
                                         )
 
                                         Row(
-                                            horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                            modifier = Modifier
+                                                .liquidGlassWell(cornerRadius = 50.dp)
+                                                .padding(2.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(2.dp),
                                             verticalAlignment = Alignment.CenterVertically
                                         ) {
                                             listOf(
@@ -853,22 +840,38 @@ internal fun LightroomColorSwapWorkbench(
                                                 SmartPipetteMode.EXCLUDE to stringResource(R.string.smart_pipette_exclude)
                                             ).forEach { (mode, lbl) ->
                                                 val sel = smartPipetteMode == mode
+                                                val pickModeInteraction = rememberLiquidInteractionSource()
                                                 Box(
                                                     modifier = Modifier
-                                                        .height(24.dp)
-                                                        .clip(RoundedCornerShape(7.dp))
-                                                        .background(if (sel) LightroomTokens.AccentBlue else LightroomTokens.SubtleSurface)
-                                                        .clickable(enabled = enabled) {
+                                                        .height(25.dp)
+                                                        .then(
+                                                            if (sel) {
+                                                                Modifier.liquidGlassButton(
+                                                                    cornerRadius = 50.dp,
+                                                                    selected = true,
+                                                                    accentColor = LiquidGlassTokens.AccentCrystal,
+                                                                    tintAlpha = 0.62f,
+                                                                    interactionSource = pickModeInteraction
+                                                                )
+                                                            } else {
+                                                                Modifier.clip(RoundedCornerShape(50))
+                                                            }
+                                                        )
+                                                        .clickable(
+                                                            enabled = enabled,
+                                                            interactionSource = pickModeInteraction,
+                                                            indication = null
+                                                        ) {
                                                             onSelectPipetteMode(mode)
                                                             if (mode != SmartPipetteMode.PICK) onActivatePipette()
                                                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                                         }
-                                                        .padding(horizontal = 7.dp),
+                                                        .padding(horizontal = 8.dp),
                                                     contentAlignment = Alignment.Center
                                                 ) {
                                                     Text(
                                                         text = lbl,
-                                                        color = if (sel) LightroomTokens.TextPrimary else LightroomTokens.TextSecondary,
+                                                        color = if (sel) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
                                                         fontSize = 10.sp,
                                                         fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                                                         maxLines = 1
@@ -1088,26 +1091,16 @@ private fun LightroomProTogglePill(
     enabled: Boolean,
     onClick: () -> Unit
 ) {
-    Row(
-        modifier = Modifier
-            .height(26.dp)
-            .clip(RoundedCornerShape(8.dp))
-            .background(
-                if (isProEnabled) LightroomTokens.AccentBlue else LightroomTokens.SubtleSurface
-            )
-            .border(
-                width = 0.7.dp,
-                color = if (isProEnabled) LightroomTokens.AccentBlue else LightroomTokens.ButtonBorder,
-                shape = RoundedCornerShape(8.dp)
-            )
-            .clickable(enabled = enabled, onClick = onClick)
-            .padding(horizontal = 8.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(4.dp)
+    LiquidGlassPillButton(
+        onClick = onClick,
+        enabled = enabled,
+        selected = isProEnabled,
+        minHeight = 28.dp,
+        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp)
     ) {
         Text(
             text = stringResource(R.string.color_swap_pro_toggle),
-            color = LightroomTokens.TextPrimary,
+            color = LiquidGlassTokens.TextPrimary,
             fontSize = 10.sp,
             fontWeight = FontWeight.Bold
         )
@@ -1116,7 +1109,7 @@ private fun LightroomProTogglePill(
                 modifier = Modifier
                     .size(4.5.dp)
                     .clip(CircleShape)
-                    .background(LightroomTokens.ModifiedDot)
+                    .background(LiquidGlassTokens.IndicatorWarm)
             )
         }
     }
@@ -1132,8 +1125,7 @@ private fun LightroomRangeQuickChips(
     val isCustom = slot.hasCustomMask
     Row(
         modifier = Modifier
-            .clip(RoundedCornerShape(8.dp))
-            .background(LightroomTokens.SubtleSurface)
+            .liquidGlassWell(cornerRadius = 50.dp)
             .padding(2.dp),
         horizontalArrangement = Arrangement.spacedBy(2.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -1144,21 +1136,37 @@ private fun LightroomRangeQuickChips(
             Triple(stringResource(R.string.range_wide), 36f, 26f)
         ).forEach { (lbl, w, f) ->
             val sel = !isCustom && abs(slot.hueWidth - w) < 0.5f
+            val chipInteraction = rememberLiquidInteractionSource()
             Box(
                 modifier = Modifier
-                    .height(24.dp)
-                    .clip(RoundedCornerShape(6.dp))
-                    .background(if (sel) LightroomTokens.ElevatedSurface else Color.Transparent)
-                    .clickable(enabled = enabled) {
+                    .height(25.dp)
+                    .then(
+                        if (sel) {
+                            Modifier.liquidGlassButton(
+                                cornerRadius = 50.dp,
+                                selected = true,
+                                accentColor = LiquidGlassTokens.AccentCrystal,
+                                tintAlpha = 0.62f,
+                                interactionSource = chipInteraction
+                            )
+                        } else {
+                            Modifier.clip(RoundedCornerShape(50))
+                        }
+                    )
+                    .clickable(
+                        enabled = enabled,
+                        interactionSource = chipInteraction,
+                        indication = null
+                    ) {
                         onSelectPreset(w, f)
                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                     }
-                    .padding(horizontal = 7.dp),
+                    .padding(horizontal = 8.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = lbl,
-                    color = if (sel) LightroomTokens.TextPrimary else LightroomTokens.TextSecondary,
+                    color = if (sel) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
                     fontSize = 10.sp,
                     fontWeight = if (sel) FontWeight.SemiBold else FontWeight.Normal,
                     maxLines = 1
@@ -1167,3 +1175,4 @@ private fun LightroomRangeQuickChips(
         }
     }
 }
+

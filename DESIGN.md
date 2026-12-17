@@ -1,65 +1,77 @@
 # SpectraS Design Constitution (`DESIGN.md`)
 
-> Single source of truth for **SpectraS** visual identity, layout architecture, and Anti-AI-Slop (`Unslop`) standards across Android Jetpack Compose.
+> Single source of truth for **SpectraS** visual identity, optical glass architecture, and Zero-Slop design consistency across Android Jetpack Compose.
 
 ---
 
-## 1. Visual Direction: Adobe Lightroom Android × Halide Darkroom
-SpectraS is a serious, tactile mobile photography & live color-grading instrument. The **photograph or live camera viewfinder is always the hero** — the interface must step back into a calm, matte darkroom frame so users judge colors accurately without visual noise.
+## 1. Visual Direction: Unified Apple iOS 26 Clear Liquid Glass
+SpectraS is a tactile mobile infrared photography & live color-grading instrument. The **photograph or live camera viewfinder is always the hero** — every modal, menu, sheet, pill, toggle, slider, chip, and onboarding card speaks one unified **Apple iOS 26 Clear Liquid Glass** language (`LiquidGlassDesign.kt`), eliminating any contrast between legacy Material3 dialogs, flat matte boxes, or competing neon accents.
 
-### Color Palette (`LightroomTokens` in `SpectraDesignSystem.kt`)
-| Role | Hex | Usage |
-|---|---|---|
-| **Canvas Black** | `#000000` | Photo Studio canvas backdrop, top bar, camera shutter dock |
-| **Sheet Surface** | `#161618` | Edge-to-edge bottom editing drawer & navigation bar |
-| **Subtle Surface** | `#1E1E22` | Recessed curve/histogram canvas inside sheets |
-| **Elevated Surface** | `#232327` | Subtle dark buttons (`Siyah Beyaz`, `Derecelendirme`, `Karışım`, `Bitti`) |
-| **Hairline Divider** | `rgba(255,255,255,0.10)` | `0.5.dp` structural separators only (never glowing boxes!) |
-| **Primary Ink** | `#FFFFFF` | Active icons, titles, slider labels, active values, hollow slider rings |
-| **Secondary Ink** | `#9A9AA0` | Inactive icons, inactive tab labels, subtle metadata |
-| **Muted / Disabled Ink** | `#636369` | Disabled Undo/Redo icons (`>= 38%` contrast, never invisible!) |
-| **Primary Accent** | `#1473E6` | Lightroom Blue — active bottom edit tile, underline tab indicator, slider value underline, active toggle |
-| **Pro / Modified Dot** | `#E5A93B` | Tiny `5.dp` indicator dot for modified tabs or active `PRO` state |
-| **Destructive** | `#E5484D` | Remove / Clear actions only (never full red boxes) |
+### Color Palette (`LiquidGlassTokens` in `LiquidGlassDesign.kt`)
+*(Note: `LightroomTokens` in `SpectraDesignSystem.kt` is unified as an alias layer onto `LiquidGlassTokens`.)*
 
-**Banned Anti-Patterns (Zero Slop Rules):**
-- **NO** 5–6 competing neon accents (`Teal`, `Hot Pink`, `Cyan`, `Magenta`, `Emerald`, `Amber`) fighting on the same screen.
-- **NO** floating translucent rounded glass boxes covering the bottom of the photo in Photo Studio.
-- **NO** nested boxes inside boxes (max 1 surface elevation step inside a sheet).
-- **NO** raw Unicode or emoji glyphs (`↶ ↷ ▾ 🔇 🔊 × → ⋮`) — use `SpectraDesignSystem.kt` vector icons exclusively (`1.75.dp` uniform stroke).
-- **NO** bulky `[-]` / `[+]` stepper buttons flanking sliders — use full-width `LightroomSlider` with tap-to-reset labels.
+| Role | Token | Hex / RGBA | Usage |
+|---|---|---|---|
+| **Obsidian Void** | `ObsidianVoid` | `#000000` | Photo Studio canvas backdrop, OLED camera perimeter |
+| **Glass Backdrop** | `GlassBackdrop` | `#0B0E14` | Translucent modal/panel/sheet tint base |
+| **Neutral Glass Gradient** | `GlassSurfaceTop` / `Mid` / `Bottom` | `#232732` → `#151820` → `#0E1016` | Default liquid glass pills, floating buttons, icon capsules |
+| **Selected Glass Gradient** | `GlassSelectedTop` / `Mid` / `Bottom` | `#333B4E` → `#202533` → `#151924` | Active modes, selected tabs, active tools & segmented items |
+| **Recessed Glass Well** | `GlassWellTop` / `Bottom` | `#0A0C11` → `#131720` | Segmented control tracks, spline/curve/color-table wells, input fields, EV meters |
+| **Primary Ink** | `TextPrimary` | `#FFFFFF` | Active icons, titles, active tab/chip labels, live slider values, hollow slider rings |
+| **Secondary Ink** | `TextSecondary` | `#C2C6D2` | Inactive icons, inactive tab/pill labels, secondary descriptions |
+| **Muted / Disabled Ink** | `TextMuted` | `#7D8394` | Disabled actions & inactive controls (clean legibility without invisibility) |
+| **Crystal Accent** | `AccentCrystal` / `AccentCrystalSoft` | `#7CC4FF` / `rgba(124,196,255,0.16)` | Primary interactive highlight, active switch track, active slider readout underline, crystal selection glow |
+| **Destructive Ruby** | `DestructiveRuby` / `DestructiveRubySoft` | `#E5484D` / `rgba(229,72,77,0.16)` | Reset/delete confirmations & warning pill accents |
+| **Warm Indicator** | `IndicatorWarm` | `#F2C97D` | Modified parameter indicator dots, active trim handles, EV warning telemetry |
+| **Specular Hairline** | `HairlineSpecular` | `rgba(255,255,255,0.20)` | 45° upper specular bevel rim & primary glass perimeter |
+| **Subtle Hairline** | `HairlineSubtle` | `rgba(255,255,255,0.09)` | Recessed well edges & internal sheet dividers |
+
+### Control Rhythm (`LiquidGlassSizes` in `LiquidGlassDesign.kt`)
+- `TopBarHeight = 38.dp` — Top chrome capsules and studio action bar height
+- `FloatingControlSize = 38.dp` — Viewfinder droplets & lens selector height
+- `CompactPillHeight = 32.dp` — Telemetry, banner, and video/aspect pills
+- `ShutterPrimarySize = 64.dp` — Leica-inspired circular crystal-rimmed shutter trigger
+- `ShutterOuterButtonSize = 44.dp`, `ShutterInnerButtonSize = 38.dp`, `StandardIconSize = 16.dp`
+
+### Optical Refraction Engine & Lazy `RuntimeShader` Discipline
+- **Android 13+ (API 33+)**: `LiveGlassBackdropState` binds hardware GPU preview shaders (`RenderEffect` vibrancy + crystal micro-blur `2.0.dp` pills / `3.5.dp` panels + `RoundedRectRefractionShaderString` chromatic edge refraction + `DefaultHighlightShaderString` additive specular rim) via `LocalLiveGlassBackdrop`, guarded strictly under `Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU`.
+- **Android 7–12 (API 24–32) & Detached Surfaces**: Crisp specular multi-stop gradient glass with soft inner meniscus highlight and hairline bevel (`RuntimeShader` is never allocated unnecessarily).
+- **Modal & Menu Isolation**: `LiquidGlassDialog` and `LiquidGlassDropdownMenu` supply `LocalLiveGlassBackdrop provides null` so popup/modal overlays remain responsive without allocating redundant backdrop refraction passes.
 
 ---
 
-## 2. Layout & Navigation Architecture
+## 2. Unified Liquid Glass Component Kit (`LiquidGlassDesign.kt` & `SpectraDesignSystem.kt`)
+All interactive controls across Camera, Settings, Welcome, Photo Studio, Crop/Batch, Color Swap, Curve/Grade, LUTs, and Focus Loupe use the unified kit exclusively:
+- **Modifiers**: `Modifier.liquidGlassPanel`, `Modifier.liquidGlassButton`, `Modifier.liquidGlassWell`
+- **Buttons & Pills**: `LiquidGlassPillButton` (`LiquidButtonStyle`: `NEUTRAL`, `SELECTED`, `DESTRUCTIVE`, `SUBTLE`), `LiquidGlassIconButton`, `LiquidGlassBannerPill`
+- **Navigation & Selection**: `LiquidGlassSegmentedControl`, `LightroomUnderlineTabBar`
+- **Inputs & Feedback**: `LiquidGlassToggleSwitch`, `LiquidGlassTextField`, `LiquidGlassProgressBar`
+- **Modals & Menus**: `LiquidGlassDialog`, `LiquidGlassDropdownMenu`, `LiquidGlassDropdownItem`
+- **Sliders**: `LightroomSlider` (capsule thumb, recessed rail, active crystal readout underline) and `LiquidGlassInlineSlider`
+- **Canvas Micro-Icons**: `LiquidGlassCheckIcon`, `LiquidGlassSplitHandleIcon`, and crisp `1.75.dp`-stroke vector icons in `SpectraDesignSystem.kt` and `CameraUiComponents.kt`
+
+---
+
+## 3. Layout & Interaction Architecture
 
 ### Photo Studio (`PhotoEditor.kt`)
-True vertical **`Column`** (menus **NEVER** cover a single pixel of the photo):
-1. **Top Bar (`52.dp`, `#000000`)**:
-   - Left: `LrBackIcon` (return to Camera)
-   - Right: `LrUndoIcon`, `LrRedoIcon`, `ShareIcon`, `LrDownloadSaveIcon` (Save), `LrMoreVertIcon` (`⋮` menu: `Open Photo`, `Open Video`, `Frame & Reels`, `Batch Export`, `R↔B Channel Swap`, `Show/Hide Histogram`, `Reset All`, `System Gallery`).
-2. **Photo Canvas (`Modifier.weight(1f)`, `#000000`)**:
-   - Unobstructed upright photo/video, pinch-to-zoom, long-press canvas for instant Before/After compare, optional split-wipe & radial spatial mask overlay.
-   - Histogram & telemetry hidden by default (toggleable in `⋮` menu).
-3. **Editing Sheet (`#161618`, edge-to-edge, smooth `animateContentSize`)**:
-   - **Primary Bottom Bar (viewing state)**: `Hazır Ayarlar` · `Kırp` · `Düzenle` · `Renk Değiştir` (top-level 1st-class tool!).
-   - **`Düzenle` active (`#1473E6` rounded square)**: Single scrollable sub-tool icon row directly above the compact icon bar: `Otomatik` · `Işık` · `Renk` · `Efektler` · `Ayrıntı`.
-   - **Focused Full Sub-Sheets (`[Bitti]` header — replaces bottom nav so there are ZERO stacked nav bars!)**:
-     - **`Renk Karıştırma` (Color Mixer)**: Header (`Renk Karıştırma` + `Bitti`) → 12 `LightroomColorRingSwatch` dots → 3 simultaneous `LightroomSlider`s (`Ton`, `Doygunluk`, `Işıklılık`).
-     - **`Renk Değiştir` (Point Color Swap)**: Header (Swatches/Slots + `PRO` toggle + Pipette + `Bitti`) → Standard (`Renk Tablosu` or 3 HSL `LightroomSlider`s + `Dar/Dengeli/Geniş`) OR Pro (`LightroomUnderlineTabBar`: `Renk · Maske · İnce · Bölge · Eğriler`, single focused workspace).
+Non-overlapping vertical **`Column`** layout so drawers never cover the edited photo:
+1. **Top Bar (`LiquidGlassSizes.TopBarHeight` over `ObsidianVoid`)**: Circular `LiquidGlassIconButton`s (`Back`, `Undo`, `Redo`, `Share`, `Save`, `More`) opening a frosted `LiquidGlassDropdownMenu`.
+2. **Photo Canvas (`Modifier.weight(1f)`, `ObsidianVoid`)**: Live GPU/CPU parity image/video canvas with pinch-to-zoom, long-press Before/After compare, split-wipe (`LiquidGlassSplitHandleIcon`), radial mask preview, and optional glass status/pipette `LiquidGlassBannerPill`s.
+3. **Editing Sheet (`liquidGlassPanel` drawer, smooth `animateContentSize`)**: Single focused tool/sub-sheet at a time (`Presets`, `Crop`, `Adjustments`, `Point Color Swap` + `PRO` spline/mask/curve/split-toning/LUT tools) with zero stacked nav bars.
 
-### Camera (`MainActivity.kt`)
-1. **Top Bar (`#000000` / translucent dark)**: Monochrome white icons only (`Flash`, `Grid`, `Timer`, `Settings`; in Pro mode sleek `12MP · RAW · P0` plain monochrome indicators).
-2. **Viewfinder (`Modifier.weight(1f)`)**: Clean live preview + subtle monochrome `0.6x · (1x) · 2x` lens selector.
-3. **Matte Edge-to-Edge Control Drawer (`#161618`)**: Slides cleanly between viewfinder and shutter bar; zero floating neon borders.
-4. **Bottom Shutter Dock (`#000000`)**:
-   - Clean horizontal text **Mode Strip** right above shutter: `RENK DEĞİŞTİR · FİLTRELER · PRO · STÜDYO` (active mode crisp white + subtle blue/gold dot).
-   - Sleek `Foto | Video` toggle + Leica-style white circular shutter button + gallery thumbnail left + camera flip right.
+### Camera HUD (`CameraScreen.kt`)
+1. **Top Glass Chrome**: Floating `38.dp` `LiquidGlassPillButton` (`Studio`) + floating crystal capsules (`Flash`, `Grid`, `Timer`, `Settings`) + `LiquidGlassBannerPill` indicators.
+2. **Viewfinder (`Modifier.weight(1f)`)**: Real-time filtered preview (`COLOR_SWAP`, `AESTHETIC`, `PRO`), crystal pipette reticle, optional live histogram/focus loupe, and `LiquidGlassSegmentedControl` / lens pills.
+3. **Collapsible Glass Control Drawer & Shutter Dock**: Smooth glass drawer between viewfinder and shutter dock, paired with Leica-inspired crystal-rimmed shutter trigger, gallery thumbnail, flip button, and mode strip.
+
+### Slider Scrub Transparency (`LocalSliderScrubController`)
+Dragging any `LightroomSlider`, `LiquidGlassInlineSlider`, or pro gradient slider activates `LocalSliderScrubController`: enclosing glass chrome, borders, tabs, and sibling controls fade cleanly to `0f` (`100%` transparent) so the photographer inspects color and tone shifts completely unobstructed while keeping only the active slider and tabular readout sharp.
 
 ---
 
-## 3. Component Craft Standards
-- **Sliders (`LightroomSlider`)**: `42.dp` touch target height, `2.5.dp` track, `20.dp` hollow white ring thumb (`2.dp` white stroke over `#161618` center), `13.sp` label left, right-aligned tabular readout with `1.5.dp` `#1473E6` underline when active/editable.
-- **Tabs (`LightroomUnderlineTabBar`)**: `36.dp` height, borderless transparent background, `12.sp` SemiBold text, `2.dp` `#1473E6` bottom indicator bar.
-- **Color Rings (`LightroomColorRingSwatch`)**: `24.dp` hollow `2.dp` colored stroke when unselected; filled color circle with `6.dp` pure white center dot when selected.
-- **Touch Hygiene**: Every clickable control has `>= 36–44.dp` hit area; every label uses `maxLines = 1` with enough width so zero text clipping occurs across all 13 localized languages.
+## 4. Zero-Slop Consistency Rules (Strictly Enforced)
+- **NO** legacy Material3 `AlertDialog`, `DropdownMenu`, `Button`, `OutlinedButton`, `TextButton`, `OutlinedTextField`, `Switch`, `Slider`, `LinearProgressIndicator`, or plain `Dialog` calls outside `LiquidGlassDesign.kt`.
+- **NO** `IrPalette` or legacy competing teal/amber/coral/blue flat theme patches fighting Liquid Glass.
+- **NO** unstyled raw Unicode UI glyphs (`✓`, `✕`, `×`, `⤴`, `◂│▸`, `●`, `○`) for interactive controls — use dedicated Canvas icons (`LiquidGlassCheckIcon`, `LrCloseXIcon`, `LiquidGlassSplitHandleIcon`, etc.).
+- **Touch & Localization Hygiene**: Preserve `Role` / `contentDescription` semantics, clean touch targets, and single-line overflow safety across all 13 localized `strings.xml` languages.

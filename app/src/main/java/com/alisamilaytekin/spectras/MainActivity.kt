@@ -171,28 +171,6 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-internal object IrPalette {
-    // Optical Precision Instrument palette (OLED obsidian + calibrated graphite + Leica amber)
-    val VoidBlack = Color(0xFF000000)
-    val HudGlass = Color(0xFF0C0F14)
-    val HudCard = Color(0xFF151922)
-    val HudChip = Color(0xFF1C2230)
-    val HudScrim = Color(0xC207090D)
-    val SurfaceElevated = Color(0xFF161B24)
-    val SurfaceSubtle = Color(0x14FFFFFF)
-    val IrCoral = Color(0xFFEF4444)
-    val IrAmber = Color(0xFFF5A623)
-    val IrCyan = Color(0xFF38BDF8)
-    val IrEmerald = Color(0xFF22C55E)
-    val IrTeal = Color(0xFF2DD4BF)
-    val IrMagenta = Color(0xFFE84393)
-    val TextPrimary = Color(0xFFF8FAFC)
-    val TextSecondary = Color(0xFFB4C0D0)
-    val TextTertiary = Color(0xFF8391A6)
-    val BorderSubtle = Color(0x22FFFFFF)
-    val BorderBright = Color(0x47FFFFFF)
-}
-
 internal enum class AppLanguage(val code: String, val nativeName: String, val shortCode: String) {
     EN("en", "English", "EN"),
     TR("tr", "Türkçe", "TR"),
@@ -346,8 +324,26 @@ class MainActivity : ComponentActivity() {
         ) {
             requestCameraPermissions()
         }
+        val liquidScheme = darkColorScheme(
+            primary = LiquidGlassTokens.AccentCrystal,
+            onPrimary = LiquidGlassTokens.ObsidianVoid,
+            primaryContainer = LiquidGlassTokens.GlassSelectedMid,
+            onPrimaryContainer = LiquidGlassTokens.TextPrimary,
+            secondary = LiquidGlassTokens.AccentCrystal,
+            onSecondary = LiquidGlassTokens.ObsidianVoid,
+            background = LiquidGlassTokens.ObsidianVoid,
+            onBackground = LiquidGlassTokens.TextPrimary,
+            surface = LiquidGlassTokens.GlassSurfaceMid,
+            onSurface = LiquidGlassTokens.TextPrimary,
+            surfaceVariant = LiquidGlassTokens.GlassSurfaceTop,
+            onSurfaceVariant = LiquidGlassTokens.TextSecondary,
+            error = LiquidGlassTokens.DestructiveRuby,
+            onError = Color.White,
+            outline = LiquidGlassTokens.HairlineSpecular,
+            outlineVariant = LiquidGlassTokens.HairlineSubtle
+        )
         setContent {
-            MaterialTheme(colorScheme = darkColorScheme()) {
+            MaterialTheme(colorScheme = liquidScheme) {
                 CameraScreen(
                     hasCameraPermission = hasCameraPermission,
                     incomingEditUri = incomingEditUri,

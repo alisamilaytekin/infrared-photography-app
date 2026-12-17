@@ -218,34 +218,43 @@ internal fun GlobeIcon(tint: Color, modifier: Modifier = Modifier) {
 internal fun SettingsToggleRow(
     label: String,
     checked: Boolean,
-    accentColor: Color,
+    @Suppress("UNUSED_PARAMETER") accentColor: Color,
     onToggle: () -> Unit
 ) {
+    val rowInteraction = rememberLiquidInteractionSource()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .minimumInteractiveComponentSize()
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color.White.copy(alpha = 0.05f))
+            .liquidGlassPanel(
+                cornerRadius = 16.dp,
+                tintColor = if (checked) Color(0xFF151C28) else Color(0xFF0E1118),
+                tintAlpha = if (checked) 0.72f else 0.56f,
+                elevated = false
+            )
             .semantics(mergeDescendants = true) {
                 role = Role.Switch
                 selected = checked
             }
-            .clickable(role = Role.Switch, onClick = onToggle)
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .clickable(
+                interactionSource = rowInteraction,
+                indication = null,
+                role = Role.Switch,
+                onClick = onToggle
+            )
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
-        Text(text = label, color = IrPalette.TextPrimary, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-        Switch(
+        Text(
+            text = label,
+            color = LiquidGlassTokens.TextPrimary,
+            fontSize = 13.sp,
+            fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Medium
+        )
+        LiquidGlassToggleSwitch(
             checked = checked,
-            onCheckedChange = null,
-            colors = SwitchDefaults.colors(
-                checkedThumbColor = Color.Black,
-                checkedTrackColor = accentColor,
-                uncheckedThumbColor = IrPalette.TextSecondary,
-                uncheckedTrackColor = Color.White.copy(alpha = 0.14f)
-            )
+            onCheckedChange = null
         )
     }
 }
@@ -254,13 +263,13 @@ internal fun SettingsToggleRow(
 internal fun ModeSegmentItem(
     text: String,
     selected: Boolean,
-    activeColor: Color,
+    @Suppress("UNUSED_PARAMETER") activeColor: Color,
     enabled: Boolean,
     onClick: () -> Unit
 ) {
     val interactionSource = rememberLiquidInteractionSource()
     val textColor by animateColorAsState(
-        targetValue = if (selected) Color.Black else LightroomTokens.TextPrimary,
+        targetValue = if (selected) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
         animationSpec = tween(160),
         label = "modeSegTxt"
     )
@@ -271,9 +280,9 @@ internal fun ModeSegmentItem(
             .liquidGlassButton(
                 cornerRadius = 50.dp,
                 selected = selected,
-                accentColor = activeColor,
-                tintColor = Color.Transparent,
-                tintAlpha = if (selected) 0.94f else 0f,
+                accentColor = LiquidGlassTokens.AccentCrystal,
+                tintColor = Color(0xFF141824),
+                tintAlpha = if (selected) 0.65f else 0f,
                 visibility = if (selected) 1f else 0f,
                 interactionSource = interactionSource
             )
@@ -295,7 +304,7 @@ internal fun ModeSegmentItem(
             text = text,
             color = textColor,
             fontSize = 11.5.sp,
-            fontWeight = FontWeight.SemiBold,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
             maxLines = 1,
             softWrap = false
         )
@@ -306,27 +315,41 @@ internal fun ModeSegmentItem(
 internal fun TopBadgeButton(
     text: String,
     active: Boolean,
-    accentColor: Color,
+    @Suppress("UNUSED_PARAMETER") accentColor: Color,
     enabled: Boolean,
     onClick: () -> Unit
 ) {
+    val interactionSource = rememberLiquidInteractionSource()
     Box(
         modifier = Modifier
             .height(32.dp)
             .sizeIn(minWidth = 34.dp)
-            .clip(RoundedCornerShape(50))
-            .background(if (active) accentColor.copy(alpha = 0.28f) else Color.Transparent)
+            .liquidGlassButton(
+                cornerRadius = 50.dp,
+                selected = active,
+                accentColor = LiquidGlassTokens.AccentCrystal,
+                tintColor = Color(0xFF141926),
+                tintAlpha = if (active) 0.62f else 0f,
+                visibility = if (active) 1f else 0f,
+                interactionSource = interactionSource
+            )
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 selected = active
             }
-            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            )
             .padding(horizontal = 8.dp),
         contentAlignment = Alignment.Center
     ) {
         Text(
             text = text,
-            color = if (active) accentColor else LightroomTokens.TextPrimary,
+            color = if (active) LiquidGlassTokens.AccentCrystal else LiquidGlassTokens.TextPrimary,
             fontSize = 9.5.sp,
             fontFamily = FontFamily.Monospace,
             fontWeight = FontWeight.SemiBold,
@@ -339,12 +362,13 @@ internal fun TopBadgeButton(
 @Composable
 internal fun TopIconButton(
     active: Boolean,
-    accentColor: Color,
+    @Suppress("UNUSED_PARAMETER") accentColor: Color,
     contentDesc: String,
     onClick: () -> Unit,
     icon: @Composable (Color) -> Unit
 ) {
     // Standardized 34dp icon slot inside the 38dp Liquid Glass top bar capsule
+    val interactionSource = rememberLiquidInteractionSource()
     Box(
         modifier = Modifier
             .size(34.dp)
@@ -352,12 +376,24 @@ internal fun TopIconButton(
                 contentDescription = contentDesc
                 role = Role.Button
             }
-            .clip(CircleShape)
-            .background(if (active) LightroomTokens.AccentBlueSoft else Color.Transparent)
-            .clickable(role = Role.Button, onClick = onClick),
+            .liquidGlassButton(
+                cornerRadius = 17.dp,
+                selected = active,
+                accentColor = LiquidGlassTokens.AccentCrystal,
+                tintColor = Color(0xFF141926),
+                tintAlpha = if (active) 0.58f else 0f,
+                visibility = if (active) 1f else 0f,
+                interactionSource = interactionSource
+            )
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            ),
         contentAlignment = Alignment.Center
     ) {
-        icon(if (active) accentColor else LightroomTokens.TextPrimary)
+        icon(if (active) LiquidGlassTokens.AccentCrystal else LiquidGlassTokens.TextPrimary)
     }
 }
 
@@ -401,9 +437,9 @@ internal fun LiveHistogramOverlay(
     val isExpanded = mode == HistogramDisplayMode.RGB_EXPANDED || mode == HistogramDisplayMode.SPECTRUM_EXPANDED
     val isSpectrum = mode == HistogramDisplayMode.SPECTRUM_NORMAL || mode == HistogramDisplayMode.SPECTRUM_EXPANDED
     val borderColor = when {
-        data.highlightClip -> IrPalette.IrCoral.copy(alpha = 0.72f)
-        data.shadowClip -> IrPalette.IrCyan.copy(alpha = 0.65f)
-        else -> Color.White.copy(alpha = 0.16f)
+        data.highlightClip -> LiquidGlassTokens.DestructiveRuby.copy(alpha = 0.72f)
+        data.shadowClip -> LiquidGlassTokens.AccentCrystal.copy(alpha = 0.65f)
+        else -> LiquidGlassTokens.HairlineSubtle
     }
     val targetWidth by animateDpAsState(
         targetValue = when (mode) {
@@ -445,11 +481,21 @@ internal fun LiveHistogramOverlay(
         modifier = modifier
             .width(targetWidth)
             .height(targetHeight)
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xDE07090D))
-            .border(0.9.dp, borderColor, RoundedCornerShape(10.dp))
+            .liquidGlassPanel(
+                cornerRadius = 14.dp,
+                tintColor = Color(0xFF090C12),
+                tintAlpha = 0.68f,
+                elevated = true
+            )
+            .then(
+                if (data.highlightClip || data.shadowClip) {
+                    Modifier.border(0.9.dp, borderColor, RoundedCornerShape(14.dp))
+                } else {
+                    Modifier
+                }
+            )
             .padding(
-                horizontal = 6.dp,
+                horizontal = 7.dp,
                 vertical = if (mode == HistogramDisplayMode.ICON) 6.dp else 4.dp
             )
     ) {
@@ -723,7 +769,7 @@ internal fun LiveHistogramOverlay(
                     }
                     drawPath(
                         path = shadowTri,
-                        color = if (data.shadowClip) IrPalette.IrCyan else Color.White.copy(alpha = 0.16f),
+                        color = if (data.shadowClip) LiquidGlassTokens.AccentCrystal else Color.White.copy(alpha = 0.16f),
                         style = Fill
                     )
 
@@ -735,7 +781,7 @@ internal fun LiveHistogramOverlay(
                     }
                     drawPath(
                         path = highlightTri,
-                        color = if (data.highlightClip) IrPalette.IrCoral else Color.White.copy(alpha = 0.16f),
+                        color = if (data.highlightClip) LiquidGlassTokens.DestructiveRuby else Color.White.copy(alpha = 0.16f),
                         style = Fill
                     )
                 }
@@ -791,10 +837,8 @@ internal fun ColorHistogramBandPicker(
     Column(
         modifier = modifier
             .fillMaxWidth()
-            .clip(RoundedCornerShape(10.dp))
-            .background(Color(0xFF090C11))
-            .border(0.8.dp, IrPalette.BorderSubtle, RoundedCornerShape(10.dp))
-            .padding(horizontal = 5.dp, vertical = 4.dp),
+            .liquidGlassWell(cornerRadius = 14.dp)
+            .padding(horizontal = 6.dp, vertical = 5.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp)
     ) {
         // Üst: Canlı 48 sütunlu gökkuşağı Hue histogramı + seçili bant çerçeveleri (dokun & aralık sürükle)
@@ -802,8 +846,8 @@ internal fun ColorHistogramBandPicker(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(38.dp)
-                .clip(RoundedCornerShape(7.dp))
-                .background(Color(0xFF05070A))
+                .clip(RoundedCornerShape(9.dp))
+                .background(Color(0xFF06080D))
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
                     fun xToBand(x: Float): ColorBand {
@@ -960,7 +1004,7 @@ internal fun ColorHistogramBandPicker(
                                 .padding(top = 1.dp, end = 2.dp)
                                 .size(4.5.dp)
                                 .clip(CircleShape)
-                                .background(IrPalette.IrAmber)
+                                .background(LiquidGlassTokens.IndicatorWarm)
                         )
                     }
                 }
@@ -977,56 +1021,16 @@ internal fun <T> SegmentedChoiceRow(
     modifier: Modifier = Modifier,
     onSelect: (T) -> Unit
 ) {
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .liquidGlassPanel(
-                cornerRadius = 50.dp,
-                tintColor = Color(0xFF0A0C10),
-                tintAlpha = 0.16f,
-                elevated = false,
-                blurRadius = 2.5.dp,
-                refractStrength = 26.dp
-            )
-            .padding(2.dp),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        options.forEach { (item, label) ->
-            val isSel = item == selected
-            val interactionSource = rememberLiquidInteractionSource()
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .sizeIn(minHeight = 29.dp)
-                    .liquidGlassButton(
-                        cornerRadius = 50.dp,
-                        selected = isSel,
-                        accentColor = Color(0xFF33415C),
-                        tintColor = Color.Transparent,
-                        tintAlpha = if (isSel) 0.56f else 0f,
-                        visibility = if (isSel) 1f else 0f,
-                        interactionSource = interactionSource
-                    )
-                    .clickable(
-                        enabled = enabled,
-                        interactionSource = interactionSource,
-                        indication = null
-                    ) { onSelect(item) }
-                    .padding(horizontal = 6.dp, vertical = 3.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = label,
-                    color = if (isSel) LightroomTokens.TextPrimary else LightroomTokens.TextSecondary,
-                    fontSize = 10.5.sp,
-                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-        }
-    }
+    val selectedPair = options.firstOrNull { it.first == selected } ?: options.firstOrNull() ?: return
+    LiquidGlassSegmentedControl(
+        items = options,
+        selectedItem = selectedPair,
+        onSelect = { onSelect(it.first) },
+        labelProvider = { it.second },
+        enabledProvider = { enabled },
+        compact = true,
+        modifier = modifier.fillMaxWidth()
+    )
 }
 
 @Composable
@@ -1039,48 +1043,34 @@ internal fun ActionPillButton(
     leadingIcon: (@Composable (Color) -> Unit)? = null,
     onClick: () -> Unit
 ) {
-    val interactionSource = rememberLiquidInteractionSource()
-    val contentColor = if (selected) Color.White else LightroomTokens.TextPrimary
+    val isDestructive = accentColor == LiquidGlassTokens.DestructiveRuby ||
+        accentColor == LightroomTokens.Destructive
+    val contentColor = when {
+        !enabled -> LiquidGlassTokens.TextMuted
+        isDestructive && selected -> Color(0xFFFFD8DB)
+        else -> LiquidGlassTokens.TextPrimary
+    }
 
-    Box(
+    LiquidGlassPillButton(
+        onClick = onClick,
+        enabled = enabled,
+        selected = selected,
+        destructive = isDestructive && selected,
+        minHeight = 32.dp,
+        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp),
         modifier = modifier
-            .sizeIn(minHeight = 29.dp)
-            .alpha(if (enabled) 1f else 0.42f)
-            .liquidGlassButton(
-                cornerRadius = 50.dp,
-                selected = selected,
-                accentColor = accentColor,
-                tintColor = Color(0xFF141B28),
-                tintAlpha = if (selected) 0.62f else 0.22f,
-                interactionSource = interactionSource
-            )
-            .clickable(
-                enabled = enabled,
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            )
-            .padding(horizontal = 8.dp, vertical = 4.dp),
-        contentAlignment = Alignment.Center
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.Center
-        ) {
-            if (leadingIcon != null) {
-                leadingIcon(contentColor)
-                Spacer(modifier = Modifier.width(4.dp))
-            }
-            Text(
-                text = label,
-                color = contentColor,
-                fontSize = 10.5.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.SemiBold,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+        if (leadingIcon != null) {
+            leadingIcon(contentColor)
         }
+        Text(
+            text = label,
+            color = contentColor,
+            fontSize = 10.5.sp,
+            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
     }
 }
 
@@ -1094,7 +1084,7 @@ internal fun TabChip(
     onClick: () -> Unit
 ) {
     val interactionSource = rememberLiquidInteractionSource()
-    val contentColor = if (selected) LightroomTokens.TextPrimary else LightroomTokens.TextPrimary.copy(alpha = 0.82f)
+    val contentColor = if (selected) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary
 
     Box(
         modifier = modifier
@@ -1102,9 +1092,9 @@ internal fun TabChip(
             .liquidGlassButton(
                 cornerRadius = 18.dp,
                 selected = selected,
-                accentColor = Color(0xFF2B3242),
-                tintColor = Color.Transparent,
-                tintAlpha = if (selected) 0.55f else 0f,
+                accentColor = LiquidGlassTokens.AccentCrystal,
+                tintColor = Color(0xFF141822),
+                tintAlpha = if (selected) 0.58f else 0f,
                 visibility = if (selected) 1f else 0f,
                 interactionSource = interactionSource
             )
@@ -1125,7 +1115,7 @@ internal fun TabChip(
                     modifier = Modifier.size(14.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    it(if (selected) LightroomTokens.AccentBlue else contentColor)
+                    it(if (selected) LiquidGlassTokens.TextPrimary else contentColor)
                 }
             }
             Text(
@@ -1141,16 +1131,6 @@ internal fun TabChip(
                 style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
             )
         }
-        if (selected) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.BottomCenter)
-                    .width(20.dp)
-                    .height(2.dp)
-                    .clip(RoundedCornerShape(1.dp))
-                    .background(LightroomTokens.AccentBlue)
-            )
-        }
         if (hasActiveIndicator) {
             Box(
                 modifier = Modifier
@@ -1158,7 +1138,7 @@ internal fun TabChip(
                     .padding(top = 4.dp, end = 5.dp)
                     .size(4.5.dp)
                     .clip(CircleShape)
-                    .background(LightroomTokens.ModifiedDot)
+                    .background(LiquidGlassTokens.IndicatorWarm)
             )
         }
     }
@@ -1230,10 +1210,15 @@ internal fun ProGradientSliderRow(
         Shadow.None
     }
 
-    val thumbRadiusDp by animateDpAsState(
-        targetValue = if (isDragging) 11.dp else 8.5.dp,
+    val thumbWidthDp by animateDpAsState(
+        targetValue = if (isDragging) 26.dp else 18.dp,
         animationSpec = SpectraMotion.pressScaleSpring(),
-        label = "thumbRadius"
+        label = "proThumbWidth"
+    )
+    val thumbHeightDp by animateDpAsState(
+        targetValue = if (isDragging) 19.dp else 16.dp,
+        animationSpec = SpectraMotion.pressScaleSpring(),
+        label = "proThumbHeight"
     )
 
     Column(
@@ -1251,7 +1236,7 @@ internal fun ProGradientSliderRow(
             ) {
                 Text(
                     text = label,
-                    color = if (isDragging) Color.White else LightroomTokens.TextSecondary,
+                    color = if (isDragging) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
                     fontSize = 11.sp,
                     fontWeight = FontWeight.SemiBold,
                     style = TextStyle(shadow = textShadow),
@@ -1260,20 +1245,29 @@ internal fun ProGradientSliderRow(
                 )
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(7.dp))
+                        .clip(RoundedCornerShape(50))
                         .background(
                             if (isDragging) Color.Black.copy(alpha = 0.42f)
-                            else if (isModified) LightroomTokens.AccentBlueSoft
-                            else Color.White.copy(alpha = 0.10f)
+                            else if (isModified) LiquidGlassTokens.AccentCrystalSoft
+                            else Color.White.copy(alpha = 0.08f)
+                        )
+                        .border(
+                            width = 0.6.dp,
+                            color = if (isModified && !isDragging) {
+                                LiquidGlassTokens.AccentCrystal.copy(alpha = 0.50f)
+                            } else {
+                                Color.White.copy(alpha = 0.14f)
+                            },
+                            shape = RoundedCornerShape(50)
                         )
                         .clickable(enabled = enabled && !isAnotherScrubbing, onClick = onReset)
-                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                        .padding(horizontal = 8.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(3.dp)
                 ) {
                     Text(
                         text = valueBadge,
-                        color = if (isDragging) Color.White else if (isModified) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
+                        color = if (isDragging || isModified) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -1281,7 +1275,7 @@ internal fun ProGradientSliderRow(
                     )
                     if (isModified && !isDragging) {
                         ResetIcon(
-                            tint = LightroomTokens.AccentBlue.copy(alpha = 0.85f),
+                            tint = LiquidGlassTokens.AccentCrystal.copy(alpha = 0.90f),
                             modifier = Modifier.size(10.dp)
                         )
                     }
@@ -1291,7 +1285,7 @@ internal fun ProGradientSliderRow(
             Row(
                 modifier = Modifier.alpha(stepAlpha),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(1.dp)
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
             ) {
                 trailingHeaderContent?.invoke()
                 StepButton(symbol = "−", enabled = enabled, onClick = onStepMinus)
@@ -1325,7 +1319,7 @@ internal fun ProGradientSliderRow(
                 }
                 .pointerInput(enabled, valueRange, defaultValue, snapTolerance) {
                     if (!enabled) return@pointerInput
-                    val padPx = 12.dp.toPx()
+                    val padPx = 14.dp.toPx()
                     fun xToSnapped(x: Float): Float {
                         val usable = (size.width - padPx * 2f).coerceAtLeast(1f)
                         val frac = ((x - padPx) / usable).coerceIn(0f, 1f)
@@ -1367,7 +1361,7 @@ internal fun ProGradientSliderRow(
             contentAlignment = Alignment.Center
         ) {
             Canvas(modifier = Modifier.fillMaxSize()) {
-                val padX = 12.dp.toPx()
+                val padX = 14.dp.toPx()
                 val trackW = (size.width - padX * 2f).coerceAtLeast(1f)
                 val trackY = size.height * 0.46f
                 val trackH = 4.5.dp.toPx()
@@ -1418,7 +1412,7 @@ internal fun ProGradientSliderRow(
                 }
                 drawPath(
                     path = notchPath,
-                    color = IrPalette.TextSecondary.copy(alpha = 0.88f),
+                    color = LiquidGlassTokens.TextSecondary.copy(alpha = 0.88f),
                     style = Fill
                 )
 
@@ -1434,30 +1428,45 @@ internal fun ProGradientSliderRow(
                     )
                 }
 
-                // 5) Mekanik dairesel optik düğme
-                val r = thumbRadiusDp.toPx()
+                // 5) Birleşik Liquid Glass genleşen kristal kapsül düğme
+                val rw = thumbWidthDp.toPx()
+                val rh = thumbHeightDp.toPx()
+                val cr = rh * 0.5f
+                val tLeft = thumbX - rw * 0.5f
+                val tTop = trackY - rh * 0.5f
                 if (isDragging) {
-                    drawCircle(
-                        color = IrPalette.IrAmber.copy(alpha = 0.24f),
-                        radius = r + 4.dp.toPx(),
-                        center = Offset(thumbX, trackY)
+                    drawRoundRect(
+                        color = LiquidGlassTokens.AccentCrystal.copy(alpha = 0.22f),
+                        topLeft = Offset(tLeft - 3.dp.toPx(), tTop - 3.dp.toPx()),
+                        size = androidx.compose.ui.geometry.Size(rw + 6.dp.toPx(), rh + 6.dp.toPx()),
+                        cornerRadius = CornerRadius(cr + 3.dp.toPx(), cr + 3.dp.toPx())
                     )
                 }
-                drawCircle(
-                    color = IrPalette.HudGlass,
-                    radius = r,
-                    center = Offset(thumbX, trackY)
+                drawRoundRect(
+                    color = if (isDragging) Color(0x34FFFFFF) else Color(0xCC161B26),
+                    topLeft = Offset(tLeft, tTop),
+                    size = androidx.compose.ui.geometry.Size(rw, rh),
+                    cornerRadius = CornerRadius(cr, cr)
                 )
-                drawCircle(
-                    color = if (enabled) Color.White else Color.White.copy(alpha = 0.35f),
-                    radius = r,
-                    center = Offset(thumbX, trackY),
-                    style = Stroke(width = 2.2.dp.toPx())
+                drawRoundRect(
+                    brush = Brush.linearGradient(
+                        colors = listOf(
+                            Color.White.copy(alpha = if (enabled) 0.96f else 0.35f),
+                            LiquidGlassTokens.AccentCrystal.copy(alpha = if (enabled) 0.84f else 0.30f),
+                            Color(0xFFFFD8F0).copy(alpha = if (enabled) 0.72f else 0.25f)
+                        ),
+                        start = Offset(tLeft, tTop),
+                        end = Offset(tLeft + rw, tTop + rh)
+                    ),
+                    topLeft = Offset(tLeft, tTop),
+                    size = androidx.compose.ui.geometry.Size(rw, rh),
+                    cornerRadius = CornerRadius(cr, cr),
+                    style = Stroke(width = if (isDragging) 2.1.dp.toPx() else 1.75.dp.toPx())
                 )
                 if (isModified && enabled) {
                     drawCircle(
-                        color = IrPalette.IrAmber,
-                        radius = 2.8.dp.toPx(),
+                        color = LiquidGlassTokens.IndicatorWarm,
+                        radius = 2.4.dp.toPx(),
                         center = Offset(thumbX, trackY)
                     )
                 }
@@ -1468,28 +1477,33 @@ internal fun ProGradientSliderRow(
 
 @Composable
 internal fun StepButton(symbol: String, enabled: Boolean, onClick: () -> Unit) {
+    val interactionSource = rememberLiquidInteractionSource()
     Box(
         modifier = Modifier
-            .size(width = 32.dp, height = 28.dp)
-            .clip(RoundedCornerShape(7.dp))
-            .clickable(enabled = enabled, onClick = onClick),
+            .size(width = 28.dp, height = 24.dp)
+            .alpha(if (enabled) 1f else 0.42f)
+            .liquidGlassButton(
+                cornerRadius = 8.dp,
+                selected = false,
+                tintColor = Color(0xFF141822),
+                tintAlpha = 0.26f,
+                interactionSource = if (enabled) interactionSource else null
+            )
+            .clickable(
+                enabled = enabled,
+                role = Role.Button,
+                interactionSource = interactionSource,
+                indication = null,
+                onClick = onClick
+            ),
         contentAlignment = Alignment.Center
     ) {
-        Box(
-            modifier = Modifier
-                .size(width = 26.dp, height = 22.dp)
-                .clip(RoundedCornerShape(6.dp))
-                .background(Color.White.copy(alpha = 0.08f))
-                .border(0.8.dp, IrPalette.BorderSubtle, RoundedCornerShape(6.dp)),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(
-                text = symbol,
-                color = IrPalette.TextPrimary,
-                fontSize = 13.sp,
-                fontWeight = FontWeight.Bold
-            )
-        }
+        Text(
+            text = symbol,
+            color = LiquidGlassTokens.TextPrimary,
+            fontSize = 12.5.sp,
+            fontWeight = FontWeight.Bold
+        )
     }
 }
 
@@ -1502,43 +1516,29 @@ internal fun QuickPillAction(
     leadingIcon: (@Composable (Color) -> Unit)? = null,
     onClick: () -> Unit
 ) {
-    val interactionSource = rememberLiquidInteractionSource()
-    val textColor = if (highlighted) Color.White else LightroomTokens.TextPrimary
+    val contentColor = when {
+        !enabled -> LiquidGlassTokens.TextMuted
+        highlighted -> LiquidGlassTokens.TextPrimary
+        else -> LiquidGlassTokens.TextPrimary
+    }
 
-    Box(
-        modifier = Modifier
-            .sizeIn(minWidth = 40.dp, minHeight = 38.dp)
-            .liquidGlassButton(
-                cornerRadius = 50.dp,
-                selected = highlighted,
-                accentColor = LightroomTokens.AccentBlue,
-                tintColor = Color(0xFF12141A),
-                tintAlpha = if (highlighted) 0.68f else 0.26f,
-                interactionSource = interactionSource
-            )
-            .clickable(
-                enabled = enabled,
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            )
-            .padding(horizontal = if (compact) 12.dp else 14.dp, vertical = 7.dp),
-        contentAlignment = Alignment.Center
+    LiquidGlassPillButton(
+        onClick = onClick,
+        enabled = enabled,
+        selected = highlighted,
+        minHeight = 38.dp,
+        contentPadding = PaddingValues(horizontal = if (compact) 12.dp else 14.dp, vertical = 7.dp),
+        modifier = Modifier.sizeIn(minWidth = 40.dp)
     ) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(5.dp)
-        ) {
-            leadingIcon?.invoke(textColor)
-            Text(
-                text = text,
-                color = textColor,
-                fontSize = 11.sp,
-                fontWeight = FontWeight.Medium,
-                maxLines = 1,
-                softWrap = false
-            )
-        }
+        leadingIcon?.invoke(contentColor)
+        Text(
+            text = text,
+            color = contentColor,
+            fontSize = 11.sp,
+            fontWeight = if (highlighted) FontWeight.SemiBold else FontWeight.Medium,
+            maxLines = 1,
+            softWrap = false
+        )
     }
 }
 
@@ -1589,127 +1589,134 @@ internal fun ResolutionSelectorDialog(
         primary to advanced
     }
 
-    AlertDialog(
+    LiquidGlassDialog(
         onDismissRequest = onDismiss,
-        containerColor = IrPalette.SurfaceElevated,
-        titleContentColor = IrPalette.TextPrimary,
-        textContentColor = IrPalette.TextSecondary,
+        maxWidth = 420.dp,
         title = {
-            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(
-                    text = stringResource(R.string.dialog_resolution_title),
-                    fontSize = 18.sp,
-                    fontWeight = FontWeight.Bold
-                )
-                Text(
-                    text = stringResource(R.string.dialog_resolution_subtitle),
-                    color = IrPalette.TextSecondary,
-                    fontSize = 12.sp
-                )
-            }
+            Text(
+                text = stringResource(R.string.dialog_resolution_title),
+                color = LiquidGlassTokens.TextPrimary,
+                fontSize = 18.sp,
+                fontWeight = FontWeight.Bold
+            )
         },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(availableRatios) { ratioTag ->
-                        val isSel = ratioTag == selectedRatioTag
-                        Box(
-                            modifier = Modifier
-                                .sizeIn(minWidth = 56.dp, minHeight = 48.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .clickable {
-                                    selectedRatioTag = ratioTag
-                                    showAdvanced = false
-                                },
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .background(if (isSel) IrPalette.IrAmber else Color.White.copy(alpha = 0.08f))
-                                    .border(
-                                        1.dp,
-                                        if (isSel) IrPalette.IrAmber else IrPalette.BorderSubtle,
-                                        RoundedCornerShape(10.dp)
-                                    )
-                                    .padding(horizontal = 12.dp, vertical = 8.dp)
-                            ) {
-                                Text(
-                                    text = ratioTag,
-                                    color = if (isSel) Color.Black else IrPalette.TextPrimary,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    fontFamily = FontFamily.Monospace
-                                )
-                            }
-                        }
-                    }
-                }
-
-                LazyColumn(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .heightIn(max = 280.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    items(primaryList, key = { "${it.width}x${it.height}" }) { res ->
-                        val isSelected = selectedResolution?.let { it.width == res.width && it.height == res.height } == true
-                        val isTopRecommended = res == primaryList.firstOrNull()
-                        ResolutionItemRow(
-                            res = res,
-                            isSelected = isSelected,
-                            isRecommended = isTopRecommended,
-                            onClick = { onSelect(res) }
-                        )
-                    }
-
-                    if (advancedList.isNotEmpty()) {
-                        item(key = "advanced_toggle") {
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .sizeIn(minHeight = 48.dp)
-                                    .clip(RoundedCornerShape(10.dp))
-                                    .clickable { showAdvanced = !showAdvanced }
-                                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = "${stringResource(R.string.dialog_resolution_advanced)} (${advancedList.size})",
-                                    color = IrPalette.TextSecondary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                                ChevronIcon(
-                                    tint = IrPalette.TextSecondary,
-                                    modifier = Modifier
-                                        .size(14.dp)
-                                        .rotate(if (showAdvanced) 180f else 0f)
-                                )
-                            }
-                        }
-                        if (showAdvanced) {
-                            items(advancedList, key = { "adv_${it.width}x${it.height}" }) { res ->
-                                val isSelected = selectedResolution?.let { it.width == res.width && it.height == res.height } == true
-                                ResolutionItemRow(
-                                    res = res,
-                                    isSelected = isSelected,
-                                    isRecommended = false,
-                                    onClick = { onSelect(res) }
-                                )
-                            }
-                        }
-                    }
-                }
-            }
+        subtitle = {
+            Text(
+                text = stringResource(R.string.dialog_resolution_subtitle),
+                color = LiquidGlassTokens.TextSecondary,
+                fontSize = 12.sp
+            )
         },
-        confirmButton = {
-            TextButton(onClick = onDismiss) {
-                Text(stringResource(R.string.dialog_close), color = IrPalette.IrAmber)
+        confirmAction = {
+            LiquidGlassPillButton(
+                onClick = onDismiss,
+                selected = false,
+                minHeight = 36.dp
+            ) {
+                Text(
+                    text = stringResource(R.string.dialog_close),
+                    color = LiquidGlassTokens.TextPrimary,
+                    fontSize = 12.5.sp,
+                    fontWeight = FontWeight.SemiBold
+                )
             }
         }
-    )
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            if (availableRatios.size in 2..4) {
+                LiquidGlassSegmentedControl(
+                    items = availableRatios,
+                    selectedItem = selectedRatioTag,
+                    onSelect = { ratioTag ->
+                        selectedRatioTag = ratioTag
+                        showAdvanced = false
+                    },
+                    labelProvider = { it },
+                    modifier = Modifier.fillMaxWidth()
+                )
+            } else {
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    items(availableRatios) { ratioTag ->
+                        val isSel = ratioTag == selectedRatioTag
+                        LiquidGlassPillButton(
+                            onClick = {
+                                selectedRatioTag = ratioTag
+                                showAdvanced = false
+                            },
+                            selected = isSel,
+                            minHeight = 36.dp,
+                            contentPadding = PaddingValues(horizontal = 14.dp, vertical = 7.dp)
+                        ) {
+                            Text(
+                                text = ratioTag,
+                                color = if (isSel) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
+                                fontSize = 12.5.sp,
+                                fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold,
+                                fontFamily = FontFamily.Monospace
+                            )
+                        }
+                    }
+                }
+            }
+
+            LazyColumn(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(max = 280.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                items(primaryList, key = { "${it.width}x${it.height}" }) { res ->
+                    val isSelected = selectedResolution?.let { it.width == res.width && it.height == res.height } == true
+                    val isTopRecommended = res == primaryList.firstOrNull()
+                    ResolutionItemRow(
+                        res = res,
+                        isSelected = isSelected,
+                        isRecommended = isTopRecommended,
+                        onClick = { onSelect(res) }
+                    )
+                }
+
+                if (advancedList.isNotEmpty()) {
+                    item(key = "advanced_toggle") {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .sizeIn(minHeight = 44.dp)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { showAdvanced = !showAdvanced }
+                                .padding(horizontal = 10.dp, vertical = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "${stringResource(R.string.dialog_resolution_advanced)} (${advancedList.size})",
+                                color = LiquidGlassTokens.TextSecondary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            ChevronIcon(
+                                tint = LiquidGlassTokens.TextSecondary,
+                                modifier = Modifier
+                                    .size(14.dp)
+                                    .rotate(if (showAdvanced) 180f else 0f)
+                            )
+                        }
+                    }
+                    if (showAdvanced) {
+                        items(advancedList, key = { "adv_${it.width}x${it.height}" }) { res ->
+                            val isSelected = selectedResolution?.let { it.width == res.width && it.height == res.height } == true
+                            ResolutionItemRow(
+                                res = res,
+                                isSelected = isSelected,
+                                isRecommended = false,
+                                onClick = { onSelect(res) }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
 }
 
 @Composable
@@ -1719,22 +1726,25 @@ internal fun ResolutionItemRow(
     isRecommended: Boolean,
     onClick: () -> Unit
 ) {
+    val interactionSource = rememberLiquidInteractionSource()
     Row(
         modifier = Modifier
             .fillMaxWidth()
             .sizeIn(minHeight = 48.dp)
-            .clip(RoundedCornerShape(12.dp))
-            .background(
-                if (isSelected) IrPalette.IrAmber.copy(alpha = 0.18f)
-                else Color.White.copy(alpha = 0.05f)
+            .liquidGlassButton(
+                cornerRadius = 16.dp,
+                selected = isSelected,
+                accentColor = LiquidGlassTokens.AccentCrystal,
+                tintAlpha = if (isSelected) 0.65f else 0.16f,
+                interactionSource = interactionSource
             )
-            .border(
-                1.dp,
-                if (isSelected) IrPalette.IrAmber else IrPalette.BorderSubtle,
-                RoundedCornerShape(12.dp)
+            .clickable(
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
             )
-            .clickable(onClick = onClick)
-            .padding(horizontal = 12.dp, vertical = 10.dp),
+            .padding(horizontal = 14.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
     ) {
@@ -1744,33 +1754,34 @@ internal fun ResolutionItemRow(
         ) {
             Text(
                 text = formatMegapixels(res),
-                color = if (isSelected) IrPalette.IrAmber else IrPalette.TextPrimary,
+                color = if (isSelected) LiquidGlassTokens.AccentCrystal else LiquidGlassTokens.TextPrimary,
                 fontSize = 14.sp,
                 fontWeight = FontWeight.Bold,
                 fontFamily = FontFamily.Monospace
             )
             Text(
                 text = "${res.width} × ${res.height}",
-                color = IrPalette.TextSecondary,
+                color = LiquidGlassTokens.TextSecondary,
                 fontSize = 12.sp,
                 fontFamily = FontFamily.Monospace
             )
         }
         Row(
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(6.dp)
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             if (isRecommended) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(6.dp))
-                        .background(IrPalette.IrEmerald.copy(alpha = 0.22f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
+                        .clip(RoundedCornerShape(50))
+                        .background(LiquidGlassTokens.AccentCrystalSoft)
+                        .border(0.6.dp, LiquidGlassTokens.AccentCrystal.copy(alpha = 0.45f), RoundedCornerShape(50))
+                        .padding(horizontal = 8.dp, vertical = 3.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.dialog_resolution_recommended),
-                        color = IrPalette.IrEmerald,
-                        fontSize = 11.sp,
+                        color = LiquidGlassTokens.AccentCrystal,
+                        fontSize = 10.5.sp,
                         fontWeight = FontWeight.SemiBold
                     )
                 }
@@ -1778,10 +1789,18 @@ internal fun ResolutionItemRow(
             if (isSelected) {
                 Box(
                     modifier = Modifier
-                        .size(8.dp)
+                        .size(22.dp)
                         .clip(CircleShape)
-                        .background(IrPalette.IrAmber)
-                )
+                        .background(LiquidGlassTokens.AccentCrystalSoft)
+                        .border(0.8.dp, LiquidGlassTokens.AccentCrystal.copy(alpha = 0.55f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    LiquidGlassCheckIcon(
+                        modifier = Modifier.size(12.dp),
+                        color = LiquidGlassTokens.TextPrimary,
+                        strokeWidth = 2.dp
+                    )
+                }
             }
         }
     }

@@ -24,8 +24,6 @@ import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Slider
-import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -533,7 +531,7 @@ internal fun ColorZonesCurveEditor(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(0.5.dp)
-                .background(LightroomTokens.Hairline)
+                .background(LiquidGlassTokens.HairlineSubtle)
         )
 
         // Header: Authentic Darktable tab order [Lightness · Chroma · Hue] + [⤢ Large] + [Reset]
@@ -556,28 +554,19 @@ internal fun ColorZonesCurveEditor(
             }
 
             // Expand / Large Wavelength Mode toggle (⤢ Büyük / Normal)
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(
-                        if (isLargeMode) LightroomTokens.AccentBlue.copy(alpha = 0.24f)
-                        else Color.White.copy(alpha = 0.08f)
-                    )
-                    .border(
-                        width = 0.7.dp,
-                        color = if (isLargeMode) LightroomTokens.AccentBlue.copy(alpha = 0.75f) else Color.White.copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(50)
-                    )
-                    .clickable(enabled = enabled) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        isLargeMode = !isLargeMode
-                    }
-                    .padding(horizontal = 8.dp, vertical = 3.dp),
-                contentAlignment = Alignment.Center
+            LiquidGlassPillButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    isLargeMode = !isLargeMode
+                },
+                enabled = enabled,
+                selected = isLargeMode,
+                minHeight = 26.dp,
+                contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = stringResource(if (isLargeMode) R.string.zones_collapse else R.string.zones_expand),
-                    color = if (isLargeMode) Color.White else LightroomTokens.TextSecondary,
+                    color = if (isLargeMode) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1
@@ -585,20 +574,25 @@ internal fun ColorZonesCurveEditor(
             }
 
             if (colorZones.isChannelModified(activeChannel)) {
-                Text(
-                    text = stringResource(R.string.action_reset_band),
-                    color = LightroomTokens.Destructive,
-                    fontSize = 10.sp,
-                    fontWeight = FontWeight.Medium,
-                    modifier = Modifier
-                        .clickable(enabled = enabled) {
-                            selectedNodeIdx = -1
-                            activeAreaHue = -1f
-                            onUpdateColorZones(colorZones.resetChannel(activeChannel))
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                        }
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                )
+                LiquidGlassPillButton(
+                    onClick = {
+                        selectedNodeIdx = -1
+                        activeAreaHue = -1f
+                        onUpdateColorZones(colorZones.resetChannel(activeChannel))
+                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                    },
+                    enabled = enabled,
+                    style = LiquidButtonStyle.DESTRUCTIVE,
+                    minHeight = 26.dp,
+                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp)
+                ) {
+                    Text(
+                        text = stringResource(R.string.action_reset_band),
+                        color = Color(0xFFFFD8DB),
+                        fontSize = 10.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
             }
         }
 
@@ -607,12 +601,10 @@ internal fun ColorZonesCurveEditor(
             modifier = Modifier
                 .fillMaxWidth()
                 .height(canvasHeight)
-                .clip(RoundedCornerShape(10.dp))
-                .background(LightroomTokens.CanvasBlack)
-                .border(
-                    width = if (isDragging) 1.2.dp else 0.7.dp,
-                    color = if (isDragging) Color.White.copy(alpha = 0.85f) else LightroomTokens.Hairline,
-                    shape = RoundedCornerShape(10.dp)
+                .liquidGlassWell(
+                    cornerRadius = 14.dp,
+                    focused = isDragging,
+                    accentColor = Color.White
                 )
                 .pointerInput(Unit) {
                     awaitEachGesture {
@@ -939,36 +931,27 @@ internal fun ColorZonesCurveEditor(
             ) {
                 listOf(1f to "1×", 2f to "2×", 3f to "3×").forEach { (zVal, lbl) ->
                     val zSel = abs(xZoom - zVal) < 0.1f
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(50))
-                            .background(
-                                if (zSel) LightroomTokens.AccentBlue.copy(alpha = 0.28f)
-                                else Color.White.copy(alpha = 0.08f)
-                            )
-                            .border(
-                                width = 0.7.dp,
-                                color = if (zSel) LightroomTokens.AccentBlue else Color.White.copy(alpha = 0.14f),
-                                shape = RoundedCornerShape(50)
-                            )
-                            .clickable(enabled = enabled) {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                val focusHue = currentNodes.getOrNull(selectedNodeIdx)?.hue
-                                    ?: (clampedStartHue + spanDeg * 0.5f)
-                                xZoom = zVal
-                                if (zVal <= 1.01f) {
-                                    viewStartHue = 0f
-                                } else {
-                                    val newSpan = 360f / zVal
-                                    viewStartHue = (focusHue - newSpan * 0.5f).coerceIn(0f, (360f - newSpan).coerceAtLeast(0f))
-                                }
+                    LiquidGlassPillButton(
+                        onClick = {
+                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            val focusHue = currentNodes.getOrNull(selectedNodeIdx)?.hue
+                                ?: (clampedStartHue + spanDeg * 0.5f)
+                            xZoom = zVal
+                            if (zVal <= 1.01f) {
+                                viewStartHue = 0f
+                            } else {
+                                val newSpan = 360f / zVal
+                                viewStartHue = (focusHue - newSpan * 0.5f).coerceIn(0f, (360f - newSpan).coerceAtLeast(0f))
                             }
-                            .padding(horizontal = 8.dp, vertical = 3.dp),
-                        contentAlignment = Alignment.Center
+                        },
+                        enabled = enabled,
+                        selected = zSel,
+                        minHeight = 26.dp,
+                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp)
                     ) {
                         Text(
                             text = lbl,
-                            color = if (zSel) Color.White else LightroomTokens.TextSecondary,
+                            color = if (zSel) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
                             fontSize = 10.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.SemiBold
@@ -983,8 +966,7 @@ internal fun ColorZonesCurveEditor(
                         modifier = Modifier
                             .weight(1f)
                             .height(22.dp)
-                            .clip(RoundedCornerShape(6.dp))
-                            .border(0.7.dp, Color.White.copy(alpha = 0.22f), RoundedCornerShape(6.dp))
+                            .liquidGlassWell(cornerRadius = 7.dp)
                             .pointerInput(xZoom) {
                                 awaitEachGesture {
                                     val down = awaitFirstDown(requireUnconsumed = false)
@@ -1029,7 +1011,7 @@ internal fun ColorZonesCurveEditor(
 
                     Text(
                         text = "${clampedStartHue.roundToInt()}°–${(clampedStartHue + spanDeg).roundToInt()}°",
-                        color = LightroomTokens.TextSecondary,
+                        color = LiquidGlassTokens.TextSecondary,
                         fontSize = 9.5.sp,
                         fontFamily = FontFamily.Monospace,
                         maxLines = 1
@@ -1048,29 +1030,20 @@ internal fun ColorZonesCurveEditor(
             horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
             // Darktable "Edit by Area" toggle pill
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(
-                        if (editByArea) LightroomTokens.AccentBlue.copy(alpha = 0.28f)
-                        else Color.White.copy(alpha = 0.08f)
-                    )
-                    .border(
-                        width = 0.7.dp,
-                        color = if (editByArea) LightroomTokens.AccentBlue else Color.White.copy(alpha = 0.16f),
-                        shape = RoundedCornerShape(50)
-                    )
-                    .clickable(enabled = enabled) {
-                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        editByArea = !editByArea
-                        if (!editByArea) activeAreaHue = -1f
-                    }
-                    .padding(horizontal = 8.dp, vertical = 3.5.dp),
-                contentAlignment = Alignment.Center
+            LiquidGlassPillButton(
+                onClick = {
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    editByArea = !editByArea
+                    if (!editByArea) activeAreaHue = -1f
+                },
+                enabled = enabled,
+                selected = editByArea,
+                minHeight = 26.dp,
+                contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp)
             ) {
                 Text(
                     text = stringResource(R.string.zones_edit_by_area),
-                    color = if (editByArea) Color.White else LightroomTokens.TextSecondary,
+                    color = if (editByArea) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1
@@ -1080,24 +1053,21 @@ internal fun ColorZonesCurveEditor(
             if (editByArea) {
                 Text(
                     text = "${stringResource(R.string.zones_area_width)} ${areaWidthDeg.roundToInt()}°",
-                    color = LightroomTokens.TextSecondary,
+                    color = LiquidGlassTokens.TextSecondary,
                     fontSize = 9.5.sp,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1
                 )
-                Slider(
+                LiquidGlassInlineSlider(
                     value = areaWidthDeg,
                     onValueChange = { areaWidthDeg = it.coerceIn(18f, 110f) },
                     valueRange = 18f..110f,
+                    defaultValue = 50f,
                     enabled = enabled,
+                    notifyScrubController = false,
                     modifier = Modifier
                         .weight(1f)
-                        .height(24.dp),
-                    colors = SliderDefaults.colors(
-                        thumbColor = Color.White,
-                        activeTrackColor = LightroomTokens.AccentBlue,
-                        inactiveTrackColor = Color.White.copy(alpha = 0.22f)
-                    )
+                        .height(26.dp)
                 )
             } else if (activeNode != null) {
                 val valStr = when (activeChannel) {
@@ -1106,7 +1076,7 @@ internal fun ColorZonesCurveEditor(
                 }
                 Text(
                     text = "${activeNode.hue.roundToInt()}° → $valStr",
-                    color = Color.White,
+                    color = LiquidGlassTokens.TextPrimary,
                     fontSize = 9.5.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
@@ -1117,25 +1087,22 @@ internal fun ColorZonesCurveEditor(
                 val stepNorm = if (activeChannel == ColorZonesChannel.HUE) (2f / 180f) else 0.03f
                 // Fine-tune − / + micro nudge buttons
                 listOf(-stepNorm to "−", stepNorm to "+").forEach { (delta, sym) ->
-                    Box(
-                        modifier = Modifier
-                            .size(22.dp)
-                            .clip(CircleShape)
-                            .background(Color.White.copy(alpha = 0.10f))
-                            .clickable(enabled = enabled) {
-                                val listNow = currentNodes.toMutableList()
-                                if (selectedNodeIdx in listNow.indices) {
-                                    val nextVal = (listNow[selectedNodeIdx].value + delta).coerceIn(-1f, 1f)
-                                    listNow[selectedNodeIdx] = listNow[selectedNodeIdx].copy(value = nextVal)
-                                    onUpdateColorZones(colorZones.withNodes(activeChannel, listNow))
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                            },
-                        contentAlignment = Alignment.Center
+                    LiquidGlassIconButton(
+                        onClick = {
+                            val listNow = currentNodes.toMutableList()
+                            if (selectedNodeIdx in listNow.indices) {
+                                val nextVal = (listNow[selectedNodeIdx].value + delta).coerceIn(-1f, 1f)
+                                listNow[selectedNodeIdx] = listNow[selectedNodeIdx].copy(value = nextVal)
+                                onUpdateColorZones(colorZones.withNodes(activeChannel, listNow))
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        },
+                        size = 24.dp,
+                        enabled = enabled
                     ) {
                         Text(
                             text = sym,
-                            color = Color.White,
+                            color = LiquidGlassTokens.TextPrimary,
                             fontSize = 12.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -1143,50 +1110,56 @@ internal fun ColorZonesCurveEditor(
                 }
 
                 if (abs(activeNode.value) > 0.01f) {
-                    Text(
-                        text = stringResource(R.string.zones_zero_node),
-                        color = IrPalette.TextSecondary,
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(Color.White.copy(alpha = 0.10f))
-                            .clickable(enabled = enabled) {
-                                val listNow = currentNodes.toMutableList()
-                                if (selectedNodeIdx in listNow.indices) {
-                                    listNow[selectedNodeIdx] = listNow[selectedNodeIdx].copy(value = 0f)
-                                    onUpdateColorZones(colorZones.withNodes(activeChannel, listNow))
-                                }
+                    LiquidGlassPillButton(
+                        onClick = {
+                            val listNow = currentNodes.toMutableList()
+                            if (selectedNodeIdx in listNow.indices) {
+                                listNow[selectedNodeIdx] = listNow[selectedNodeIdx].copy(value = 0f)
+                                onUpdateColorZones(colorZones.withNodes(activeChannel, listNow))
                             }
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
+                        },
+                        enabled = enabled,
+                        style = LiquidButtonStyle.SUBTLE,
+                        minHeight = 24.dp,
+                        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.zones_zero_node),
+                            color = LiquidGlassTokens.TextSecondary,
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
 
                 if (currentNodes.size > 3) {
-                    Text(
-                        text = stringResource(R.string.zones_delete_node),
-                        color = LightroomTokens.Destructive,
-                        fontSize = 9.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(5.dp))
-                            .background(LightroomTokens.Destructive.copy(alpha = 0.14f))
-                            .clickable(enabled = enabled) {
-                                val listNow = currentNodes.toMutableList()
-                                if (selectedNodeIdx in listNow.indices && listNow.size > 3) {
-                                    listNow.removeAt(selectedNodeIdx)
-                                    selectedNodeIdx = -1
-                                    onUpdateColorZones(colorZones.withNodes(activeChannel, listNow))
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                }
+                    LiquidGlassPillButton(
+                        onClick = {
+                            val listNow = currentNodes.toMutableList()
+                            if (selectedNodeIdx in listNow.indices && listNow.size > 3) {
+                                listNow.removeAt(selectedNodeIdx)
+                                selectedNodeIdx = -1
+                                onUpdateColorZones(colorZones.withNodes(activeChannel, listNow))
+                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             }
-                            .padding(horizontal = 6.dp, vertical = 2.dp)
-                    )
+                        },
+                        enabled = enabled,
+                        style = LiquidButtonStyle.DESTRUCTIVE,
+                        minHeight = 24.dp,
+                        contentPadding = PaddingValues(horizontal = 7.dp, vertical = 2.dp)
+                    ) {
+                        Text(
+                            text = stringResource(R.string.zones_delete_node),
+                            color = Color(0xFFFFD8DB),
+                            fontSize = 9.5.sp,
+                            fontWeight = FontWeight.SemiBold
+                        )
+                    }
                 }
             } else {
                 Text(
                     text = stringResource(R.string.zones_hint),
-                    color = IrPalette.TextTertiary,
+                    color = LiquidGlassTokens.TextMuted,
                     fontSize = 9.5.sp,
                     maxLines = 1,
                     modifier = Modifier.weight(1f)

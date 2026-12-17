@@ -4178,7 +4178,7 @@ fun CameraScreen(
                             val x2 = size.width * 0.618034f
                             val y1 = size.height * 0.381966f
                             val y2 = size.height * 0.618034f
-                            val phiColor = IrPalette.IrAmber.copy(alpha = 0.34f)
+                            val phiColor = LiquidGlassTokens.IndicatorWarm.copy(alpha = 0.34f)
                             drawLine(phiColor, Offset(x1, 0f), Offset(x1, size.height), strokeWidth = stroke)
                             drawLine(phiColor, Offset(x2, 0f), Offset(x2, size.height), strokeWidth = stroke)
                             drawLine(phiColor, Offset(0f, y1), Offset(size.width, y1), strokeWidth = stroke)
@@ -4233,7 +4233,7 @@ fun CameraScreen(
                     // Su terazisi (ufuk çizgisi): ±1,5° içinde yeşil yanar
                     if (showLevel) {
                         val isFlat = abs(levelAngleDeg) <= 1.5f
-                        val levelColor = if (isFlat) IrPalette.IrEmerald else Color.White.copy(alpha = 0.85f)
+                        val levelColor = if (isFlat) Color(0xFF4ADE80) else Color.White.copy(alpha = 0.85f)
                         val cx = size.width * 0.5f
                         val cy = size.height * 0.5f
                         val halfLen = minOf(size.width, size.height) * 0.20f
@@ -4268,15 +4268,15 @@ fun CameraScreen(
                         val borderStroke = 2.dp.toPx()
                         drawRect(
                             color = when {
-                                isColorPipetteActive -> IrPalette.IrTeal.copy(alpha = 0.80f)
-                                isPickerActive -> IrPalette.IrAmber.copy(alpha = 0.80f)
-                                else -> IrPalette.IrAmber.copy(alpha = 0.70f)
+                                isColorPipetteActive -> LiquidGlassTokens.AccentCrystal.copy(alpha = 0.80f)
+                                isPickerActive -> LiquidGlassTokens.IndicatorWarm.copy(alpha = 0.80f)
+                                else -> LiquidGlassTokens.IndicatorWarm.copy(alpha = 0.70f)
                             },
                             style = Stroke(width = borderStroke)
                         )
                     }
 
-                    // Ekrana dokununca çıkan turuncu odak/ölçüm kutusu: 0,5 saniye sonra yumuşakça silinir
+                    // Ekrana dokununca çıkan odak/ölçüm kutusu: 0,5 saniye sonra yumuşakça silinir
                     if (meteringMode == ExposureMeteringMode.BOX_SPOT && focusBoxAlpha > 0.01f) {
                         val boxSide = minOf(size.width, size.height) * exposureBoxSizeNorm
                         val half = boxSide * 0.5f
@@ -4287,7 +4287,7 @@ fun CameraScreen(
                         val right = cx + half
                         val bottom = cy + half
                         val corner = boxSide * 0.24f
-                        val baseColor = if (isExposureBoxPicking) IrPalette.IrCoral else IrPalette.IrAmber
+                        val baseColor = if (isExposureBoxPicking) LiquidGlassTokens.DestructiveRuby else LiquidGlassTokens.IndicatorWarm
                         val boxColor = baseColor.copy(alpha = focusBoxAlpha)
                         val strokeW = 2.2.dp.toPx()
 
@@ -4316,7 +4316,7 @@ fun CameraScreen(
                         val outerR = 22.dp.toPx()
                         val innerR = 4.dp.toPx()
                         drawCircle(
-                            color = IrPalette.IrAmber,
+                            color = LiquidGlassTokens.AccentCrystal,
                             radius = outerR,
                             center = pos,
                             style = Stroke(width = 2.dp.toPx())
@@ -4707,15 +4707,11 @@ fun CameraScreen(
                                             }
                                         )
                                     )
-                                    Box(
-                                        modifier = Modifier
-                                            .size(22.dp)
-                                            .clip(CircleShape)
-                                            .background(Color(0x99000000))
-                                            .clickable { showCameraHistogram = false },
-                                        contentAlignment = Alignment.Center
+                                    LiquidGlassIconButton(
+                                        onClick = { showCameraHistogram = false },
+                                        size = 24.dp
                                     ) {
-                                        LrCloseXIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(10.dp))
+                                        LrCloseXIcon(tint = LiquidGlassTokens.TextPrimary, modifier = Modifier.size(10.dp))
                                     }
                                 }
                             }
@@ -4732,25 +4728,21 @@ fun CameraScreen(
                         val recSec = videoRecordSeconds % 60
                         val recClock = String.format(Locale.US, "%02d:%02d", recMin, recSec)
                         val dotAlpha = if (videoRecordSeconds % 2 == 0) 1f else 0.35f
-                        Row(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(50))
-                                .background(Color(0xDD1A080C))
-                                .border(1.1.dp, Color(0xFFEF4444).copy(alpha = 0.85f), RoundedCornerShape(50))
-                                .padding(horizontal = 12.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(7.dp)
+                        LiquidGlassBannerPill(
+                            accentColor = LiquidGlassTokens.DestructiveRuby,
+                            leadingContent = {
+                                Box(
+                                    modifier = Modifier
+                                        .size(9.dp)
+                                        .alpha(if (isFinalizingVideo) 0.5f else dotAlpha)
+                                        .clip(CircleShape)
+                                        .background(LiquidGlassTokens.DestructiveRuby)
+                                )
+                            }
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(9.dp)
-                                    .alpha(if (isFinalizingVideo) 0.5f else dotAlpha)
-                                    .clip(CircleShape)
-                                    .background(Color(0xFFEF4444))
-                            )
                             Text(
                                 text = if (isFinalizingVideo) stringResource(R.string.editor_saving) else recClock,
-                                color = Color.White,
+                                color = LiquidGlassTokens.TextPrimary,
                                 fontSize = 12.5.sp,
                                 fontFamily = FontFamily.Monospace,
                                 fontWeight = FontWeight.ExtraBold
@@ -4770,43 +4762,43 @@ fun CameraScreen(
                         exit = fadeOut(tween(180))
                     ) {
                         activeToolPrompt?.let { prompt ->
-                            val toolAccent = if (isColorPipetteActive) IrPalette.IrTeal else IrPalette.IrAmber
-                            Row(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(IrPalette.HudScrim)
-                                    .border(1.dp, toolAccent.copy(alpha = 0.85f), RoundedCornerShape(50))
-                                    .padding(start = 12.dp, end = 6.dp, top = 4.dp, bottom = 4.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                            val toolAccent = if (isColorPipetteActive) LiquidGlassTokens.AccentCrystal else LiquidGlassTokens.IndicatorWarm
+                            LiquidGlassBannerPill(
+                                accentColor = toolAccent,
+                                leadingContent = {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(7.dp)
+                                            .clip(CircleShape)
+                                            .background(toolAccent)
+                                    )
+                                },
+                                trailingContent = {
+                                    LiquidGlassPillButton(
+                                        onClick = {
+                                            isPickerActive = false
+                                            isColorPipetteActive = false
+                                        },
+                                        selected = true,
+                                        minHeight = 26.dp,
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 3.dp)
+                                    ) {
+                                        Text(
+                                            text = strCancelPick,
+                                            color = LiquidGlassTokens.TextPrimary,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold
+                                        )
+                                    }
+                                }
                             ) {
-                                Box(
-                                    modifier = Modifier
-                                        .size(7.dp)
-                                        .clip(CircleShape)
-                                        .background(toolAccent)
-                                )
                                 Text(
                                     text = prompt,
-                                    color = IrPalette.TextPrimary,
+                                    color = LiquidGlassTokens.TextPrimary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.Medium,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = strCancelPick,
-                                    color = Color.Black,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    modifier = Modifier
-                                        .clip(RoundedCornerShape(50))
-                                        .background(toolAccent)
-                                        .clickable {
-                                            isPickerActive = false
-                                            isColorPipetteActive = false
-                                        }
-                                        .padding(horizontal = 9.dp, vertical = 4.dp)
                                 )
                             }
                         }
@@ -4820,23 +4812,12 @@ fun CameraScreen(
                         exit = fadeOut(tween(220))
                     ) {
                         topBannerMsg?.let { msg ->
-                            Box(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(50))
-                                    .background(
-                                        if (isComparingAuto) IrPalette.IrEmerald.copy(alpha = 0.94f)
-                                        else IrPalette.HudScrim
-                                    )
-                                    .border(
-                                        1.dp,
-                                        if (isComparingAuto) IrPalette.IrEmerald else IrPalette.BorderBright,
-                                        RoundedCornerShape(50)
-                                    )
-                                    .padding(horizontal = 12.dp, vertical = 5.dp)
+                            LiquidGlassBannerPill(
+                                accentColor = if (isComparingAuto) LiquidGlassTokens.AccentCrystal else null
                             ) {
                                 Text(
                                     text = msg,
-                                    color = if (isComparingAuto) Color.Black else IrPalette.TextPrimary,
+                                    color = LiquidGlassTokens.TextPrimary,
                                     fontSize = 12.sp,
                                     fontWeight = FontWeight.SemiBold,
                                     maxLines = 1,
@@ -4913,15 +4894,18 @@ fun CameraScreen(
                 if (timerCountdown > 0) {
                     Box(
                         modifier = Modifier
-                            .size(94.dp)
-                            .clip(CircleShape)
-                            .background(Color.Black.copy(alpha = 0.72f))
-                            .border(2.dp, IrPalette.IrAmber, CircleShape),
+                            .size(96.dp)
+                            .liquidGlassPanel(
+                                cornerRadius = 48.dp,
+                                tintColor = Color(0xFF0E131D),
+                                tintAlpha = 0.72f,
+                                elevated = true
+                            ),
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
                             text = "$timerCountdown",
-                            color = Color.White,
+                            color = LiquidGlassTokens.TextPrimary,
                             fontSize = 44.sp,
                             fontWeight = FontWeight.Bold
                         )
@@ -4937,12 +4921,12 @@ fun CameraScreen(
                     )
                 }
 
-                // Kamera izni reddedildiğinde siyah ekran yerine açıklayıcı kart göster
+                // Kamera izni reddedildiğinde siyah ekran yerine açıklayıcı Liquid Glass kart göster
                 if (!hasCameraPermission && !showExperienceWelcome && !showColorSwapShowcase) {
                     Box(
                         modifier = Modifier
                             .fillMaxSize()
-                            .background(IrPalette.VoidBlack.copy(alpha = 0.88f))
+                            .background(LiquidGlassTokens.ObsidianVoid.copy(alpha = 0.88f))
                             .padding(24.dp),
                         contentAlignment = Alignment.Center
                     ) {
@@ -4950,59 +4934,64 @@ fun CameraScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .widthIn(max = 360.dp)
-                                .clip(RoundedCornerShape(18.dp))
-                                .background(IrPalette.HudCard)
-                                .border(1.dp, IrPalette.BorderBright, RoundedCornerShape(18.dp))
-                                .padding(20.dp),
+                                .liquidGlassPanel(
+                                    cornerRadius = 26.dp,
+                                    tintColor = Color(0xFF10141E),
+                                    tintAlpha = 0.90f,
+                                    elevated = true
+                                )
+                                .padding(22.dp),
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
                             Text(
                                 text = stringResource(R.string.permission_camera_title),
-                                color = IrPalette.TextPrimary,
+                                color = LiquidGlassTokens.TextPrimary,
                                 fontSize = 17.sp,
                                 fontWeight = FontWeight.Bold,
                                 textAlign = TextAlign.Center
                             )
                             Text(
                                 text = stringResource(R.string.permission_camera_body),
-                                color = IrPalette.TextSecondary,
+                                color = LiquidGlassTokens.TextSecondary,
                                 fontSize = 13.sp,
                                 lineHeight = 19.sp,
                                 textAlign = TextAlign.Center
                             )
-                            Button(
+                            LiquidGlassPillButton(
                                 onClick = onRequestCameraPermission,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = IrPalette.IrAmber,
-                                    contentColor = Color.Black
-                                )
+                                selected = true,
+                                minHeight = 46.dp,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
                                     text = stringResource(R.string.permission_camera_grant),
+                                    color = LiquidGlassTokens.TextPrimary,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 13.sp
                                 )
                             }
-                            OutlinedButton(
+                            LiquidGlassPillButton(
                                 onClick = onOpenAppSettings,
-                                modifier = Modifier.fillMaxWidth(),
-                                shape = RoundedCornerShape(12.dp),
-                                border = androidx.compose.foundation.BorderStroke(1.dp, IrPalette.BorderBright),
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = IrPalette.TextPrimary)
+                                minHeight = 44.dp,
+                                modifier = Modifier.fillMaxWidth()
                             ) {
                                 Text(
                                     text = stringResource(R.string.permission_open_settings),
+                                    color = LiquidGlassTokens.TextPrimary,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 13.sp
                                 )
                             }
-                            TextButton(onClick = { isStudioMode = true }) {
+                            LiquidGlassPillButton(
+                                onClick = { isStudioMode = true },
+                                style = LiquidButtonStyle.SUBTLE,
+                                minHeight = 40.dp,
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
                                 Text(
                                     text = stringResource(R.string.permission_use_studio),
-                                    color = IrPalette.IrCyan,
+                                    color = LiquidGlassTokens.AccentCrystal,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 12.5.sp
                                 )
@@ -5154,17 +5143,25 @@ fun CameraScreen(
                                 availableZoomOptions.forEach { z ->
                                     val isSelected = abs(zoomRatio - z) < 0.08f
                                     val zLabel = if (z < 0.99f) String.format(appLocale, "%.1fx", z) else "${z.toInt()}x"
-                                    val chipBg by animateColorAsState(
-                                        targetValue = if (isSelected) Color.White else Color.Transparent,
-                                        animationSpec = tween(150),
-                                        label = "zoomChipBg"
-                                    )
+                                    val zoomInteraction = rememberLiquidInteractionSource()
                                     Box(
                                         modifier = Modifier
                                             .size(32.dp)
-                                            .clip(CircleShape)
-                                            .background(chipBg)
-                                            .clickable {
+                                            .liquidGlassButton(
+                                                cornerRadius = 16.dp,
+                                                selected = isSelected,
+                                                accentColor = LiquidGlassTokens.AccentCrystal,
+                                                tintColor = Color(0xFF141824),
+                                                tintAlpha = if (isSelected) 0.65f else 0f,
+                                                visibility = if (isSelected) 1f else 0f,
+                                                interactionSource = zoomInteraction,
+                                                shape = CircleShape
+                                            )
+                                            .clickable(
+                                                interactionSource = zoomInteraction,
+                                                indication = null,
+                                                role = Role.Button
+                                            ) {
                                                 zoomRatio = z
                                                 updatePreviewSettings()
                                             },
@@ -5172,7 +5169,7 @@ fun CameraScreen(
                                     ) {
                                         Text(
                                             text = zLabel,
-                                            color = if (isSelected) Color.Black else LightroomTokens.TextPrimary,
+                                            color = if (isSelected) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
                                             fontSize = 10.sp,
                                             fontFamily = FontFamily.Monospace,
                                             fontWeight = FontWeight.SemiBold,
@@ -5446,7 +5443,7 @@ fun CameraScreen(
                             modifier = Modifier.alpha(ghostChromeAlpha)
                         )
 
-                        Slider(
+                        LiquidGlassInlineSlider(
                             value = manualFocusSlider,
                             onValueChange = { next ->
                                 isAnySliderDragging = true
@@ -5456,24 +5453,18 @@ fun CameraScreen(
                                 }
                                 updatePreviewSettings()
                             },
-                            onValueChangeFinished = {
-                                isAnySliderDragging = false
+                            onDragStateChange = { dragging ->
+                                isAnySliderDragging = dragging
                             },
                             enabled = cameraReady,
                             valueRange = 0f..1f,
-                            modifier = Modifier
-                                .weight(1f)
-                                .height(30.dp),
-                            colors = SliderDefaults.colors(
-                                thumbColor = Color.White,
-                                activeTrackColor = if (manualFocusActive) LightroomTokens.AccentBlue else Color.White.copy(alpha = 0.45f),
-                                inactiveTrackColor = Color.White.copy(alpha = 0.18f)
-                            )
+                            notifyScrubController = false,
+                            modifier = Modifier.weight(1f)
                         )
 
                         Text(
                             text = "∞",
-                            color = LightroomTokens.TextSecondary,
+                            color = LiquidGlassTokens.TextSecondary,
                             fontSize = 13.sp,
                             fontWeight = FontWeight.Bold,
                             modifier = Modifier.alpha(ghostChromeAlpha)
@@ -5482,19 +5473,23 @@ fun CameraScreen(
                         Box(
                             modifier = Modifier
                                 .sizeIn(minWidth = 44.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(Color.White.copy(alpha = 0.08f * deckBgAlpha))
+                                .alpha(ghostChromeAlpha)
+                                .liquidGlassWell(
+                                    cornerRadius = 50.dp,
+                                    visibility = deckBgAlpha.coerceAtLeast(0.45f),
+                                    focused = manualFocusActive
+                                )
                                 .clickable(enabled = cameraReady && manualFocusActive) {
                                     manualFocusActive = false
                                     updatePreviewSettings()
                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                                 }
-                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                                .padding(horizontal = 8.dp, vertical = 4.dp),
                             contentAlignment = Alignment.Center
                         ) {
                             Text(
                                 text = focusBadge,
-                                color = if (manualFocusActive) Color.White else LightroomTokens.TextSecondary,
+                                color = if (manualFocusActive) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
                                 fontSize = 10.sp,
                                 fontWeight = FontWeight.Bold,
                                 fontFamily = FontFamily.Monospace,
@@ -6008,12 +6003,12 @@ fun CameraScreen(
                                         defaultValue = 5500f,
                                         valueRange = KELVIN_MIN..KELVIN_MAX,
                                         gradient = Brush.horizontalGradient(
-                                            colors = listOf(Color(0xFFFF6B2B), Color(0xFFFFF4E6), IrPalette.IrCyan)
+                                            colors = listOf(Color(0xFFFF6B2B), Color(0xFFFFF4E6), Color(0xFF38BDF8))
                                         ),
                                         enabled = cameraReady,
                                         isModified = abs(kelvinValue - liveAutoKelvin) > 120f,
                                         snapTolerance = 140f,
-                                        accentColor = IrPalette.IrAmber,
+                                        accentColor = LiquidGlassTokens.AccentCrystal,
                                         onDraggingChange = { isAnySliderDragging = it },
                                         onReset = {
                                             kelvinValue = liveAutoKelvin.coerceIn(KELVIN_MIN, KELVIN_MAX)
@@ -6032,12 +6027,12 @@ fun CameraScreen(
                                         defaultValue = 0f,
                                         valueRange = -100f..100f,
                                         gradient = Brush.horizontalGradient(
-                                            colors = listOf(IrPalette.IrEmerald, Color(0xFFE2E8F0), IrPalette.IrMagenta)
+                                            colors = listOf(Color(0xFF22C55E), Color(0xFFE2E8F0), Color(0xFFE84393))
                                         ),
                                         enabled = cameraReady,
                                         isModified = abs(tintValue - liveAutoTint) > 3f,
                                         snapTolerance = 4f,
-                                        accentColor = IrPalette.IrAmber,
+                                        accentColor = LiquidGlassTokens.AccentCrystal,
                                         onDraggingChange = { isAnySliderDragging = it },
                                         onReset = {
                                             tintValue = liveAutoTint.coerceIn(-100f, 100f)
@@ -6059,7 +6054,7 @@ fun CameraScreen(
                                         ActionPillButton(
                                             label = stringResource(R.string.action_auto_calibrate),
                                             selected = false,
-                                            accentColor = IrPalette.IrAmber,
+                                            accentColor = LiquidGlassTokens.AccentCrystal,
                                             enabled = cameraReady,
                                             modifier = Modifier.weight(1f),
                                             leadingIcon = { tint -> SparkleAutoIcon(tint = tint, modifier = Modifier.size(13.dp)) },
@@ -6068,7 +6063,7 @@ fun CameraScreen(
                                         ActionPillButton(
                                             label = if (isPickerActive) stringResource(R.string.action_spot_wb_active) else stringResource(R.string.action_spot_wb),
                                             selected = isPickerActive,
-                                            accentColor = IrPalette.IrAmber,
+                                            accentColor = LiquidGlassTokens.AccentCrystal,
                                             enabled = cameraReady,
                                             modifier = Modifier.weight(1f),
                                             leadingIcon = { tint -> TargetCrosshairIcon(tint = tint, modifier = Modifier.size(13.dp)) },
@@ -6186,7 +6181,7 @@ fun CameraScreen(
                                         ActionPillButton(
                                             label = stringResource(R.string.action_highlight_guard),
                                             selected = highlightProtectionEnabled,
-                                            accentColor = IrPalette.IrTeal,
+                                            accentColor = LiquidGlassTokens.AccentCrystal,
                                             enabled = cameraReady,
                                             modifier = Modifier.weight(1.1f),
                                             leadingIcon = { tint -> ShieldIcon(tint = tint, modifier = Modifier.size(12.dp)) },
@@ -6199,7 +6194,7 @@ fun CameraScreen(
                                         ActionPillButton(
                                             label = stringResource(R.string.action_ae_lock),
                                             selected = aeLockEnabled,
-                                            accentColor = IrPalette.IrAmber,
+                                            accentColor = LiquidGlassTokens.AccentCrystal,
                                             enabled = cameraReady,
                                             modifier = Modifier.weight(0.95f),
                                             leadingIcon = { tint -> LockIcon(locked = aeLockEnabled, tint = tint, modifier = Modifier.size(12.dp)) },
@@ -6218,7 +6213,7 @@ fun CameraScreen(
                                         ActionPillButton(
                                             label = stringResource(R.string.action_zebra),
                                             selected = showZebra,
-                                            accentColor = IrPalette.IrCoral,
+                                            accentColor = LiquidGlassTokens.DestructiveRuby,
                                             enabled = cameraReady,
                                             modifier = Modifier.weight(0.85f),
                                             leadingIcon = { tint -> ZebraIcon(tint = tint, modifier = Modifier.size(12.dp)) },
@@ -6424,7 +6419,7 @@ fun CameraScreen(
                                                 ActionPillButton(
                                                     label = stringResource(R.string.action_auto_contrast),
                                                     selected = false,
-                                                    accentColor = IrPalette.IrAmber,
+                                                    accentColor = LiquidGlassTokens.AccentCrystal,
                                                     enabled = cameraReady,
                                                     modifier = Modifier.weight(1f),
                                                     leadingIcon = { tint -> SparkleAutoIcon(tint = tint, modifier = Modifier.size(12.dp)) },
@@ -6433,7 +6428,7 @@ fun CameraScreen(
                                                 ActionPillButton(
                                                     label = stringResource(R.string.action_channel_swap),
                                                     selected = channelSwapEnabled,
-                                                    accentColor = IrPalette.IrCyan,
+                                                    accentColor = LiquidGlassTokens.AccentCrystal,
                                                     enabled = cameraReady,
                                                     modifier = Modifier.weight(1f),
                                                     leadingIcon = { tint -> SwapChannelIcon(tint = tint, modifier = Modifier.size(12.dp)) },
@@ -6451,7 +6446,7 @@ fun CameraScreen(
                                                 ActionPillButton(
                                                     label = stringResource(R.string.action_color_pipette),
                                                     selected = isColorPipetteActive,
-                                                    accentColor = IrPalette.IrTeal,
+                                                    accentColor = LiquidGlassTokens.AccentCrystal,
                                                     enabled = cameraReady,
                                                     modifier = Modifier.weight(0.85f),
                                                     leadingIcon = { tint -> PipetteIcon(tint = tint, modifier = Modifier.size(12.dp)) },
@@ -6518,7 +6513,7 @@ fun CameraScreen(
                                                         if (orderedSelected.size > 4) {
                                                             Text(
                                                                 text = "+${orderedSelected.size - 4}",
-                                                                color = IrPalette.TextSecondary,
+                                                                color = LiquidGlassTokens.TextSecondary,
                                                                 fontSize = 10.sp,
                                                                 fontWeight = FontWeight.Bold
                                                             )
@@ -6539,7 +6534,7 @@ fun CameraScreen(
                                                             )
                                                             Text(
                                                                 text = "→",
-                                                                color = IrPalette.TextSecondary,
+                                                                color = LiquidGlassTokens.TextSecondary,
                                                                 fontSize = 10.sp
                                                             )
                                                             Box(
@@ -6557,7 +6552,7 @@ fun CameraScreen(
                                                         } else {
                                                             bandLabel
                                                         },
-                                                        color = IrPalette.TextPrimary,
+                                                        color = LiquidGlassTokens.TextPrimary,
                                                         fontSize = 11.sp,
                                                         fontWeight = FontWeight.Bold,
                                                         maxLines = 1,
@@ -6567,94 +6562,87 @@ fun CameraScreen(
 
                                                 Row(
                                                     verticalAlignment = Alignment.CenterVertically,
-                                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                                                 ) {
-                                                    Text(
-                                                        text = stringResource(R.string.action_multi_select),
-                                                        color = if (isMultiBandMode) IrPalette.IrAmber else IrPalette.TextSecondary,
-                                                        fontSize = 10.sp,
-                                                        fontWeight = if (isMultiBandMode) FontWeight.Bold else FontWeight.SemiBold,
-                                                        modifier = Modifier
-                                                            .clip(RoundedCornerShape(6.dp))
-                                                            .background(
-                                                                if (isMultiBandMode) IrPalette.IrAmber.copy(alpha = 0.20f)
-                                                                else Color.White.copy(alpha = 0.07f)
-                                                            )
-                                                            .border(
-                                                                0.8.dp,
-                                                                if (isMultiBandMode) IrPalette.IrAmber.copy(alpha = 0.78f)
-                                                                else IrPalette.BorderSubtle,
-                                                                RoundedCornerShape(6.dp)
-                                                            )
-                                                            .clickable(enabled = cameraReady) {
-                                                                isMultiBandMode = !isMultiBandMode
-                                                                if (!isMultiBandMode) {
-                                                                    selectedColorBands = setOf(primaryBand)
-                                                                }
-                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                    LiquidGlassPillButton(
+                                                        onClick = {
+                                                            isMultiBandMode = !isMultiBandMode
+                                                            if (!isMultiBandMode) {
+                                                                selectedColorBands = setOf(primaryBand)
                                                             }
-                                                            .padding(horizontal = 7.dp, vertical = 3.dp)
-                                                    )
-                                                    if (isMultiBandMode) {
-                                                        val allSelected = activeBands.size == ColorBand.entries.size
+                                                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        },
+                                                        enabled = cameraReady,
+                                                        selected = isMultiBandMode,
+                                                        minHeight = 26.dp,
+                                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)
+                                                    ) {
                                                         Text(
-                                                            text = stringResource(R.string.action_select_all_bands),
-                                                            color = if (allSelected) IrPalette.IrCyan else IrPalette.TextSecondary,
+                                                            text = stringResource(R.string.action_multi_select),
+                                                            color = if (isMultiBandMode) LiquidGlassTokens.AccentCrystal else LiquidGlassTokens.TextSecondary,
                                                             fontSize = 10.sp,
-                                                            fontWeight = if (allSelected) FontWeight.Bold else FontWeight.SemiBold,
-                                                            modifier = Modifier
-                                                                .clip(RoundedCornerShape(6.dp))
-                                                                .background(
-                                                                    if (allSelected) IrPalette.IrCyan.copy(alpha = 0.18f)
-                                                                    else Color.White.copy(alpha = 0.07f)
-                                                                )
-                                                                .border(
-                                                                    0.8.dp,
-                                                                    if (allSelected) IrPalette.IrCyan.copy(alpha = 0.75f)
-                                                                    else IrPalette.BorderSubtle,
-                                                                    RoundedCornerShape(6.dp)
-                                                                )
-                                                                .clickable(enabled = cameraReady) {
-                                                                    selectedColorBands = if (allSelected) {
-                                                                        setOf(primaryBand)
-                                                                    } else {
-                                                                        ColorBand.entries.toSet()
-                                                                    }
-                                                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                                                }
-                                                                .padding(horizontal = 7.dp, vertical = 3.dp)
+                                                            fontWeight = if (isMultiBandMode) FontWeight.Bold else FontWeight.SemiBold
                                                         )
                                                     }
+                                                    if (isMultiBandMode) {
+                                                        val allSelected = activeBands.size == ColorBand.entries.size
+                                                        LiquidGlassPillButton(
+                                                            onClick = {
+                                                                selectedColorBands = if (allSelected) {
+                                                                    setOf(primaryBand)
+                                                                } else {
+                                                                    ColorBand.entries.toSet()
+                                                                }
+                                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                            },
+                                                            enabled = cameraReady,
+                                                            selected = allSelected,
+                                                            minHeight = 26.dp,
+                                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = stringResource(R.string.action_select_all_bands),
+                                                                color = if (allSelected) LiquidGlassTokens.AccentCrystal else LiquidGlassTokens.TextSecondary,
+                                                                fontSize = 10.sp,
+                                                                fontWeight = if (allSelected) FontWeight.Bold else FontWeight.SemiBold
+                                                            )
+                                                        }
+                                                    }
                                                     if (selectedModified) {
-                                                        Text(
-                                                            text = stringResource(R.string.action_reset_band),
-                                                            color = IrPalette.IrAmber,
-                                                            fontSize = 10.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            modifier = Modifier
-                                                                .clip(RoundedCornerShape(6.dp))
-                                                                .background(IrPalette.IrAmber.copy(alpha = 0.14f))
-                                                                .clickable(enabled = cameraReady) {
-                                                                    colorBandsConfig = colorBandsConfig.updateAll(activeBands) { BandHslAdjustment() }
-                                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                }
-                                                                .padding(horizontal = 7.dp, vertical = 3.dp)
-                                                        )
+                                                        LiquidGlassPillButton(
+                                                            onClick = {
+                                                                colorBandsConfig = colorBandsConfig.updateAll(activeBands) { BandHslAdjustment() }
+                                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                            },
+                                                            enabled = cameraReady,
+                                                            minHeight = 26.dp,
+                                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = stringResource(R.string.action_reset_band),
+                                                                color = LiquidGlassTokens.AccentCrystal,
+                                                                fontSize = 10.sp,
+                                                                fontWeight = FontWeight.SemiBold
+                                                            )
+                                                        }
                                                     } else if (colorBandsConfig.hasAnyModification) {
-                                                        Text(
-                                                            text = stringResource(R.string.action_reset_all_bands),
-                                                            color = IrPalette.IrCoral,
-                                                            fontSize = 10.sp,
-                                                            fontWeight = FontWeight.SemiBold,
-                                                            modifier = Modifier
-                                                                .clip(RoundedCornerShape(6.dp))
-                                                                .background(IrPalette.IrCoral.copy(alpha = 0.14f))
-                                                                .clickable(enabled = cameraReady) {
-                                                                    colorBandsConfig = ColorBandsConfig()
-                                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                                                }
-                                                                .padding(horizontal = 7.dp, vertical = 3.dp)
-                                                        )
+                                                        LiquidGlassPillButton(
+                                                            onClick = {
+                                                                colorBandsConfig = ColorBandsConfig()
+                                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                            },
+                                                            enabled = cameraReady,
+                                                            destructive = true,
+                                                            minHeight = 26.dp,
+                                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)
+                                                        ) {
+                                                            Text(
+                                                                text = stringResource(R.string.action_reset_all_bands),
+                                                                color = Color(0xFFFFD8DB),
+                                                                fontSize = 10.sp,
+                                                                fontWeight = FontWeight.SemiBold
+                                                            )
+                                                        }
                                                     }
                                                 }
                                             }
@@ -6842,7 +6830,7 @@ fun CameraScreen(
                                                 allowProToggle = false,
                                                 showCollapseButton = false,
                                                 enabled = cameraReady,
-                                                accentColor = IrPalette.IrAmber,
+                                                accentColor = LiquidGlassTokens.AccentCrystal,
                                                 ghostChromeAlpha = ghostChromeAlpha,
                                                 emptyPromptText = stringResource(R.string.pipette_empty_hint),
                                                 onActivatePipette = {
@@ -6970,7 +6958,7 @@ fun CameraScreen(
                                             ActionPillButton(
                                                 label = stringResource(R.string.action_center_box),
                                                 selected = false,
-                                                accentColor = IrPalette.IrCyan,
+                                                accentColor = LiquidGlassTokens.AccentCrystal,
                                                 enabled = cameraReady,
                                                 modifier = Modifier.weight(1f),
                                                 onClick = {
@@ -6983,13 +6971,13 @@ fun CameraScreen(
                                         }
                                         Text(
                                             text = stringResource(R.string.metering_pinch_hint),
-                                            color = IrPalette.TextSecondary,
+                                            color = LiquidGlassTokens.TextSecondary,
                                             fontSize = 11.sp
                                         )
                                     } else {
                                         Text(
                                             text = stringResource(R.string.metering_full_hint),
-                                            color = IrPalette.TextSecondary,
+                                            color = LiquidGlassTokens.TextSecondary,
                                             fontSize = 11.sp
                                         )
                                     }
@@ -7084,11 +7072,23 @@ fun CameraScreen(
                     animationSpec = tween(140),
                     label = "shutterInnerColor"
                 )
-                val shutterBorderColor = when {
-                    !cameraReady -> Color.White.copy(alpha = 0.28f)
-                    isRecordingVideo -> LightroomTokens.Destructive
-                    timerCountdown > 0 -> LightroomTokens.Destructive.copy(alpha = 0.90f)
-                    else -> Color.White.copy(alpha = 0.95f)
+                val shutterBorderBrush = when {
+                    !cameraReady -> Brush.linearGradient(
+                        listOf(Color.White.copy(alpha = 0.28f), Color.White.copy(alpha = 0.20f))
+                    )
+                    isRecordingVideo -> Brush.linearGradient(
+                        listOf(LiquidGlassTokens.DestructiveRuby, Color(0xFFFF8F96))
+                    )
+                    timerCountdown > 0 -> Brush.linearGradient(
+                        listOf(LiquidGlassTokens.DestructiveRuby, LiquidGlassTokens.IndicatorWarm)
+                    )
+                    else -> Brush.linearGradient(
+                        listOf(
+                            Color.White.copy(alpha = 0.96f),
+                            LiquidGlassTokens.AccentCrystal.copy(alpha = 0.72f),
+                            Color.White.copy(alpha = 0.88f)
+                        )
+                    )
                 }
                 Box(
                     modifier = Modifier
@@ -7098,7 +7098,7 @@ fun CameraScreen(
                             contentDescription = strShutterDynamicCd
                         }
                         .clip(CircleShape)
-                        .border(2.5.dp, shutterBorderColor, CircleShape)
+                        .border(2.5.dp, shutterBorderBrush, CircleShape)
                         .clickable(
                             enabled = cameraReady && !isFinalizingVideo,
                             interactionSource = remember { MutableInteractionSource() },

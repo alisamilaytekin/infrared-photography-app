@@ -9,6 +9,7 @@ import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -119,41 +120,33 @@ internal fun SplitWipeTogglePill(
     onToggle: () -> Unit,
     modifier: Modifier = Modifier
 ) {
-    Row(
+    LiquidGlassPillButton(
+        onClick = onToggle,
+        selected = active,
+        minHeight = 32.dp,
+        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
         modifier = modifier
-            .height(32.dp)
-            .clip(RoundedCornerShape(50))
-            .background(if (active) LightroomTokens.AccentBlue else Color(0xCC161618))
-            .border(
-                0.7.dp,
-                if (active) LightroomTokens.AccentBlue else LightroomTokens.ButtonBorder,
-                RoundedCornerShape(50)
-            )
-            .clickable { onToggle() }
-            .padding(horizontal = 12.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
         Canvas(modifier = Modifier.size(13.dp)) {
             val w = size.width
             val h = size.height
             val sw = 1.4.dp.toPx()
             drawRoundRect(
-                color = LightroomTokens.TextPrimary,
+                color = LiquidGlassTokens.TextPrimary,
                 topLeft = Offset(1f, 1f),
                 size = Size(w - 2f, h - 2f),
                 cornerRadius = CornerRadius(2.5.dp.toPx(), 2.5.dp.toPx()),
                 style = Stroke(sw)
             )
             drawRect(
-                color = LightroomTokens.TextPrimary.copy(alpha = 0.75f),
+                color = LiquidGlassTokens.TextPrimary.copy(alpha = 0.75f),
                 topLeft = Offset(1f, 1f),
                 size = Size((w - 2f) * 0.5f, h - 2f)
             )
         }
         Text(
             text = stringResource(R.string.split_wipe_btn),
-            color = LightroomTokens.TextPrimary,
+            color = LiquidGlassTokens.TextPrimary,
             fontSize = 11.5.sp,
             fontWeight = FontWeight.Medium,
             maxLines = 1,
@@ -205,14 +198,17 @@ internal fun LiveSplitWipeOverlay(
             if (clamped > 0.18f) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color(0xB8000000))
-                        .border(0.6.dp, LightroomTokens.ButtonBorder, RoundedCornerShape(50))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .liquidGlassPanel(
+                            cornerRadius = 50.dp,
+                            tintColor = Color(0xFF0A0C10),
+                            tintAlpha = 0.30f,
+                            elevated = true
+                        )
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.export_badge_before),
-                        color = LightroomTokens.TextPrimary,
+                        color = LiquidGlassTokens.TextPrimary,
                         fontSize = 9.5.sp,
                         fontWeight = FontWeight.Medium
                     )
@@ -224,16 +220,19 @@ internal fun LiveSplitWipeOverlay(
             if (clamped < 0.82f) {
                 Box(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(Color(0xB8000000))
-                        .border(0.6.dp, LightroomTokens.AccentBlue, RoundedCornerShape(50))
-                        .padding(horizontal = 8.dp, vertical = 3.dp)
+                        .liquidGlassButton(
+                            cornerRadius = 50.dp,
+                            selected = true,
+                            accentColor = LiquidGlassTokens.AccentCrystal,
+                            tintAlpha = 0.62f
+                        )
+                        .padding(horizontal = 10.dp, vertical = 4.dp)
                 ) {
                     Text(
                         text = stringResource(R.string.export_badge_after),
-                        color = LightroomTokens.TextPrimary,
+                        color = LiquidGlassTokens.TextPrimary,
                         fontSize = 9.5.sp,
-                        fontWeight = FontWeight.Medium
+                        fontWeight = FontWeight.SemiBold
                     )
                 }
             }
@@ -264,17 +263,19 @@ internal fun LiveSplitWipeOverlay(
         ) {
             Box(
                 modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(Color(0xE6161618))
-                    .border(1.2.dp, Color.White, RoundedCornerShape(50))
-                    .padding(horizontal = 7.dp, vertical = 5.dp),
+                    .size(36.dp)
+                    .liquidGlassButton(
+                        cornerRadius = 50.dp,
+                        selected = false,
+                        tintColor = Color(0xFF0E1420),
+                        tintAlpha = 0.64f,
+                        shape = CircleShape
+                    ),
                 contentAlignment = Alignment.Center
             ) {
-                Text(
-                    text = "◂│▸",
-                    color = Color.White,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.Bold
+                LiquidGlassSplitHandleIcon(
+                    modifier = Modifier.size(18.dp),
+                    color = LiquidGlassTokens.TextPrimary
                 )
             }
         }
@@ -328,22 +329,18 @@ internal fun FilmFxAndLutDeckSection(
             }
 
             // 1-tap '98 Retro Quartz Date Stamp toggle
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(
-                        if (lookGrade.dateStampEnabled) LightroomTokens.AccentBlue
-                        else LightroomTokens.ElevatedSurface
-                    )
-                    .clickable(enabled = enabled) {
-                        onUpdateLookGrade(lookGrade.copy(dateStampEnabled = !lookGrade.dateStampEnabled))
-                    }
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
-                contentAlignment = Alignment.Center
+            LiquidGlassPillButton(
+                onClick = {
+                    onUpdateLookGrade(lookGrade.copy(dateStampEnabled = !lookGrade.dateStampEnabled))
+                },
+                enabled = enabled,
+                selected = lookGrade.dateStampEnabled,
+                minHeight = 28.dp,
+                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
             ) {
                 Text(
                     text = stringResource(R.string.film_fx_date_short),
-                    color = if (lookGrade.dateStampEnabled) Color.White else LightroomTokens.TextSecondary,
+                    color = if (lookGrade.dateStampEnabled) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
                     fontSize = 10.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.SemiBold,
@@ -410,18 +407,16 @@ internal fun FilmFxAndLutDeckSection(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     item(key = "lut_import_btn") {
-                        Box(
-                            modifier = Modifier
-                                .height(34.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(LightroomTokens.AccentBlue)
-                                .clickable(enabled = enabled) { onImportCubeClick() }
-                                .padding(horizontal = 10.dp),
-                            contentAlignment = Alignment.Center
+                        LiquidGlassPillButton(
+                            onClick = onImportCubeClick,
+                            enabled = enabled,
+                            selected = true,
+                            minHeight = 32.dp,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
                                 text = stringResource(R.string.lut_import_btn),
-                                color = Color.White,
+                                color = LiquidGlassTokens.TextPrimary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium
                             )
@@ -429,18 +424,16 @@ internal fun FilmFxAndLutDeckSection(
                     }
 
                     item(key = "lut_export_btn") {
-                        Box(
-                            modifier = Modifier
-                                .height(34.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(LightroomTokens.ElevatedSurface)
-                                .clickable(enabled = enabled) { onExportCubeClick() }
-                                .padding(horizontal = 10.dp),
-                            contentAlignment = Alignment.Center
+                        LiquidGlassPillButton(
+                            onClick = onExportCubeClick,
+                            enabled = enabled,
+                            selected = false,
+                            minHeight = 32.dp,
+                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
                                 text = stringResource(R.string.lut_export_btn),
-                                color = LightroomTokens.TextPrimary,
+                                color = LiquidGlassTokens.TextPrimary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.Medium
                             )
@@ -449,18 +442,16 @@ internal fun FilmFxAndLutDeckSection(
 
                     if (activeLut != null) {
                         item(key = "lut_none_btn") {
-                            Box(
-                                modifier = Modifier
-                                    .height(34.dp)
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(LightroomTokens.SubtleSurface)
-                                    .clickable(enabled = enabled) { onSelectLut(null) }
-                                    .padding(horizontal = 9.dp),
-                                contentAlignment = Alignment.Center
+                            LiquidGlassPillButton(
+                                onClick = { onSelectLut(null) },
+                                enabled = enabled,
+                                style = LiquidButtonStyle.SUBTLE,
+                                minHeight = 32.dp,
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                             ) {
                                 Text(
                                     text = stringResource(R.string.lut_none),
-                                    color = LightroomTokens.TextSecondary,
+                                    color = LiquidGlassTokens.TextSecondary,
                                     fontSize = 11.sp,
                                     fontWeight = FontWeight.Medium
                                 )
@@ -472,24 +463,23 @@ internal fun FilmFxAndLutDeckSection(
                         val selected = activeLut?.id == lut.id
                         Row(
                             modifier = Modifier
-                                .height(34.dp)
-                                .clip(RoundedCornerShape(8.dp))
-                                .background(if (selected) LightroomTokens.AccentBlueSoft else LightroomTokens.SubtleSurface)
-                                .border(
-                                    width = if (selected) 1.dp else 0.5.dp,
-                                    color = if (selected) LightroomTokens.AccentBlue else LightroomTokens.Hairline,
-                                    shape = RoundedCornerShape(8.dp)
+                                .height(32.dp)
+                                .liquidGlassButton(
+                                    cornerRadius = 14.dp,
+                                    selected = selected,
+                                    accentColor = LiquidGlassTokens.AccentCrystal,
+                                    tintAlpha = if (selected) 0.56f else 0.16f
                                 )
                                 .clickable(enabled = enabled) {
                                     onSelectLut(if (selected) null else lut)
                                 }
-                                .padding(horizontal = 9.dp),
+                                .padding(start = 10.dp, end = 7.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(6.dp)
                         ) {
                             Text(
                                 text = lut.name,
-                                color = if (selected) Color.White else LightroomTokens.TextPrimary,
+                                color = if (selected) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
                                 fontSize = 11.sp,
                                 fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
                                 maxLines = 1,
@@ -499,10 +489,11 @@ internal fun FilmFxAndLutDeckSection(
                                 modifier = Modifier
                                     .size(18.dp)
                                     .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.08f))
                                     .clickable { onDeleteLut(lut) },
                                 contentAlignment = Alignment.Center
                             ) {
-                                LrCloseXIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(10.dp))
+                                LrCloseXIcon(tint = LiquidGlassTokens.TextSecondary, modifier = Modifier.size(10.dp))
                             }
                         }
                     }
@@ -584,25 +575,23 @@ internal fun ManualIsoShutterControls(
         if (manualExposureActive) {
             val clampedMeter = manualMeterEv.coerceIn(-3f, 3f)
             val meterColor = when {
-                abs(clampedMeter) <= 0.45f -> IrPalette.IrEmerald
-                abs(clampedMeter) <= 1.65f -> IrPalette.IrAmber
-                else -> IrPalette.IrCoral
+                abs(clampedMeter) <= 0.45f -> Color(0xFF34D399)
+                abs(clampedMeter) <= 1.65f -> LiquidGlassTokens.IndicatorWarm
+                else -> LiquidGlassTokens.DestructiveRuby
             }
             val signedMeter = String.format(Locale.US, "%+.1f EV", clampedMeter)
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .alpha(ghostAlpha)
-                    .clip(RoundedCornerShape(8.dp))
-                    .background(Color.White.copy(alpha = 0.05f))
-                    .border(0.7.dp, IrPalette.BorderSubtle, RoundedCornerShape(8.dp))
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .liquidGlassWell(cornerRadius = 12.dp)
+                    .padding(horizontal = 10.dp, vertical = 5.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 Text(
                     text = stringResource(R.string.manual_ev_meter_label),
-                    color = IrPalette.TextSecondary,
+                    color = LiquidGlassTokens.TextSecondary,
                     fontSize = 10.sp,
                     fontWeight = FontWeight.SemiBold
                 )

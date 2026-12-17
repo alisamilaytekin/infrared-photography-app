@@ -345,6 +345,7 @@ internal class LiveVideoRecorder(
     private val glRenderer: PreTiramisuGlPreviewRenderer
 ) {
     private val muxerLock = Any()
+    private val audioCodecLock = Any()
     private val isRecordingFlag = AtomicBoolean(false)
     private val stopRequested = AtomicBoolean(false)
 
@@ -463,7 +464,10 @@ internal class LiveVideoRecorder(
             glRenderer.detachRecordingSurface()
         } catch (_: Throwable) {}
 
-        // 2. Stop audio thread cleanly
+        // 2. Stop AudioRecord before joining audio thread so blocking read() exits immediately
+        try {
+            audioRecord?.stop()
+        } catch (_: Throwable) {}
         try {
             audioThread?.join(1500)
         } catch (_: InterruptedException) {}
@@ -498,6 +502,7 @@ internal class LiveVideoRecorder(
     fun abortAndCleanup() {
         stopRequested.set(true)
         try { glRenderer.detachRecordingSurface() } catch (_: Throwable) {}
+        try { audioRecord?.stop() } catch (_: Throwable) {}
         try { audioThread?.join(500) } catch (_: InterruptedException) {}
         audioThread = null
         releaseCodecsAndMuxer()
@@ -669,56 +674,58 @@ internal class LiveVideoRecorder(
     }
 
     private fun drainAudioEncoder(endOfStream: Boolean) {
-        val codec = audioCodec ?: return
-        val timeoutUs = if (endOfStream) 10_000L else 0L
-        var loops = 0
-        while (loops < 32) {
-            loops++
-            val outIdx = try {
-                codec.dequeueOutputBuffer(audioBufferInfo, timeoutUs)
-            } catch (_: Throwable) {
-                break
-            }
-            when {
-                outIdx == MediaCodec.INFO_TRY_AGAIN_LATER -> {
-                    if (!endOfStream) break
+        synchronized(audioCodecLock) {
+            val codec = audioCodec ?: return
+            val timeoutUs = if (endOfStream) 10_000L else 0L
+            var loops = 0
+            while (loops < 32) {
+                loops++
+                val outIdx = try {
+                    codec.dequeueOutputBuffer(audioBufferInfo, timeoutUs)
+                } catch (_: Throwable) {
+                    break
                 }
-                outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
-                    synchronized(muxerLock) {
-                        if (audioTrackIndex < 0) {
-                            audioTrackIndex = muxer?.addTrack(codec.outputFormat) ?: -1
-                            tryStartMuxerLocked()
-                        }
+                when {
+                    outIdx == MediaCodec.INFO_TRY_AGAIN_LATER -> {
+                        if (!endOfStream) break
                     }
-                }
-                outIdx >= 0 -> {
-                    val encodedData: ByteBuffer? = codec.getOutputBuffer(outIdx)
-                    if ((audioBufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
-                        audioBufferInfo.size = 0
-                    }
-                    if (audioBufferInfo.size > 0 && encodedData != null) {
+                    outIdx == MediaCodec.INFO_OUTPUT_FORMAT_CHANGED -> {
                         synchronized(muxerLock) {
-                            if (muxerStarted && audioTrackIndex >= 0) {
-                                encodedData.position(audioBufferInfo.offset)
-                                encodedData.limit(audioBufferInfo.offset + audioBufferInfo.size)
-                                if (audioBufferInfo.presentationTimeUs <= lastAudioPtsUs) {
-                                    audioBufferInfo.presentationTimeUs = lastAudioPtsUs + 1_000L
-                                }
-                                lastAudioPtsUs = audioBufferInfo.presentationTimeUs
-                                try {
-                                    muxer?.writeSampleData(audioTrackIndex, encodedData, audioBufferInfo)
-                                } catch (t: Throwable) {
-                                    Log.w(TAG, "writeSampleData(audio) failed", t)
-                                }
+                            if (audioTrackIndex < 0) {
+                                audioTrackIndex = muxer?.addTrack(codec.outputFormat) ?: -1
+                                tryStartMuxerLocked()
                             }
                         }
                     }
-                    codec.releaseOutputBuffer(outIdx, false)
-                    if ((audioBufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
-                        break
+                    outIdx >= 0 -> {
+                        val encodedData: ByteBuffer? = codec.getOutputBuffer(outIdx)
+                        if ((audioBufferInfo.flags and MediaCodec.BUFFER_FLAG_CODEC_CONFIG) != 0) {
+                            audioBufferInfo.size = 0
+                        }
+                        if (audioBufferInfo.size > 0 && encodedData != null) {
+                            synchronized(muxerLock) {
+                                if (muxerStarted && audioTrackIndex >= 0) {
+                                    encodedData.position(audioBufferInfo.offset)
+                                    encodedData.limit(audioBufferInfo.offset + audioBufferInfo.size)
+                                    if (audioBufferInfo.presentationTimeUs <= lastAudioPtsUs) {
+                                        audioBufferInfo.presentationTimeUs = lastAudioPtsUs + 1_000L
+                                    }
+                                    lastAudioPtsUs = audioBufferInfo.presentationTimeUs
+                                    try {
+                                        muxer?.writeSampleData(audioTrackIndex, encodedData, audioBufferInfo)
+                                    } catch (t: Throwable) {
+                                        Log.w(TAG, "writeSampleData(audio) failed", t)
+                                    }
+                                }
+                            }
+                        }
+                        codec.releaseOutputBuffer(outIdx, false)
+                        if ((audioBufferInfo.flags and MediaCodec.BUFFER_FLAG_END_OF_STREAM) != 0) {
+                            break
+                        }
                     }
+                    else -> break
                 }
-                else -> break
             }
         }
     }
@@ -734,9 +741,11 @@ internal class LiveVideoRecorder(
         try { audioRecord?.release() } catch (_: Throwable) {}
         audioRecord = null
 
-        try { audioCodec?.stop() } catch (_: Throwable) {}
-        try { audioCodec?.release() } catch (_: Throwable) {}
-        audioCodec = null
+        synchronized(audioCodecLock) {
+            try { audioCodec?.stop() } catch (_: Throwable) {}
+            try { audioCodec?.release() } catch (_: Throwable) {}
+            audioCodec = null
+        }
 
         synchronized(muxerLock) {
             if (muxerStarted) {

@@ -507,4 +507,13 @@
     <string name="a11y_video_mute">ミュート</string>
     <string name="a11y_video_unmute">ミュート解除</string>
     <string name="color_swap_tap_cta">色をタップ</string>
+
+    <!-- Display Refresh Rate & Preset Share Localization -->
+    <string name="settings_high_refresh_rate">高リフレッシュレート (%1$d Hz)</string>
+    <string name="settings_high_refresh_rate_standard">ディスプレイ更新レート (%1$d Hz 標準)</string>
+    <string name="status_high_refresh_on">高リフレッシュレート表示を有効にしました</string>
+    <string name="status_high_refresh_off">標準 60 Hz 表示モードを有効にしました</string>
+    <string name="action_import_preset">インポート</string>
+    <string name="status_import_preset_hint">先に SPECTRAS1: または SPECTRAS2: コードをコピーしてください</string>
+    <string name="status_preset_copied_fmt">プリセットをコピーしました: %1$s</string>
 </resources>

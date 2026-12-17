@@ -507,4 +507,13 @@
     <string name="a11y_video_mute">静音</string>
     <string name="a11y_video_unmute">取消静音</string>
     <string name="color_swap_tap_cta">轻触选择颜色</string>
+
+    <!-- Display Refresh Rate & Preset Share Localization -->
+    <string name="settings_high_refresh_rate">高刷新率显示 (%1$d Hz)</string>
+    <string name="settings_high_refresh_rate_standard">屏幕刷新率 (%1$d Hz 标准)</string>
+    <string name="status_high_refresh_on">已启用高刷新率显示</string>
+    <string name="status_high_refresh_off">已启用标准 60 Hz 显示模式</string>
+    <string name="action_import_preset">导入</string>
+    <string name="status_import_preset_hint">请先复制 SPECTRAS1: 或 SPECTRAS2: 代码</string>
+    <string name="status_preset_copied_fmt">已复制预设：%1$s</string>
 </resources>

@@ -22,8 +22,6 @@ import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -56,6 +54,8 @@ import kotlin.math.exp
 import kotlin.math.hypot
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.Immutable
 
 internal enum class ColorZonesChannel {
     HUE,
@@ -68,11 +68,13 @@ internal enum class ColorZonesChannel {
  * @param hue Degrees in [0, 360)
  * @param value Normalized adjustment in [-1, 1] (0 = neutral; for HUE ±1 = ±180°, for SAT/LUM ±1 = ±100%)
  */
+@Immutable
 internal data class ColorZonesNode(
     val hue: Float,
     val value: Float = 0f
 )
 
+@Immutable
 internal data class ColorZonesConfig(
     val hueNodes: List<ColorZonesNode> = DEFAULT_NODES,
     val satNodes: List<ColorZonesNode> = DEFAULT_NODES,
@@ -153,7 +155,7 @@ internal fun evaluatePeriodicMonotoneCurve256(nodes: List<ColorZonesNode>): Floa
     val pts = normalizeZoneNodes(nodes)
     val n = pts.size
     if (n < 2 || !ColorZonesConfig.isListModified(pts)) {
-        return FloatArray(256) { 0f }
+        return FloatArray(256)
     }
 
     // Periodic segment lengths and secant slopes
@@ -466,7 +468,7 @@ internal fun ColorZonesCurveEditor(
     val scrubId = remember { Any() }
 
     var activeChannel by remember { mutableStateOf(ColorZonesChannel.HUE) }
-    var selectedNodeIdx by remember(activeChannel) { mutableStateOf(-1) }
+    var selectedNodeIdx by remember(activeChannel) { mutableIntStateOf(-1) }
     var isDragging by remember { mutableStateOf(false) }
 
     // Darktable precision controls: Large Mode, Wavelength X-Zoom (1×/2×/3×), Edit by Area

@@ -507,4 +507,13 @@
     <string name="a11y_video_mute">Mute video audio</string>
     <string name="a11y_video_unmute">Unmute video audio</string>
     <string name="color_swap_tap_cta">Tap a color</string>
+
+    <!-- Display Refresh Rate & Preset Share Localization -->
+    <string name="settings_high_refresh_rate">High Refresh Rate (%1$d Hz)</string>
+    <string name="settings_high_refresh_rate_standard">Display Refresh Rate (%1$d Hz Standard)</string>
+    <string name="status_high_refresh_on">High refresh rate display enabled</string>
+    <string name="status_high_refresh_off">Standard 60 Hz display mode enabled</string>
+    <string name="action_import_preset">Import</string>
+    <string name="status_import_preset_hint">Copy a SPECTRAS1: or SPECTRAS2: code first</string>
+    <string name="status_preset_copied_fmt">Copied preset: %1$s</string>
 </resources>

@@ -38,7 +38,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
@@ -531,7 +531,7 @@ internal fun LightroomColorSwapWorkbench(
                 if (showCollapseButton) {
                     val chevRot by animateFloatAsState(
                         targetValue = if (isCollapsed) 180f else 0f,
-                        animationSpec = tween(200),
+                        animationSpec = SpectraMotion.smoothUiSpring(),
                         label = "lrCsChev"
                     )
                     LiquidGlassIconButton(
@@ -542,7 +542,7 @@ internal fun LightroomColorSwapWorkbench(
                             tint = LiquidGlassTokens.TextPrimary,
                             modifier = Modifier
                                 .size(12.dp)
-                                .rotate(chevRot)
+                                .graphicsLayer { rotationZ = chevRot }
                         )
                     }
                 }

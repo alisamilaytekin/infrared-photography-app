@@ -507,4 +507,13 @@
     <string name="a11y_video_mute">음소거</string>
     <string name="a11y_video_unmute">음소거 해제</string>
     <string name="color_swap_tap_cta">색상을 탭하세요</string>
+
+    <!-- Display Refresh Rate & Preset Share Localization -->
+    <string name="settings_high_refresh_rate">고주사율 화면 (%1$d Hz)</string>
+    <string name="settings_high_refresh_rate_standard">화면 주사율 (%1$d Hz 표준)</string>
+    <string name="status_high_refresh_on">고주사율 화면 모드가 활성화되었습니다</string>
+    <string name="status_high_refresh_off">표준 60 Hz 화면 모드가 활성화되었습니다</string>
+    <string name="action_import_preset">가져오기</string>
+    <string name="status_import_preset_hint">먼저 SPECTRAS1: 또는 SPECTRAS2: 코드를 복사하세요</string>
+    <string name="status_preset_copied_fmt">프리셋 복사됨: %1$s</string>
 </resources>

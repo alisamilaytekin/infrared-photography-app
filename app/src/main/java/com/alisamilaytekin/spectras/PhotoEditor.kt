@@ -6,48 +6,24 @@ import android.content.Context
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Canvas as AndroidCanvas
-import android.graphics.Color as AndroidColor
-import android.graphics.Matrix
-import android.graphics.Paint
-import android.graphics.Path
-import android.graphics.RectF
-import android.graphics.RenderEffect
-import android.graphics.RuntimeShader
-import android.graphics.SurfaceTexture
-import android.graphics.Typeface
 import android.media.ExifInterface
 import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.util.Log
-import android.view.Surface
-import android.view.TextureView
 import android.widget.ImageView
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
@@ -61,35 +37,28 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
-import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.onClick
-import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.edit
 import androidx.core.graphics.get
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -100,1707 +69,6 @@ import java.util.concurrent.atomic.AtomicBoolean
 import kotlin.math.abs
 import kotlin.math.pow
 import kotlin.math.roundToInt
-
-internal enum class ExportLayoutStyle {
-    ORIGINAL,
-    FILM_FRAME,
-    BEFORE_AFTER,
-    SIDE_BY_SIDE,
-    QR_RECIPE_CARD
-}
-
-internal data class PhotoEditConfig(
-    val kelvin: Float = 5500f,
-    val tint: Float = 0f,
-    val exposureEv: Float = 0f,
-    val saturation: Float = DEFAULT_SATURATION,
-    val contrast: Float = DEFAULT_CONTRAST,
-    val channelSwap: Boolean = false,
-    val colorBands: ColorBandsConfig = ColorBandsConfig(),
-    val targetedColor: TargetedColorConfig = TargetedColorConfig(),
-    val lookGrade: LookGradeParams = LookGradeParams()
-) {
-    val isWbModified: Boolean
-        get() = abs(kelvin - 5500f) > 40f || abs(tint) > 1.5f
-
-    val isExposureModified: Boolean
-        get() = abs(exposureEv) > 0.03f ||
-            abs(lookGrade.highlights) > 0.004f ||
-            abs(lookGrade.shadows) > 0.004f ||
-            abs(lookGrade.whites) > 0.004f ||
-            abs(lookGrade.blacks) > 0.004f ||
-            abs(lookGrade.clarity) > 0.004f ||
-            abs(lookGrade.dehaze) > 0.004f ||
-            lookGrade.sharpness > 0.004f ||
-            lookGrade.toneCurve.isModified
-
-    val isColorModified: Boolean
-        get() = abs(saturation - DEFAULT_SATURATION) > 0.02f ||
-            abs(contrast - DEFAULT_CONTRAST) > 0.02f ||
-            channelSwap ||
-            lookGrade.isActive ||
-            lookGrade.hasFilmFx ||
-            colorBands.hasAnyModification ||
-            targetedColor.hasEffect
-
-    val hasAnyEdit: Boolean
-        get() = isWbModified || isExposureModified || isColorModified
-}
-
-private fun computeEditorWbGains(kelvin: Float, tint: Float): Triple<Float, Float, Float> {
-    val temp = ((kelvin - 5500f) / 4500f).coerceIn(-0.95f, 1.0f)
-    val tintN = (tint / 100f).coerceIn(-1.0f, 1.0f)
-    val rRaw = (1.0f + temp * 0.42f + tintN * 0.12f).coerceAtLeast(0.25f)
-    val gRaw = (1.0f - tintN * 0.30f).coerceAtLeast(0.25f)
-    val bRaw = (1.0f - temp * 0.42f + tintN * 0.12f).coerceAtLeast(0.25f)
-    val lumNorm = (0.2126f * rRaw + 0.7152f * gRaw + 0.0722f * bRaw).coerceAtLeast(0.01f)
-    return Triple(rRaw / lumNorm, gRaw / lumNorm, bRaw / lumNorm)
-}
-
-internal const val EDITOR_FULL_SKSL = """
-    uniform shader uContent;
-    uniform shader uLut;
-    uniform shader uCurveLut;
-    uniform shader uZonesLut;
-    uniform vec2 uResolution;
-    uniform vec4 uImageBounds;
-    uniform vec3 uWbGains;
-    uniform float uExposureScale;
-    uniform float uContrast;
-    uniform float uSaturation;
-    uniform float uLookActive;
-    uniform float uLookSharpness;
-    uniform float uClarity;
-    uniform vec3 uLookWbGains;
-    uniform float uLookExpScale;
-    uniform float uLookContrast;
-    uniform float uLookHighlights;
-    uniform float uLookShadows;
-    uniform float uLookWhites;
-    uniform float uLookBlacks;
-    uniform float uDehaze;
-    uniform float uCurveActive;
-    uniform float uLookVibrance;
-    uniform float uLookSat;
-    uniform float uSplitActive;
-    uniform vec3 uSplitShadow;
-    uniform vec3 uSplitMid;
-    uniform vec3 uSplitHigh;
-    uniform float uMonoMix;
-    uniform vec3 uBwWeights;
-    uniform float uHalation;
-    uniform float uGrain;
-    uniform float uVignette;
-    uniform float uLutIntensity;
-    uniform float uSplitWipePos;
-    uniform float uChannelSwap;
-    uniform float uTargetHue;
-    uniform vec4 uHueBounds;
-    uniform vec4 uSatLumMask;
-    uniform vec2 uSatLumFeather;
-    uniform float uDeltaHue;
-    uniform float uDeltaSat;
-    uniform float uDeltaLum;
-    uniform float uColorPop;
-    uniform float uMaskPreview;
-    uniform vec3 uPointModifiers;
-    uniform float uPerceptualMode;
-    uniform vec4 uSpatialMask;
-    uniform float uSpatialMode;
-    uniform float uExtraSlotCount;
-    uniform vec4 uSlot1A;
-    uniform vec4 uSlot1B;
-    uniform vec4 uSlot1C;
-    uniform vec4 uSlot1D;
-    uniform vec4 uSlot2A;
-    uniform vec4 uSlot2B;
-    uniform vec4 uSlot2C;
-    uniform vec4 uSlot2D;
-    uniform vec4 uSlot3A;
-    uniform vec4 uSlot3B;
-    uniform vec4 uSlot3C;
-    uniform vec4 uSlot3D;
-    uniform float uPointActive;
-    uniform float uBandsActive;
-    uniform float uZonesActive;
-    uniform vec4 uBandHueA;
-    uniform vec4 uBandHueB;
-    uniform vec4 uBandHueC;
-    uniform vec4 uBandSatA;
-    uniform vec4 uBandSatB;
-    uniform vec4 uBandSatC;
-    uniform vec4 uBandLumA;
-    uniform vec4 uBandLumB;
-    uniform vec4 uBandLumC;
-
-    vec3 rgb2hsl(vec3 c) {
-        float cMin = min(min(c.r, c.g), c.b);
-        float cMax = max(max(c.r, c.g), c.b);
-        float delta = cMax - cMin;
-        float l = (cMax + cMin) * 0.5;
-        float s = 0.0;
-        float h = 0.0;
-        if (delta > 0.001) {
-            s = l < 0.5 ? delta / (cMax + cMin) : delta / (2.0 - cMax - cMin);
-            if (c.r >= cMax) {
-                h = (c.g - c.b) / delta + (c.g < c.b ? 6.0 : 0.0);
-            } else if (c.g >= cMax) {
-                h = (c.b - c.r) / delta + 2.0;
-            } else {
-                h = (c.r - c.g) / delta + 4.0;
-            }
-            h *= 60.0;
-        }
-        return vec3(h, s, l);
-    }
-
-    float hue2rgb(float p, float q, float t) {
-        if (t < 0.0) t += 1.0;
-        if (t > 1.0) t -= 1.0;
-        if (t < 0.1666667) return p + (q - p) * 6.0 * t;
-        if (t < 0.5) return q;
-        if (t < 0.6666667) return p + (q - p) * (0.6666667 - t) * 6.0;
-        return p;
-    }
-
-    vec3 hsl2rgb(vec3 hsl) {
-        float h = hsl.x / 360.0;
-        float s = hsl.y;
-        float l = hsl.z;
-        if (s <= 0.001) return vec3(l);
-        float q = l < 0.5 ? l * (1.0 + s) : l + s - l * s;
-        float p = 2.0 * l - q;
-        return vec3(
-            hue2rgb(p, q, h + 0.3333333),
-            hue2rgb(p, q, h),
-            hue2rgb(p, q, h - 0.3333333)
-        );
-    }
-
-    float applySCurve(float v, float k) {
-        float x = clamp(v, 0.0, 1.0);
-        if (x <= 0.5) {
-            return 0.5 * pow(max(2.0 * x, 0.00001), k);
-        } else {
-            return 1.0 - 0.5 * pow(max(2.0 * (1.0 - x), 0.00001), k);
-        }
-    }
-
-    vec3 getBandDelta(int idx) {
-        if (idx == 0) return vec3(uBandHueA.x, uBandSatA.x, uBandLumA.x);
-        if (idx == 1) return vec3(uBandHueA.y, uBandSatA.y, uBandLumA.y);
-        if (idx == 2) return vec3(uBandHueA.z, uBandSatA.z, uBandLumA.z);
-        if (idx == 3) return vec3(uBandHueA.w, uBandSatA.w, uBandLumA.w);
-        if (idx == 4) return vec3(uBandHueB.x, uBandSatB.x, uBandLumB.x);
-        if (idx == 5) return vec3(uBandHueB.y, uBandSatB.y, uBandLumB.y);
-        if (idx == 6) return vec3(uBandHueB.z, uBandSatB.z, uBandLumB.z);
-        if (idx == 7) return vec3(uBandHueB.w, uBandSatB.w, uBandLumB.w);
-        if (idx == 8) return vec3(uBandHueC.x, uBandSatC.x, uBandLumC.x);
-        if (idx == 9) return vec3(uBandHueC.y, uBandSatC.y, uBandLumC.y);
-        if (idx == 10) return vec3(uBandHueC.z, uBandSatC.z, uBandLumC.z);
-        return vec3(uBandHueC.w, uBandSatC.w, uBandLumC.w);
-    }
-
-    float highlightEnergy(vec3 c) {
-        float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
-        float pk = max(max(c.r, c.g), c.b);
-        return clamp((lum * 0.65 + pk * 0.35 - 0.70) / 0.30, 0.0, 1.0);
-    }
-
-    vec3 srgbToLinear3(vec3 c) {
-        vec3 v = clamp(c, 0.0, 1.0);
-        return vec3(
-            (v.r <= 0.04045) ? (v.r / 12.92) : pow((v.r + 0.055) / 1.055, 2.4),
-            (v.g <= 0.04045) ? (v.g / 12.92) : pow((v.g + 0.055) / 1.055, 2.4),
-            (v.b <= 0.04045) ? (v.b / 12.92) : pow((v.b + 0.055) / 1.055, 2.4)
-        );
-    }
-
-    vec3 linearToSrgb3(vec3 c) {
-        vec3 v = clamp(c, 0.0, 1.0);
-        return vec3(
-            (v.r <= 0.0031308) ? (v.r * 12.92) : (1.055 * pow(v.r, 1.0 / 2.4) - 0.055),
-            (v.g <= 0.0031308) ? (v.g * 12.92) : (1.055 * pow(v.g, 1.0 / 2.4) - 0.055),
-            (v.b <= 0.0031308) ? (v.b * 12.92) : (1.055 * pow(v.b, 1.0 / 2.4) - 0.055)
-        );
-    }
-
-    vec3 applyOklchShift(vec3 rgb, float sdh, float dHue, float dSat, float dLum, float effU) {
-        vec3 lin = srgbToLinear3(rgb);
-        float l = 0.4122214708 * lin.r + 0.5363325363 * lin.g + 0.0514459929 * lin.b;
-        float m = 0.2119034982 * lin.r + 0.6806995451 * lin.g + 0.1073969566 * lin.b;
-        float s = 0.0883024619 * lin.r + 0.2817188376 * lin.g + 0.6299787005 * lin.b;
-        float l_ = pow(max(l, 0.0), 0.33333333);
-        float m_ = pow(max(m, 0.0), 0.33333333);
-        float s_ = pow(max(s, 0.0), 0.33333333);
-        float L = 0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_;
-        float a = 1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_;
-        float b = 0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_;
-        float C = sqrt(a * a + b * b);
-        float hRad = atan(b, a);
-        float newHRad = hRad + (dHue - sdh * effU) * 0.0174532925;
-        float newC = clamp(C * (1.0 + dSat), 0.0, 0.37);
-        float newL = clamp(L + dLum * 0.28 * (4.0 * L * (1.0 - L)), 0.0, 1.0);
-        float na = newC * cos(newHRad);
-        float nb = newC * sin(newHRad);
-        float ol_ = newL + 0.3963377774 * na + 0.2158037573 * nb;
-        float om_ = newL - 0.1055613458 * na - 0.0638541728 * nb;
-        float os_ = newL - 0.0894841775 * na - 1.2914855480 * nb;
-        float ol = ol_ * ol_ * ol_;
-        float om = om_ * om_ * om_;
-        float os = os_ * os_ * os_;
-        vec3 outLin = vec3(
-            4.0767416621 * ol - 3.3077115913 * om + 0.2309699292 * os,
-            -1.2684380046 * ol + 2.6097574011 * om - 0.3413193965 * os,
-            -0.0041960863 * ol - 0.7034186147 * om + 1.7076147010 * os
-        );
-        return clamp(linearToSrgb3(outLin), 0.0, 1.0);
-    }
-
-    vec3 applyExtraPointSlot(vec3 rgb, vec4 sA, vec4 sB, vec4 sC, vec4 sD, float spatialW) {
-        if (abs(sA.y) < 0.01 && abs(sA.z) < 0.005 && abs(sA.w) < 0.005 && sD.w < 0.01) return rgb;
-        vec3 hsl = rgb2hsl(rgb);
-        float sdh = mod(hsl.x - sA.x + 540.0, 360.0) - 180.0;
-        float distH = abs(sdh);
-        float hW = (sdh >= 0.0) ? sB.y : sB.x;
-        float hF = max((sdh >= 0.0) ? sB.w : sB.z, 0.5);
-        float wH = 0.0;
-        if (distH <= hW) {
-            wH = 1.0;
-        } else if (distH <= hW + hF) {
-            float t = (distH - hW) / hF;
-            wH = 1.0 - t * t * (3.0 - 2.0 * t);
-        }
-        float sF = max(sD.x, 0.01);
-        float sLowT = clamp((hsl.y - sC.x) / sF, 0.0, 1.0);
-        float wSLow = (sC.x <= 0.001) ? 1.0 : (sLowT * sLowT * (3.0 - 2.0 * sLowT));
-        float sHighT = clamp((sC.y - hsl.y) / sF, 0.0, 1.0);
-        float wSHigh = (sC.y >= 0.999) ? 1.0 : (sHighT * sHighT * (3.0 - 2.0 * sHighT));
-        float lF = max(sD.y, 0.01);
-        float lLowT = clamp((hsl.z - sC.z) / lF, 0.0, 1.0);
-        float wLLow = (sC.z <= 0.001) ? 1.0 : (lLowT * lLowT * (3.0 - 2.0 * lLowT));
-        float lHighT = clamp((sC.w - hsl.z) / lF, 0.0, 1.0);
-        float wLHigh = (sC.w >= 0.999) ? 1.0 : (lHighT * lHighT * (3.0 - 2.0 * lHighT));
-        float weight = wH * (wSLow * wSHigh) * (wLLow * wLHigh);
-        float flags = sD.z;
-        float invFlag = mod(floor(flags), 2.0);
-        float skpFlag = mod(floor(flags * 0.5), 2.0);
-        float okFlag = mod(floor(flags * 0.25), 2.0);
-        if (invFlag > 0.5) weight = 1.0 - weight;
-        if (skpFlag > 0.5 && weight > 0.001) {
-            float skDH = abs(mod(hsl.x - 22.0 + 540.0, 360.0) - 180.0);
-            float skH = (skDH <= 14.0) ? 1.0 : ((skDH <= 24.0) ? (1.0 - smoothstep(14.0, 24.0, skDH)) : 0.0);
-            float skS = smoothstep(0.10, 0.22, hsl.y) * (1.0 - smoothstep(0.58, 0.76, hsl.y));
-            float skL = smoothstep(0.14, 0.28, hsl.z) * (1.0 - smoothstep(0.78, 0.90, hsl.z));
-            weight = weight * (1.0 - skH * skS * skL * 0.92);
-        }
-        weight *= spatialW;
-        if (weight <= 0.001) return rgb;
-        float effU = (invFlag > 0.5) ? 0.0 : sD.w;
-        vec3 targetRgb;
-        if (okFlag > 0.5) {
-            targetRgb = applyOklchShift(rgb, sdh, sA.y, sA.z, sA.w, effU);
-        } else {
-            float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
-            vec3 shifted = vec3(
-                mod(hsl.x + sA.y - sdh * effU + 360.0, 360.0),
-                clamp(hsl.y * (1.0 + sA.z), 0.0, 1.0),
-                clamp(hsl.z + sA.w * 0.42 * lumBell, 0.0, 1.0)
-            );
-            targetRgb = hsl2rgb(shifted);
-        }
-        return mix(rgb, targetRgb, weight);
-    }
-
-    vec4 main(vec2 fragCoord) {
-        vec4 color = uContent.eval(fragCoord);
-        vec3 origSourceRgb = color.rgb;
-        vec3 rgb = origSourceRgb;
-
-        // 0) Edge-guarded luminance-only optical unsharp mask
-        if (uLookSharpness > 0.004) {
-            vec3 cN = uContent.eval(fragCoord + vec2(0.0, -1.0)).rgb;
-            vec3 cS = uContent.eval(fragCoord + vec2(0.0,  1.0)).rgb;
-            vec3 cW = uContent.eval(fragCoord + vec2(-1.0, 0.0)).rgb;
-            vec3 cE = uContent.eval(fragCoord + vec2( 1.0, 0.0)).rgb;
-            vec3 avg = (cN + cS + cW + cE) * 0.25;
-            float lumC = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-            float lumAvg = dot(avg, vec3(0.2126, 0.7152, 0.0722));
-            float detail = lumC - lumAvg;
-            float absD = abs(detail);
-            float noiseGate = smoothstep(0.006, 0.025, absD);
-            float haloGuard = 1.0 - smoothstep(0.18, 0.45, absD);
-            float boost = detail * uLookSharpness * 1.35 * noiseGate * haloGuard;
-            rgb = clamp(rgb + vec3(boost), 0.0, 1.0);
-        }
-
-        // 0.5) Camera Raw midtone local contrast (Clarity)
-        if (abs(uClarity) > 0.004) {
-            vec3 m1 = uContent.eval(fragCoord + vec2(-4.0, -4.0)).rgb;
-            vec3 m2 = uContent.eval(fragCoord + vec2( 4.0, -4.0)).rgb;
-            vec3 m3 = uContent.eval(fragCoord + vec2(-4.0,  4.0)).rgb;
-            vec3 m4 = uContent.eval(fragCoord + vec2( 4.0,  4.0)).rgb;
-            float lumC = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-            float lumMed = dot((m1 + m2 + m3 + m4) * 0.25, vec3(0.2126, 0.7152, 0.0722));
-            float midBell = 4.0 * lumC * (1.0 - lumC);
-            float cDelta = clamp((lumC - lumMed) * uClarity * 1.15 * midBell, -0.22, 0.22);
-            rgb = clamp(rgb + vec3(cDelta), 0.0, 1.0);
-        }
-
-        // 1) White balance + exposure
-        rgb = clamp(rgb * uWbGains * uExposureScale, 0.0, 1.0);
-
-        // 2) Midpoint-anchored perceptual contrast S-curve
-        if (abs(uContrast - 1.0) > 0.005) {
-            rgb = vec3(
-                applySCurve(rgb.r, uContrast),
-                applySCurve(rgb.g, uContrast),
-                applySCurve(rgb.b, uContrast)
-            );
-        }
-
-        // 3) Global saturation
-        if (abs(uSaturation - 1.0) > 0.005) {
-            float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-            rgb = clamp(mix(vec3(luma), rgb, uSaturation), 0.0, 1.0);
-        }
-
-        // 3.5) Pro Lightroom Look Grade (WB + Soft-Shoulder + Tone Zones + Dehaze + Tone Curve + Vibrance + 3-Way Split Toning)
-        if (uLookActive > 0.5) {
-            rgb = rgb * uLookWbGains * uLookExpScale;
-            rgb = rgb / (1.0 + max(rgb - vec3(0.88), vec3(0.0)) * 0.55);
-            rgb = clamp(rgb, 0.0, 1.0);
-
-            float l = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-            float oml = 1.0 - l;
-            float shMask = oml * oml * smoothstep(0.0, 0.08, l);
-            float hiMask = l * l * (1.0 - smoothstep(0.96, 1.0, l) * 0.25);
-            float blkMask = oml * oml * oml;
-            float whtMask = l * l * l;
-            float targetL = clamp(
-                l + uLookShadows * 0.24 * shMask
-                  + uLookHighlights * 0.22 * hiMask
-                  + uLookBlacks * 0.10 * blkMask
-                  + uLookWhites * 0.12 * whtMask,
-                0.0, 1.0
-            );
-            if (abs(uLookContrast) > 0.004) {
-                float k = clamp(1.0 + uLookContrast * 0.85, 0.70, 1.55);
-                targetL = targetL <= 0.5
-                    ? 0.5 * pow(max(2.0 * targetL, 0.00001), k)
-                    : 1.0 - 0.5 * pow(max(2.0 * (1.0 - targetL), 0.00001), k);
-            }
-            float lRatio = targetL / max(l, 0.001);
-            rgb = clamp(rgb * mix(1.0, lRatio, 0.92) + vec3((targetL - l) * 0.08), 0.0, 1.0);
-
-            if (abs(uDehaze) > 0.004) {
-                if (uDehaze > 0.0) {
-                    float darkCh = min(rgb.r, min(rgb.g, rgb.b));
-                    float trans = max(1.0 - uDehaze * 0.62 * darkCh, 0.28);
-                    rgb = clamp((rgb - vec3(0.92 * (1.0 - trans))) / trans, 0.0, 1.0);
-                    float dhLum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-                    rgb = clamp(mix(vec3(dhLum), rgb, 1.0 + uDehaze * 0.22), 0.0, 1.0);
-                } else {
-                    float dhLum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-                    rgb = clamp(mix(rgb, vec3(0.88), (-uDehaze) * 0.32 * (0.4 + 0.6 * dhLum)), 0.0, 1.0);
-                }
-            }
-
-            if (uCurveActive > 0.5) {
-                float mr = uCurveLut.eval(vec2(clamp(rgb.r, 0.0, 1.0) * 255.0 + 0.5, 1.5)).r;
-                float mg = uCurveLut.eval(vec2(clamp(rgb.g, 0.0, 1.0) * 255.0 + 0.5, 1.5)).r;
-                float mb = uCurveLut.eval(vec2(clamp(rgb.b, 0.0, 1.0) * 255.0 + 0.5, 1.5)).r;
-                rgb = vec3(
-                    uCurveLut.eval(vec2(mr * 255.0 + 0.5, 0.5)).r,
-                    uCurveLut.eval(vec2(mg * 255.0 + 0.5, 0.5)).g,
-                    uCurveLut.eval(vec2(mb * 255.0 + 0.5, 0.5)).b
-                );
-            }
-
-            if (abs(uLookVibrance) > 0.004 || abs(uLookSat) > 0.004) {
-                float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-                float maxC = max(max(rgb.r, rgb.g), rgb.b);
-                float minC = min(min(rgb.r, rgb.g), rgb.b);
-                float curSat = maxC - minC;
-                float skinMask = clamp((rgb.r - rgb.g) * 3.0, 0.0, 1.0) * clamp((rgb.g - rgb.b) * 3.0, 0.0, 1.0);
-                float vibBoost = uLookVibrance * (1.0 - curSat) * (1.0 - skinMask * 0.65);
-                float satFactor = clamp(1.0 + uLookSat + vibBoost, 0.0, 2.0);
-                rgb = clamp(mix(vec3(luma), rgb, satFactor), 0.0, 1.0);
-            }
-
-            if (uSplitActive > 0.5) {
-                float ls = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-                float omls = 1.0 - ls;
-                float wSh = omls * omls * smoothstep(0.0, 0.10, ls);
-                float wHi = ls * ls * (1.0 - smoothstep(0.92, 1.0, ls) * 0.70);
-                float wMid = 4.0 * ls * omls;
-                rgb = clamp(rgb + (uSplitShadow * wSh + uSplitMid * wMid + uSplitHigh * wHi) * 0.42, 0.0, 1.0);
-            }
-        }
-
-        // 4) Infrared R<->B Channel Swap
-        if (uChannelSwap > 0.5) {
-            rgb = rgb.bgr;
-        }
-
-        // 5) 12-Band Color Histogram Mixer (skin-safe bell-curve luminance)
-        if (uBandsActive > 0.5) {
-            vec3 hsl = rgb2hsl(rgb);
-            float satClamp = clamp((hsl.y - 0.05) / 0.14, 0.0, 1.0);
-            float wS = satClamp * satClamp * (3.0 - 2.0 * satClamp);
-            float lumLow = clamp((hsl.z - 0.04) / 0.10, 0.0, 1.0);
-            float lumHigh = 1.0 - clamp((hsl.z - 0.93) / 0.06, 0.0, 1.0);
-            float mask = wS * lumLow * lumHigh;
-
-            if (mask > 0.001) {
-                float scaled = mod(max(hsl.x, 0.0), 360.0) / 30.0;
-                int idxA = int(floor(scaled));
-                if (idxA < 0) idxA = 0;
-                if (idxA >= 12) idxA = 0;
-                int idxB = idxA + 1;
-                if (idxB >= 12) idxB = 0;
-                float t = fract(scaled);
-                float s = t * t * (3.0 - 2.0 * t);
-                vec3 dA = getBandDelta(idxA);
-                vec3 dB = getBandDelta(idxB);
-                bool actA = (abs(dA.x) > 0.5 || abs(dA.y) > 0.01 || abs(dA.z) > 0.01);
-                bool actB = (abs(dB.x) > 0.5 || abs(dB.y) > 0.01 || abs(dB.z) > 0.01);
-                float wA = actA ? (1.0 - s) * mask : 0.0;
-                float wB = actB ? s * mask : 0.0;
-                float wTot = clamp(wA + wB, 0.0, 1.0);
-                if (wTot > 0.001) {
-                    float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
-                    vec3 acc = rgb * (1.0 - wTot);
-                    if (wA > 0.001) {
-                        vec3 shA = vec3(
-                            mod(hsl.x + dA.x + 360.0, 360.0),
-                            clamp(hsl.y * (1.0 + dA.y), 0.0, 1.0),
-                            clamp(hsl.z + dA.z * 0.42 * lumBell, 0.0, 1.0)
-                        );
-                        acc += hsl2rgb(shA) * wA;
-                    }
-                    if (wB > 0.001) {
-                        vec3 shB = vec3(
-                            mod(hsl.x + dB.x + 360.0, 360.0),
-                            clamp(hsl.y * (1.0 + dB.y), 0.0, 1.0),
-                            clamp(hsl.z + dB.z * 0.42 * lumBell, 0.0, 1.0)
-                        );
-                        acc += hsl2rgb(shB) * wB;
-                    }
-                    rgb = acc;
-                }
-            }
-        }
-
-        // 5b) Darktable Color Zones 360-degree Spline LUT (Hue vs Hue / Sat / Lum)
-        if (uZonesActive > 0.5) {
-            vec3 hsl = rgb2hsl(rgb);
-            float satClamp = clamp((hsl.y - 0.05) / 0.14, 0.0, 1.0);
-            float wS = satClamp * satClamp * (3.0 - 2.0 * satClamp);
-            float lumLow = clamp((hsl.z - 0.04) / 0.10, 0.0, 1.0);
-            float lumHigh = 1.0 - clamp((hsl.z - 0.93) / 0.06, 0.0, 1.0);
-            float zMask = wS * lumLow * lumHigh;
-            if (zMask > 0.001) {
-                float uPx = mod(max(hsl.x, 0.0), 360.0) / 360.0 * 256.0 + 0.5;
-                vec3 rawZ = uZonesLut.eval(vec2(uPx, 0.5)).rgb;
-                float zDH = clamp((rawZ.r * 255.0 - 127.0) / 127.0, -1.0, 1.0) * 180.0;
-                float zDS = clamp((rawZ.g * 255.0 - 127.0) / 127.0, -1.0, 1.0);
-                float zDL = clamp((rawZ.b * 255.0 - 127.0) / 127.0, -1.0, 1.0);
-                if (abs(zDH) > 0.4 || abs(zDS) > 0.008 || abs(zDL) > 0.008) {
-                    float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
-                    vec3 sh = vec3(
-                        mod(hsl.x + zDH + 360.0, 360.0),
-                        clamp(hsl.y * (1.0 + zDS), 0.0, 1.0),
-                        clamp(hsl.z + zDL * 0.42 * lumBell, 0.0, 1.0)
-                    );
-                    rgb = mix(rgb, hsl2rgb(sh), zMask);
-                }
-            }
-        }
-
-        // 6) 360-degree Point Color Pipette (4-point asymmetric Hue + S/L parametric mask + Invert/Skin/Uniformity + live mask preview)
-        if (uPointActive > 0.5) {
-            vec3 hsl = rgb2hsl(rgb);
-            float sdh = mod(hsl.x - uTargetHue + 540.0, 360.0) - 180.0;
-            float distH = abs(sdh);
-            float hW = (sdh >= 0.0) ? uHueBounds.y : uHueBounds.x;
-            float hF = max((sdh >= 0.0) ? uHueBounds.w : uHueBounds.z, 0.5);
-
-            float wH = 0.0;
-            if (distH <= hW) {
-                wH = 1.0;
-            } else if (distH <= hW + hF) {
-                float t = (distH - hW) / hF;
-                wH = 1.0 - t * t * (3.0 - 2.0 * t);
-            }
-
-            float sF = max(uSatLumFeather.x, 0.01);
-            float sLowT = clamp((hsl.y - uSatLumMask.x) / sF, 0.0, 1.0);
-            float wSLow = (uSatLumMask.x <= 0.001) ? 1.0 : (sLowT * sLowT * (3.0 - 2.0 * sLowT));
-            float sHighT = clamp((uSatLumMask.y - hsl.y) / sF, 0.0, 1.0);
-            float wSHigh = (uSatLumMask.y >= 0.999) ? 1.0 : (sHighT * sHighT * (3.0 - 2.0 * sHighT));
-            float wS = wSLow * wSHigh;
-
-            float lF = max(uSatLumFeather.y, 0.01);
-            float lLowT = clamp((hsl.z - uSatLumMask.z) / lF, 0.0, 1.0);
-            float wLLow = (uSatLumMask.z <= 0.001) ? 1.0 : (lLowT * lLowT * (3.0 - 2.0 * lLowT));
-            float lHighT = clamp((uSatLumMask.w - hsl.z) / lF, 0.0, 1.0);
-            float wLHigh = (uSatLumMask.w >= 0.999) ? 1.0 : (lHighT * lHighT * (3.0 - 2.0 * lHighT));
-            float wL = wLLow * wLHigh;
-
-            float weight = wH * wS * wL;
-            if (uPointModifiers.x > 0.5) {
-                weight = 1.0 - weight;
-            }
-            if (uPointModifiers.y > 0.5 && weight > 0.001) {
-                float skDH = abs(mod(hsl.x - 22.0 + 540.0, 360.0) - 180.0);
-                float skH = (skDH <= 14.0) ? 1.0 : ((skDH <= 24.0) ? (1.0 - smoothstep(14.0, 24.0, skDH)) : 0.0);
-                float skS = smoothstep(0.10, 0.22, hsl.y) * (1.0 - smoothstep(0.58, 0.76, hsl.y));
-                float skL = smoothstep(0.14, 0.28, hsl.z) * (1.0 - smoothstep(0.78, 0.90, hsl.z));
-                weight = weight * (1.0 - skH * skS * skL * 0.92);
-            }
-            float spatialW = 1.0;
-            if (abs(uSpatialMode) > 0.5) {
-                vec2 safeDrawS = max(uImageBounds.zw, vec2(1.0, 1.0));
-                vec2 uvS = (fragCoord - uImageBounds.xy) / safeDrawS;
-                vec2 dS = (uvS - uSpatialMask.xy) * vec2(safeDrawS.x / safeDrawS.y, 1.0);
-                float distS = length(dS);
-                spatialW = 1.0 - smoothstep(uSpatialMask.z, uSpatialMask.z + max(uSpatialMask.w, 0.01), distS);
-                if (uSpatialMode < 0.0) spatialW = 1.0 - spatialW;
-            }
-            weight *= spatialW;
-
-            vec3 origRgb = rgb;
-            if (uMaskPreview > 0.5) {
-                float mLuma = dot(origRgb, vec3(0.2126, 0.7152, 0.0722));
-                vec3 bg = vec3(mLuma * 0.32);
-                vec3 fg = mix(origRgb, vec3(0.18, 0.92, 0.82), 0.18);
-                rgb = mix(bg, fg, weight);
-            } else {
-                if (weight > 0.001 && (abs(uDeltaHue) > 0.01 || abs(uDeltaSat) > 0.005 || abs(uDeltaLum) > 0.005 || uPointModifiers.z > 0.01)) {
-                    float effU = (uPointModifiers.x > 0.5) ? 0.0 : uPointModifiers.z;
-                    vec3 targetRgb;
-                    if (uPerceptualMode > 0.5) {
-                        targetRgb = applyOklchShift(rgb, sdh, uDeltaHue, uDeltaSat, uDeltaLum, effU);
-                    } else {
-                        float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
-                        vec3 shifted = hsl;
-                        shifted.x = mod(hsl.x + uDeltaHue - sdh * effU + 360.0, 360.0);
-                        shifted.y = clamp(hsl.y * (1.0 + uDeltaSat), 0.0, 1.0);
-                        shifted.z = clamp(hsl.z + uDeltaLum * 0.42 * lumBell, 0.0, 1.0);
-                        targetRgb = hsl2rgb(shifted);
-                    }
-                    rgb = mix(rgb, targetRgb, weight);
-                }
-                if (uColorPop > 0.5) {
-                    float popLuma = dot(origRgb, vec3(0.2126, 0.7152, 0.0722));
-                    rgb = mix(vec3(popLuma), rgb, weight);
-                }
-                if (uExtraSlotCount >= 1.0) {
-                    rgb = applyExtraPointSlot(rgb, uSlot1A, uSlot1B, uSlot1C, uSlot1D, spatialW);
-                }
-                if (uExtraSlotCount >= 2.0) {
-                    rgb = applyExtraPointSlot(rgb, uSlot2A, uSlot2B, uSlot2C, uSlot2D, spatialW);
-                }
-                if (uExtraSlotCount >= 3.0) {
-                    rgb = applyExtraPointSlot(rgb, uSlot3A, uSlot3B, uSlot3C, uSlot3D, spatialW);
-                }
-            }
-        }
-
-        // 7) True Channel-Mixed Monochrome (e.g. Fujifilm Acros B&W)
-        if (uMonoMix > 0.004) {
-            float mono = clamp(dot(rgb, uBwWeights), 0.0, 1.0);
-            rgb = mix(rgb, vec3(mono), clamp(uMonoMix, 0.0, 1.0));
-        }
-
-        // 8) 3D .cube LUT trilinear lookup on 1024x32 pixel atlas
-        if (uLutIntensity > 0.004) {
-            float bScaled = clamp(rgb.b, 0.0, 1.0) * 31.0;
-            float b0 = floor(bScaled);
-            float b1 = min(b0 + 1.0, 31.0);
-            float bf = bScaled - b0;
-            float rOff = 0.5 + clamp(rgb.r, 0.0, 1.0) * 31.0;
-            float gPx = 0.5 + clamp(rgb.g, 0.0, 1.0) * 31.0;
-            vec3 lut0 = uLut.eval(vec2(b0 * 32.0 + rOff, gPx)).rgb;
-            vec3 lut1 = uLut.eval(vec2(b1 * 32.0 + rOff, gPx)).rgb;
-            rgb = mix(rgb, mix(lut0, lut1, bf), clamp(uLutIntensity, 0.0, 1.0));
-        }
-
-        // 9) Cinestill 800T / Aerochrome Optical Halation + Vignette + 35mm Film Grain
-        vec2 safeRes = max(uResolution, vec2(1.0, 1.0));
-        vec2 uv = fragCoord / safeRes;
-        if (uHalation > 0.004) {
-            float r1 = max(min(safeRes.x, safeRes.y) * 0.009, 4.0);
-            float r2 = r1 * 2.1;
-            float hSum = highlightEnergy(uContent.eval(fragCoord + vec2( r1, 0.0)).rgb)
-                       + highlightEnergy(uContent.eval(fragCoord + vec2(-r1, 0.0)).rgb)
-                       + highlightEnergy(uContent.eval(fragCoord + vec2(0.0,  r1)).rgb)
-                       + highlightEnergy(uContent.eval(fragCoord + vec2(0.0, -r1)).rgb)
-                       + highlightEnergy(uContent.eval(fragCoord + vec2( r2,  r2)).rgb)
-                       + highlightEnergy(uContent.eval(fragCoord + vec2(-r2,  r2)).rgb)
-                       + highlightEnergy(uContent.eval(fragCoord + vec2( r2, -r2)).rgb)
-                       + highlightEnergy(uContent.eval(fragCoord + vec2(-r2, -r2)).rgb);
-            float bloom = clamp((hSum * 0.125) * uHalation * 0.88, 0.0, 0.92);
-            vec3 glow = vec3(1.0, 0.25, 0.06) * bloom;
-            rgb = vec3(1.0) - (vec3(1.0) - rgb) * (vec3(1.0) - glow);
-        }
-
-        if (uVignette > 0.004) {
-            float vd = length(uv - vec2(0.5, 0.5));
-            float vig = 1.0 - smoothstep(0.26, 0.80, vd) * uVignette * 0.68;
-            rgb *= clamp(vig, 0.15, 1.0);
-        }
-
-        if (uGrain > 0.004) {
-            vec2 gCell = floor(uv * vec2(780.0, 1380.0));
-            float n1 = fract(sin(dot(gCell, vec2(12.9898, 78.233))) * 43758.5453);
-            float n2 = fract(sin(dot(gCell + vec2(3.1, 7.7), vec2(39.346, 11.135))) * 24634.6345);
-            float tri = (n1 + n2) - 1.0;
-            float gl = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
-            float hiFade = 1.0 - smoothstep(0.80, 1.0, gl) * 0.68;
-            float shFade = 0.38 + 0.62 * smoothstep(0.0, 0.12, gl);
-            rgb = clamp(rgb + vec3(tri * uGrain * 0.115 * hiFade * shFade), 0.0, 1.0);
-        }
-
-        // 10) Live Split-Screen Wipe (Before on left, After on right)
-        if (uSplitWipePos > 0.01 && uSplitWipePos < 0.99) {
-            if (uv.x < uSplitWipePos) {
-                rgb = origSourceRgb;
-            }
-            if (abs(uv.x - uSplitWipePos) * safeRes.x < 1.8) {
-                rgb = mix(rgb, vec3(0.88, 1.0, 0.98), 0.92);
-            }
-        }
-
-        return vec4(clamp(rgb, 0.0, 1.0), color.a);
-    }
-"""
-
-@Suppress("UNUSED_PARAMETER")
-internal fun updateEditorImageViewShader(
-    view: ImageView?,
-    config: PhotoEditConfig,
-    bypass: Boolean,
-    activeLut: CubeLutData? = null,
-    lutIntensity: Float = 1f,
-    splitWipePos: Float = -1f,
-    maskPreview: Boolean = false,
-    maskPreviewSlotIndex: Int = 0,
-    onBackdropRenderEffectUpdated: ((RenderEffect?) -> Unit)? = null
-) {
-    if (view == null) return
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-        try {
-            val hasLut = activeLut != null && lutIntensity > 0.004f
-            val hasWipe = splitWipePos in 0.01f..0.99f
-            val activeMaskSlot = if (maskPreview) MultiSlotColorHelper.getSlot(config.targetedColor, maskPreviewSlotIndex) else config.targetedColor
-            val activeMaskPreview = !bypass && activeMaskSlot.isActive && maskPreview
-            if (bypass || (!config.hasAnyEdit && !hasLut && !hasWipe && !activeMaskPreview)) {
-                view.setRenderEffect(null)
-                onBackdropRenderEffectUpdated?.invoke(null)
-                return
-            }
-            val shader = RuntimeShader(EDITOR_FULL_SKSL)
-            shader.setInputShader("uLut", CubeLutEngine.createAgslLutShader(if (hasLut) activeLut else null))
-            val lg = config.lookGrade
-            val hasLook = lg.isActive
-            val hasCurve = hasLook && lg.toneCurve.isModified
-            val hasBandMod = config.colorBands.hasBandModification
-            val hasZones = config.colorBands.colorZones.isModified
-            shader.setInputShader(
-                "uCurveLut",
-                if (hasCurve) CurveTextureCache.createAgslCurveShader(lg.toneCurve)
-                else CurveTextureCache.DUMMY_CURVE_SHADER
-            )
-            shader.setInputShader(
-                "uZonesLut",
-                if (hasZones) ColorZonesTextureCache.createAgslZonesShader(config.colorBands.colorZones)
-                else ColorZonesTextureCache.DUMMY_ZONES_SHADER
-            )
-            val viewW = view.width.coerceAtLeast(1).toFloat()
-            val viewH = view.height.coerceAtLeast(1).toFloat()
-            shader.setFloatUniform("uResolution", viewW, viewH)
-            val dr = view.drawable
-            val bmpW = (dr?.intrinsicWidth ?: 0).toFloat()
-            val bmpH = (dr?.intrinsicHeight ?: 0).toFloat()
-            if (bmpW > 0f && bmpH > 0f) {
-                val scale = minOf(viewW / bmpW, viewH / bmpH)
-                val drawW = (bmpW * scale).coerceAtLeast(1f)
-                val drawH = (bmpH * scale).coerceAtLeast(1f)
-                val left = (viewW - drawW) * 0.5f
-                val top = (viewH - drawH) * 0.5f
-                shader.setFloatUniform("uImageBounds", left, top, drawW, drawH)
-            } else {
-                shader.setFloatUniform("uImageBounds", 0f, 0f, viewW, viewH)
-            }
-            val (rG, gG, bG) = computeEditorWbGains(config.kelvin, config.tint)
-            val evScale = 2.0f.pow(config.exposureEv)
-            val pt = config.targetedColor
-            val slot0Src = if (activeMaskPreview) activeMaskSlot else pt
-            val hasPoint = pt.hasEffect || activeMaskPreview
-            val (lWbR, lWbG, lWbB) = if (hasLook) computeLookWbGains(lg.tempShift, lg.tintShift) else Triple(1f, 1f, 1f)
-            val hasSplit = hasLook && lg.hasSplitToning
-            val (shR, shG, shB) = if (hasSplit) computeSplitWheelTint(lg.shadowHue, lg.shadowSat) else Triple(0f, 0f, 0f)
-            val (midR, midG, midB) = if (hasSplit) computeSplitWheelTint(lg.midtoneHue, lg.midtoneSat) else Triple(0f, 0f, 0f)
-            val (hiR, hiG, hiB) = if (hasSplit) computeSplitWheelTint(lg.highlightHue, lg.highlightSat) else Triple(0f, 0f, 0f)
-
-            shader.setFloatUniform("uWbGains", rG, gG, bG)
-            shader.setFloatUniform("uExposureScale", evScale)
-            shader.setFloatUniform("uContrast", config.contrast)
-            shader.setFloatUniform("uSaturation", config.saturation)
-            shader.setFloatUniform("uLookActive", if (hasLook) 1.0f else 0.0f)
-            shader.setFloatUniform("uLookSharpness", if (hasLook) lg.sharpness else 0.0f)
-            shader.setFloatUniform("uClarity", if (hasLook) lg.clarity else 0.0f)
-            shader.setFloatUniform("uLookWbGains", lWbR, lWbG, lWbB)
-            shader.setFloatUniform("uLookExpScale", if (hasLook) 2.0f.pow(lg.exposureEv) else 1.0f)
-            shader.setFloatUniform("uLookContrast", if (hasLook) lg.contrast else 0.0f)
-            shader.setFloatUniform("uLookHighlights", if (hasLook) lg.highlights else 0.0f)
-            shader.setFloatUniform("uLookShadows", if (hasLook) lg.shadows else 0.0f)
-            shader.setFloatUniform("uLookWhites", if (hasLook) lg.whites else 0.0f)
-            shader.setFloatUniform("uLookBlacks", if (hasLook) lg.blacks else 0.0f)
-            shader.setFloatUniform("uDehaze", if (hasLook) lg.dehaze else 0.0f)
-            shader.setFloatUniform("uCurveActive", if (hasCurve) 1.0f else 0.0f)
-            shader.setFloatUniform("uLookVibrance", if (hasLook) lg.vibrance else 0.0f)
-            shader.setFloatUniform("uLookSat", if (hasLook) lg.saturation else 0.0f)
-            shader.setFloatUniform("uSplitActive", if (hasSplit) 1.0f else 0.0f)
-            shader.setFloatUniform("uSplitShadow", shR, shG, shB)
-            shader.setFloatUniform("uSplitMid", midR, midG, midB)
-            shader.setFloatUniform("uSplitHigh", hiR, hiG, hiB)
-            shader.setFloatUniform("uMonoMix", if (hasLook) lg.monochromeMix else 0.0f)
-            shader.setFloatUniform("uBwWeights", lg.bwWeightR, lg.bwWeightG, lg.bwWeightB)
-            shader.setFloatUniform("uHalation", if (hasLook) lg.halation else 0.0f)
-            shader.setFloatUniform("uGrain", if (hasLook) lg.grain else 0.0f)
-            shader.setFloatUniform("uVignette", if (hasLook) lg.vignette else 0.0f)
-            shader.setFloatUniform("uLutIntensity", if (hasLut) lutIntensity.coerceIn(0f, 1f) else 0.0f)
-            shader.setFloatUniform("uSplitWipePos", splitWipePos)
-            shader.setFloatUniform("uChannelSwap", if (config.channelSwap) 1.0f else 0.0f)
-            shader.setFloatUniform("uTargetHue", slot0Src.targetHue)
-            shader.setFloatUniform(
-                "uHueBounds",
-                slot0Src.effectiveHueWidthLow,
-                slot0Src.effectiveHueWidthHigh,
-                slot0Src.effectiveHueFeatherLow,
-                slot0Src.effectiveHueFeatherHigh
-            )
-            shader.setFloatUniform("uSatLumMask", slot0Src.satMin, slot0Src.satMax, slot0Src.lumMin, slot0Src.lumMax)
-            shader.setFloatUniform("uSatLumFeather", slot0Src.satFeather, slot0Src.lumFeather)
-            shader.setFloatUniform("uDeltaHue", pt.deltaHue)
-            shader.setFloatUniform("uDeltaSat", pt.deltaSat)
-            shader.setFloatUniform("uDeltaLum", pt.deltaLum)
-            shader.setFloatUniform("uColorPop", if (pt.colorPop) 1.0f else 0.0f)
-            shader.setFloatUniform("uMaskPreview", if (activeMaskPreview) 1.0f else 0.0f)
-            shader.setFloatUniform(
-                "uPointModifiers",
-                if (slot0Src.invertMask) 1.0f else 0.0f,
-                if (slot0Src.skinProtect) 1.0f else 0.0f,
-                slot0Src.uniformity.coerceIn(0f, 1f)
-            )
-            shader.setFloatUniform("uPerceptualMode", if (pt.perceptualMode) 1.0f else 0.0f)
-            shader.setFloatUniform(
-                "uSpatialMask",
-                pt.spatialCenterX,
-                pt.spatialCenterY,
-                pt.spatialRadius,
-                pt.spatialFeather
-            )
-            shader.setFloatUniform(
-                "uSpatialMode",
-                if (!pt.spatialEnabled) 0.0f else if (pt.spatialInvert) -1.0f else 1.0f
-            )
-            val extras = pt.extraSlots
-            shader.setFloatUniform("uExtraSlotCount", extras.size.coerceAtMost(3).toFloat())
-            fun bindExtraSlot(idx: Int, name: String) {
-                val s = extras.getOrNull(idx)
-                if (s != null && s.isActive) {
-                    shader.setFloatUniform("${name}A", s.targetHue, s.deltaHue, s.deltaSat, s.deltaLum)
-                    shader.setFloatUniform("${name}B", s.effectiveHueWidthLow, s.effectiveHueWidthHigh, s.effectiveHueFeatherLow, s.effectiveHueFeatherHigh)
-                    shader.setFloatUniform("${name}C", s.satMin, s.satMax, s.lumMin, s.lumMax)
-                    shader.setFloatUniform("${name}D", s.satFeather, s.lumFeather, MultiSlotColorHelper.packSlotFlags(s), s.uniformity.coerceIn(0f, 1f))
-                } else {
-                    shader.setFloatUniform("${name}A", 0f, 0f, 0f, 0f)
-                    shader.setFloatUniform("${name}B", 22f, 22f, 18f, 18f)
-                    shader.setFloatUniform("${name}C", 0.06f, 1f, 0.04f, 0.99f)
-                    shader.setFloatUniform("${name}D", 0.14f, 0.10f, 0f, 0f)
-                }
-            }
-            bindExtraSlot(0, "uSlot1")
-            bindExtraSlot(1, "uSlot2")
-            bindExtraSlot(2, "uSlot3")
-            shader.setFloatUniform("uPointActive", if (hasPoint) 1.0f else 0.0f)
-            shader.setFloatUniform("uBandsActive", if (hasBandMod) 1.0f else 0.0f)
-            shader.setFloatUniform("uZonesActive", if (hasZones) 1.0f else 0.0f)
-
-            val b = config.colorBands.bands
-            fun bd(idx: Int) = b.getOrElse(idx) { BandHslAdjustment() }
-            shader.setFloatUniform("uBandHueA", bd(0).deltaHue, bd(1).deltaHue, bd(2).deltaHue, bd(3).deltaHue)
-            shader.setFloatUniform("uBandHueB", bd(4).deltaHue, bd(5).deltaHue, bd(6).deltaHue, bd(7).deltaHue)
-            shader.setFloatUniform("uBandHueC", bd(8).deltaHue, bd(9).deltaHue, bd(10).deltaHue, bd(11).deltaHue)
-            shader.setFloatUniform("uBandSatA", bd(0).deltaSat, bd(1).deltaSat, bd(2).deltaSat, bd(3).deltaSat)
-            shader.setFloatUniform("uBandSatB", bd(4).deltaSat, bd(5).deltaSat, bd(6).deltaSat, bd(7).deltaSat)
-            shader.setFloatUniform("uBandSatC", bd(8).deltaSat, bd(9).deltaSat, bd(10).deltaSat, bd(11).deltaSat)
-            shader.setFloatUniform("uBandLumA", bd(0).deltaLum, bd(1).deltaLum, bd(2).deltaLum, bd(3).deltaLum)
-            shader.setFloatUniform("uBandLumB", bd(4).deltaLum, bd(5).deltaLum, bd(6).deltaLum, bd(7).deltaLum)
-            shader.setFloatUniform("uBandLumC", bd(8).deltaLum, bd(9).deltaLum, bd(10).deltaLum, bd(11).deltaLum)
-
-            val effect = RenderEffect.createRuntimeShaderEffect(shader, "uContent")
-            view.setRenderEffect(effect)
-            onBackdropRenderEffectUpdated?.invoke(effect)
-        } catch (e: Throwable) {
-            onBackdropRenderEffectUpdated?.invoke(null)
-            SpectraLog.wThrottled("agsl_editor", 10_000L, "PhotoEditor", "AGSL RenderEffect failed", e)
-        }
-    } else {
-        onBackdropRenderEffectUpdated?.invoke(null)
-    }
-}
-
-internal fun applyFullPhotoEditToBitmap(
-    source: Bitmap,
-    config: PhotoEditConfig,
-    activeLut: CubeLutData? = null,
-    lutIntensity: Float = 1f,
-    bakeDateStamp: Boolean = true,
-    maskPreview: Boolean = false,
-    maskPreviewSlotIndex: Int = 0
-): Bitmap {
-    val work = source.copy(Bitmap.Config.ARGB_8888, true)
-    val hasLut = activeLut != null && lutIntensity > 0.004f
-    val activeMaskSlot = if (maskPreview) MultiSlotColorHelper.getSlot(config.targetedColor, maskPreviewSlotIndex) else config.targetedColor
-    val activeMaskPreview = activeMaskSlot.isActive && maskPreview
-    if (!config.hasAnyEdit && !hasLut && !config.lookGrade.dateStampEnabled && !activeMaskPreview) return work
-
-    val (rG, gG, bG) = computeEditorWbGains(config.kelvin, config.tint)
-    val evScale = 2.0f.pow(config.exposureEv)
-    val rMul = rG * evScale
-    val gMul = gG * evScale
-    val bMul = bG * evScale
-    val doWbExp = abs(rMul - 1f) > 0.004f || abs(gMul - 1f) > 0.004f || abs(bMul - 1f) > 0.004f
-    val doContrast = abs(config.contrast - 1f) > 0.005f
-    val doSat = abs(config.saturation - 1f) > 0.005f
-
-    // Precompute fast 256-entry perceptual S-curve LUT for crisp export speed
-    val contrastLut = if (doContrast) {
-        IntArray(256) { idx ->
-            val x = idx / 255f
-            val y = if (x <= 0.5f) {
-                0.5f * (2f * x).coerceAtLeast(0.00001f).pow(config.contrast)
-            } else {
-                1.0f - 0.5f * (2f * (1f - x)).coerceAtLeast(0.00001f).pow(config.contrast)
-            }
-            (y * 255f).roundToInt().coerceIn(0, 255)
-        }
-    } else null
-
-    val w = work.width
-    val h = work.height
-    val stripHeight = 256.coerceAtMost(h)
-    val rowBuf = IntArray(w * stripHeight)
-
-    if (doWbExp || doContrast || doSat) {
-        var y = 0
-        while (y < h) {
-            val rows = minOf(stripHeight, h - y)
-            work.getPixels(rowBuf, 0, w, 0, y, w, rows)
-            val count = w * rows
-            for (i in 0 until count) {
-                val px = rowBuf[i]
-                val a = px and -0x1000000
-                var r = (px ushr 16) and 0xFF
-                var g = (px ushr 8) and 0xFF
-                var b = px and 0xFF
-
-                if (doWbExp) {
-                    r = (r * rMul).roundToInt().coerceIn(0, 255)
-                    g = (g * gMul).roundToInt().coerceIn(0, 255)
-                    b = (b * bMul).roundToInt().coerceIn(0, 255)
-                }
-                if (contrastLut != null) {
-                    r = contrastLut[r]
-                    g = contrastLut[g]
-                    b = contrastLut[b]
-                }
-                if (doSat) {
-                    val luma = 0.2126f * r + 0.7152f * g + 0.0722f * b
-                    r = (luma + (r - luma) * config.saturation).roundToInt().coerceIn(0, 255)
-                    g = (luma + (g - luma) * config.saturation).roundToInt().coerceIn(0, 255)
-                    b = (luma + (b - luma) * config.saturation).roundToInt().coerceIn(0, 255)
-                }
-                rowBuf[i] = a or (r shl 16) or (g shl 8) or b
-            }
-            work.setPixels(rowBuf, 0, w, 0, y, w, rows)
-            y += rows
-        }
-    }
-
-    return applyTargetedHslToBitmap(
-        bitmap = work,
-        config = config.targetedColor,
-        colorBands = config.colorBands,
-        channelSwap = config.channelSwap,
-        lookGrade = config.lookGrade,
-        activeLut = activeLut,
-        lutIntensity = lutIntensity,
-        bakeDateStamp = bakeDateStamp,
-        maskPreview = activeMaskPreview,
-        maskPreviewSlotIndex = maskPreviewSlotIndex
-    )
-}
-
-internal fun decodeUprightBitmapFromUri(context: Context, uri: Uri, maxEdge: Int): Bitmap? {
-    fun decodeAtEdge(edgeLimit: Int): Bitmap? {
-        val resolver = context.contentResolver
-        val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-        resolver.openInputStream(uri)?.use { stream ->
-            BitmapFactory.decodeStream(stream, null, bounds)
-        }
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null
-
-        var sample = 1
-        val longEdge = maxOf(bounds.outWidth, bounds.outHeight)
-        while (longEdge / (sample * 2) >= edgeLimit) {
-            sample *= 2
-        }
-
-        val decodeOpts = BitmapFactory.Options().apply {
-            inSampleSize = sample
-            inPreferredConfig = Bitmap.Config.ARGB_8888
-        }
-        var decoded: Bitmap? = null
-        return try {
-            decoded = resolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream, null, decodeOpts)
-            } ?: return null
-
-            val orientation = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-                try {
-                    resolver.openInputStream(uri)?.use { stream ->
-                        ExifInterface(stream).getAttributeInt(
-                            ExifInterface.TAG_ORIENTATION,
-                            ExifInterface.ORIENTATION_NORMAL
-                        )
-                    } ?: ExifInterface.ORIENTATION_NORMAL
-                } catch (_: Exception) {
-                    ExifInterface.ORIENTATION_NORMAL
-                }
-            } else {
-                ExifInterface.ORIENTATION_NORMAL
-            }
-
-            val matrix = Matrix()
-            when (orientation) {
-                ExifInterface.ORIENTATION_ROTATE_90 -> matrix.postRotate(90f)
-                ExifInterface.ORIENTATION_ROTATE_180 -> matrix.postRotate(180f)
-                ExifInterface.ORIENTATION_ROTATE_270 -> matrix.postRotate(270f)
-                ExifInterface.ORIENTATION_FLIP_HORIZONTAL -> matrix.postScale(-1f, 1f)
-                ExifInterface.ORIENTATION_FLIP_VERTICAL -> matrix.postScale(1f, -1f)
-                ExifInterface.ORIENTATION_TRANSPOSE -> {
-                    matrix.postRotate(90f)
-                    matrix.postScale(-1f, 1f)
-                }
-                ExifInterface.ORIENTATION_TRANSVERSE -> {
-                    matrix.postRotate(270f)
-                    matrix.postScale(-1f, 1f)
-                }
-                else -> return decoded
-            }
-            val transformed = Bitmap.createBitmap(decoded, 0, 0, decoded.width, decoded.height, matrix, true)
-            if (transformed !== decoded) decoded.recycle()
-            transformed
-        } catch (oom: OutOfMemoryError) {
-            if (decoded != null && !decoded.isRecycled) decoded.recycle()
-            throw oom
-        }
-    }
-
-    return try {
-        decodeAtEdge(maxEdge)
-    } catch (oom: OutOfMemoryError) {
-        SpectraLog.w("PhotoEditor", "Decode OOM at maxEdge=$maxEdge for $uri, retrying at half size", oom)
-        System.gc()
-        try {
-            decodeAtEdge((maxEdge / 2).coerceAtLeast(1024))
-        } catch (oom2: OutOfMemoryError) {
-            SpectraLog.e("PhotoEditor", "Decode OOM even after half-edge retry for $uri", oom2)
-            null
-        } catch (t2: Throwable) {
-            SpectraLog.e("PhotoEditor", "Decode retry failed for $uri", t2)
-            null
-        }
-    } catch (e: Throwable) {
-        SpectraLog.e("PhotoEditor", "Failed to decode URI: $uri", e)
-        null
-    }
-}
-
-private fun readShortExifCaption(context: Context, uri: Uri, peakNm: Int, w: Int, h: Int): String {
-    val parts = mutableListOf<String>()
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-        try {
-            context.contentResolver.openInputStream(uri)?.use { stream ->
-                val exif = ExifInterface(stream)
-                exif.getAttribute("FNumber")?.toDoubleOrNull()?.let { f ->
-                    if (f > 0.0) parts.add("f/${String.format(Locale.US, "%.1f", f)}")
-                }
-                exif.getAttribute("ExposureTime")?.toDoubleOrNull()?.let { exp ->
-                    if (exp > 0.0) {
-                        val s = if (exp >= 1.0) "${String.format(Locale.US, "%.1f", exp)}s"
-                        else "1/${(1.0 / exp).roundToInt().coerceAtLeast(1)}s"
-                        parts.add(s)
-                    }
-                }
-                exif.getAttribute("ISOSpeedRatings")?.trim()?.takeIf { it.isNotEmpty() }?.let { iso ->
-                    parts.add("ISO $iso")
-                }
-            }
-        } catch (_: Throwable) {}
-    }
-    if (parts.isEmpty()) {
-        parts.add("${w}×${h}")
-    }
-    parts.add("λ ${peakNm}nm")
-    return parts.joinToString("  ·  ")
-}
-
-private fun buildExportRightLabel(
-    context: Context,
-    config: PhotoEditConfig,
-    activePresetName: String?,
-    fallbackMeta: String
-): String {
-    val tc = config.targetedColor
-    return when {
-        tc.hasEffect -> {
-            val shiftedHue = normalizedHue(tc.targetHue + tc.deltaHue)
-            val hasHueShift = abs(tc.deltaHue) > 1.5f
-            val isDesat = tc.deltaSat <= -0.85f
-            when {
-                tc.colorPop && hasHueShift && !isDesat ->
-                    "${context.getString(R.string.color_pop_label)} · ${getHueName(context, shiftedHue)}"
-                tc.colorPop ->
-                    "${context.getString(R.string.color_pop_label)} · ${getHueName(context, tc.targetHue)}"
-                isDesat ->
-                    "${getHueName(context, tc.targetHue)} → ${context.getString(R.string.color_table_desaturate)}"
-                hasHueShift ->
-                    "${getHueName(context, tc.targetHue)} → ${getHueName(context, shiftedHue)}"
-                else -> fallbackMeta
-            }
-        }
-        !activePresetName.isNullOrBlank() -> activePresetName
-        else -> fallbackMeta
-    }
-}
-
-private fun drawTransformationDots(
-    canvas: AndroidCanvas,
-    tc: TargetedColorConfig,
-    rightX: Float,
-    centerY: Float,
-    radius: Float,
-    lightBackground: Boolean
-): Float {
-    if (!tc.hasEffect) return rightX
-    val hasShift = abs(tc.deltaHue) > 1.5f || tc.deltaSat <= -0.85f
-    val strokeColor = if (lightBackground) AndroidColor.rgb(220, 224, 232) else AndroidColor.argb(215, 255, 255, 255)
-    val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
-    val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        style = Paint.Style.STROKE
-        strokeWidth = (radius * 0.22f).coerceAtLeast(1.2f)
-        color = strokeColor
-    }
-
-    var cursorX = rightX
-    if (hasShift) {
-        val targetColorInt = if (tc.deltaSat <= -0.85f) {
-            AndroidColor.rgb(185, 194, 208)
-        } else {
-            val shiftedHue = normalizedHue(tc.targetHue + tc.deltaHue)
-            val lum = (0.50f + tc.deltaLum * 0.45f).coerceIn(0.24f, 0.80f)
-            hslToArgbInt(shiftedHue, 0.92f, lum)
-        }
-        cursorX -= radius
-        dotPaint.color = targetColorInt
-        canvas.drawCircle(cursorX, centerY, radius, dotPaint)
-        canvas.drawCircle(cursorX, centerY, radius, ringPaint)
-
-        // Small connector line between source and target dots
-        val gap = radius * 0.95f
-        val linePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = if (lightBackground) AndroidColor.rgb(130, 136, 148) else AndroidColor.argb(175, 255, 255, 255)
-            strokeWidth = (radius * 0.22f).coerceAtLeast(1.2f)
-            strokeCap = Paint.Cap.ROUND
-        }
-        val lineEndX = cursorX - radius - radius * 0.35f
-        val lineStartX = lineEndX - gap
-        canvas.drawLine(lineStartX, centerY, lineEndX, centerY, linePaint)
-
-        cursorX = lineStartX - radius * 0.35f - radius
-        dotPaint.color = tc.previewColorInt
-        canvas.drawCircle(cursorX, centerY, radius, dotPaint)
-        canvas.drawCircle(cursorX, centerY, radius, ringPaint)
-        cursorX -= radius + radius * 1.15f
-    } else {
-        // Color Pop on original hue: single vibrant dot with outer accent halo
-        cursorX -= radius
-        dotPaint.color = tc.previewColorInt
-        canvas.drawCircle(cursorX, centerY, radius, dotPaint)
-        canvas.drawCircle(cursorX, centerY, radius, ringPaint)
-        cursorX -= radius + radius * 1.15f
-    }
-    return cursorX
-}
-
-private fun drawCornerBadgePill(
-    canvas: AndroidCanvas,
-    text: String,
-    anchorX: Float,
-    anchorY: Float,
-    alignRight: Boolean,
-    textSizePx: Float,
-    bgColor: Int,
-    textColor: Int,
-    borderColor: Int
-) {
-    val txtPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = textColor
-        textSize = textSizePx
-        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        letterSpacing = 0.08f
-    }
-    val textW = txtPaint.measureText(text)
-    val padH = textSizePx * 0.85f
-    val padV = textSizePx * 0.44f
-    val pillW = textW + padH * 2f
-    val pillH = textSizePx + padV * 2f
-    val left = if (alignRight) anchorX - pillW else anchorX
-    val rect = RectF(left, anchorY, left + pillW, anchorY + pillH)
-    val corner = pillH * 0.5f
-
-    val bgPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = bgColor
-        style = Paint.Style.FILL
-    }
-    val strokePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = borderColor
-        style = Paint.Style.STROKE
-        strokeWidth = (textSizePx * 0.08f).coerceAtLeast(1.2f)
-    }
-    canvas.drawRoundRect(rect, corner, corner, bgPaint)
-    canvas.drawRoundRect(rect, corner, corner, strokePaint)
-
-    val fm = txtPaint.fontMetrics
-    val textY = rect.centerY() - (fm.ascent + fm.descent) * 0.5f
-    canvas.drawText(text, rect.left + padH, textY, txtPaint)
-}
-
-private fun drawBitmapRounded(
-    canvas: AndroidCanvas,
-    bmp: Bitmap,
-    dst: RectF,
-    cornerRadius: Float,
-    borderColor: Int
-) {
-    val path = Path().apply { addRoundRect(dst, cornerRadius, cornerRadius, Path.Direction.CW) }
-    val saveCount = canvas.save()
-    canvas.clipPath(path)
-    val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-    canvas.drawBitmap(bmp, null, dst, bmpPaint)
-    canvas.restoreToCount(saveCount)
-
-    val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = borderColor
-        style = Paint.Style.STROKE
-        strokeWidth = (cornerRadius * 0.07f).coerceIn(1.2f, 3.0f)
-    }
-    canvas.drawRoundRect(dst, cornerRadius, cornerRadius, borderPaint)
-}
-
-private fun applyGalleryFilmFrame(
-    source: Bitmap,
-    metaRight: String,
-    lookLabel: String? = null,
-    targetedColor: TargetedColorConfig = TargetedColorConfig()
-): Bitmap {
-    val shortEdge = minOf(source.width, source.height).coerceAtLeast(100)
-    val padSide = (shortEdge * 0.036f).roundToInt().coerceAtLeast(14)
-    val padBottom = (shortEdge * 0.118f).roundToInt().coerceAtLeast(44)
-    val outW = source.width + padSide * 2
-    val outH = source.height + padSide + padBottom
-    val framed = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-    val canvas = AndroidCanvas(framed)
-    canvas.drawColor(AndroidColor.rgb(248, 248, 246))
-
-    // Subtle crisp inner hairline around photo
-    val photoRect = RectF(
-        padSide.toFloat(),
-        padSide.toFloat(),
-        (padSide + source.width).toFloat(),
-        (padSide + source.height).toFloat()
-    )
-    canvas.drawBitmap(source, null, photoRect, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
-    val hairlinePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.argb(26, 15, 23, 42)
-        style = Paint.Style.STROKE
-        strokeWidth = (shortEdge * 0.0018f).coerceAtLeast(1f)
-    }
-    canvas.drawRect(photoRect, hairlinePaint)
-
-    val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.rgb(22, 24, 30)
-        textSize = (padBottom * 0.27f).coerceIn(12f, 66f)
-        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        letterSpacing = 0.16f
-    }
-    val subPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.rgb(92, 99, 112)
-        textSize = (padBottom * 0.20f).coerceIn(10f, 48f)
-        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.NORMAL)
-    }
-    val metaPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.rgb(108, 114, 126)
-        textSize = (padBottom * 0.19f).coerceIn(9.5f, 46f)
-        typeface = Typeface.MONOSPACE
-        textAlign = Paint.Align.RIGHT
-    }
-
-    val footerCenterY = (source.height + padSide) + padBottom * 0.52f
-    val fmBrand = brandPaint.fontMetrics
-    val brandY = footerCenterY - (fmBrand.ascent + fmBrand.descent) * 0.5f
-    canvas.drawText("SPECTRAS", padSide.toFloat(), brandY, brandPaint)
-
-    val brandWidth = brandPaint.measureText("SPECTRAS")
-    if (!lookLabel.isNullOrBlank()) {
-        val fmSub = subPaint.fontMetrics
-        val subY = footerCenterY - (fmSub.ascent + fmSub.descent) * 0.5f
-        canvas.drawText("  ·  $lookLabel", padSide + brandWidth, subY, subPaint)
-    }
-
-    val fmMeta = metaPaint.fontMetrics
-    val metaY = footerCenterY - (fmMeta.ascent + fmMeta.descent) * 0.5f
-    val rightEdge = (outW - padSide).toFloat()
-    val dotRadius = (padBottom * 0.11f).coerceIn(5f, 20f)
-    if (targetedColor.hasEffect) {
-        val metaW = metaPaint.measureText(metaRight)
-        canvas.drawText(metaRight, rightEdge, metaY, metaPaint)
-        val dotAnchor = rightEdge - metaW - dotRadius * 1.5f
-        if (dotAnchor > padSide + brandWidth + dotRadius * 4f) {
-            drawTransformationDots(canvas, targetedColor, dotAnchor, footerCenterY, dotRadius, lightBackground = true)
-        }
-    } else {
-        canvas.drawText(metaRight, rightEdge, metaY, metaPaint)
-    }
-    return framed
-}
-
-private fun applyBeforeAfterSplitCard(
-    original: Bitmap,
-    graded: Bitmap,
-    beforeLabel: String,
-    afterLabel: String,
-    rightCaption: String,
-    targetedColor: TargetedColorConfig
-): Bitmap {
-    val w = graded.width
-    val h = graded.height
-    val shortEdge = minOf(w, h).coerceAtLeast(100)
-    val pad = (shortEdge * 0.026f).roundToInt().coerceAtLeast(10)
-    val footerH = (shortEdge * 0.105f).roundToInt().coerceAtLeast(40)
-    val outW = w + pad * 2
-    val outH = h + pad + footerH
-    val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-    val canvas = AndroidCanvas(out)
-    canvas.drawColor(AndroidColor.rgb(11, 14, 20))
-
-    val photoRect = RectF(pad.toFloat(), pad.toFloat(), (pad + w).toFloat(), (pad + h).toFloat())
-    val cornerR = (shortEdge * 0.024f).coerceIn(8f, 38f)
-    val splitX = photoRect.centerX()
-    val clipPath = Path().apply { addRoundRect(photoRect, cornerR, cornerR, Path.Direction.CW) }
-    val bmpPaint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
-
-    // Left 50%: Original
-    val saveL = canvas.save()
-    canvas.clipPath(clipPath)
-    canvas.clipRect(photoRect.left, photoRect.top, splitX, photoRect.bottom)
-    canvas.drawBitmap(original, null, photoRect, bmpPaint)
-    canvas.restoreToCount(saveL)
-
-    // Right 50%: SpectraS Graded
-    val saveR = canvas.save()
-    canvas.clipPath(clipPath)
-    canvas.clipRect(splitX, photoRect.top, photoRect.right, photoRect.bottom)
-    canvas.drawBitmap(graded, null, photoRect, bmpPaint)
-    canvas.restoreToCount(saveR)
-
-    // Subtle outer border around photo
-    val frameBorder = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.argb(60, 255, 255, 255)
-        style = Paint.Style.STROKE
-        strokeWidth = (shortEdge * 0.002f).coerceIn(1.2f, 3.0f)
-    }
-    canvas.drawRoundRect(photoRect, cornerR, cornerR, frameBorder)
-
-    // Crisp center split line + handle badge
-    val lineStroke = (shortEdge * 0.0038f).coerceIn(2f, 6f)
-    val shadowLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.argb(125, 0, 0, 0)
-        strokeWidth = lineStroke * 2.1f
-    }
-    val whiteLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.WHITE
-        strokeWidth = lineStroke
-    }
-    canvas.drawLine(splitX, photoRect.top, splitX, photoRect.bottom, shadowLine)
-    canvas.drawLine(splitX, photoRect.top, splitX, photoRect.bottom, whiteLine)
-
-    val handleR = (shortEdge * 0.029f).coerceIn(12f, 44f)
-    val handleCy = photoRect.centerY()
-    canvas.drawCircle(
-        splitX,
-        handleCy,
-        handleR,
-        Paint(Paint.ANTI_ALIAS_FLAG).apply { color = AndroidColor.argb(210, 11, 14, 20) }
-    )
-    canvas.drawCircle(
-        splitX,
-        handleCy,
-        handleR,
-        Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = AndroidColor.WHITE
-            style = Paint.Style.STROKE
-            strokeWidth = (lineStroke * 0.85f).coerceAtLeast(1.8f)
-        }
-    )
-    val chevronPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.WHITE
-        style = Paint.Style.STROKE
-        strokeWidth = (handleR * 0.14f).coerceAtLeast(1.8f)
-        strokeCap = Paint.Cap.ROUND
-        strokeJoin = Paint.Join.ROUND
-    }
-    val ch = handleR * 0.28f
-    val co = handleR * 0.24f
-    val leftArrow = Path().apply {
-        moveTo(splitX - co, handleCy - ch)
-        lineTo(splitX - co - ch * 0.85f, handleCy)
-        lineTo(splitX - co, handleCy + ch)
-    }
-    val rightArrow = Path().apply {
-        moveTo(splitX + co, handleCy - ch)
-        lineTo(splitX + co + ch * 0.85f, handleCy)
-        lineTo(splitX + co, handleCy + ch)
-    }
-    canvas.drawPath(leftArrow, chevronPaint)
-    canvas.drawPath(rightArrow, chevronPaint)
-
-    // BEFORE & AFTER corner pills
-    val badgeInset = (shortEdge * 0.026f).coerceIn(10f, 38f)
-    val badgeTextSize = (shortEdge * 0.026f).coerceIn(11f, 36f)
-    drawCornerBadgePill(
-        canvas = canvas,
-        text = beforeLabel.uppercase(Locale.getDefault()),
-        anchorX = photoRect.left + badgeInset,
-        anchorY = photoRect.top + badgeInset,
-        alignRight = false,
-        textSizePx = badgeTextSize,
-        bgColor = AndroidColor.argb(185, 8, 11, 17),
-        textColor = AndroidColor.rgb(226, 232, 240),
-        borderColor = AndroidColor.argb(95, 255, 255, 255)
-    )
-    drawCornerBadgePill(
-        canvas = canvas,
-        text = afterLabel.uppercase(Locale.getDefault()),
-        anchorX = photoRect.right - badgeInset,
-        anchorY = photoRect.top + badgeInset,
-        alignRight = true,
-        textSizePx = badgeTextSize,
-        bgColor = AndroidColor.argb(225, 45, 212, 191),
-        textColor = AndroidColor.rgb(7, 14, 18),
-        borderColor = AndroidColor.argb(220, 255, 255, 255)
-    )
-
-    // Footer bar: SPECTRAS + Color Swap dots / Caption
-    val footerCy = photoRect.bottom + footerH * 0.52f
-    val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.WHITE
-        textSize = (footerH * 0.29f).coerceIn(12f, 54f)
-        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        letterSpacing = 0.15f
-    }
-    val fmBrand = brandPaint.fontMetrics
-    canvas.drawText("SPECTRAS", pad.toFloat(), footerCy - (fmBrand.ascent + fmBrand.descent) * 0.5f, brandPaint)
-
-    val capPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.rgb(190, 204, 222)
-        textSize = (footerH * 0.24f).coerceIn(10.5f, 44f)
-        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        textAlign = Paint.Align.RIGHT
-    }
-    val fmCap = capPaint.fontMetrics
-    val capRight = (outW - pad).toFloat()
-    canvas.drawText(rightCaption, capRight, footerCy - (fmCap.ascent + fmCap.descent) * 0.5f, capPaint)
-    val dotR = (footerH * 0.12f).coerceIn(5f, 18f)
-    val dotAnchor = capRight - capPaint.measureText(rightCaption) - dotR * 1.4f
-    if (targetedColor.hasEffect && dotAnchor > pad + brandPaint.measureText("SPECTRAS") + dotR * 4f) {
-        drawTransformationDots(canvas, targetedColor, dotAnchor, footerCy, dotR, lightBackground = false)
-    }
-
-    return out
-}
-
-private fun applyBeforeAfterCollageCard(
-    original: Bitmap,
-    graded: Bitmap,
-    beforeLabel: String,
-    afterLabel: String,
-    rightCaption: String,
-    targetedColor: TargetedColorConfig
-): Bitmap {
-    val w = graded.width
-    val h = graded.height
-    val stackVertical = w > h * 1.15f
-    val shortEdge = minOf(w, h).coerceAtLeast(100)
-    val pad = (shortEdge * 0.032f).roundToInt().coerceAtLeast(10)
-    val gap = (shortEdge * 0.024f).roundToInt().coerceAtLeast(8)
-    val footerH = (shortEdge * 0.115f).roundToInt().coerceAtLeast(42)
-
-    val outW = if (stackVertical) w + pad * 2 else w * 2 + pad * 2 + gap
-    val outH = if (stackVertical) h * 2 + pad + gap + footerH else h + pad + footerH
-    val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
-    val canvas = AndroidCanvas(out)
-    canvas.drawColor(AndroidColor.rgb(11, 14, 20))
-
-    val rectBefore = RectF(pad.toFloat(), pad.toFloat(), (pad + w).toFloat(), (pad + h).toFloat())
-    val rectAfter = if (stackVertical) {
-        RectF(pad.toFloat(), (pad + h + gap).toFloat(), (pad + w).toFloat(), (pad + h * 2 + gap).toFloat())
-    } else {
-        RectF((pad + w + gap).toFloat(), pad.toFloat(), (pad + w * 2 + gap).toFloat(), (pad + h).toFloat())
-    }
-    val cornerR = (shortEdge * 0.026f).coerceIn(8f, 36f)
-    val borderColor = AndroidColor.argb(55, 255, 255, 255)
-    drawBitmapRounded(canvas, original, rectBefore, cornerR, borderColor)
-    drawBitmapRounded(canvas, graded, rectAfter, cornerR, AndroidColor.argb(120, 45, 212, 191))
-
-    val badgeInset = (shortEdge * 0.026f).coerceIn(8f, 34f)
-    val badgeTextSize = (shortEdge * 0.030f).coerceIn(10f, 34f)
-    drawCornerBadgePill(
-        canvas = canvas,
-        text = beforeLabel.uppercase(Locale.getDefault()),
-        anchorX = rectBefore.left + badgeInset,
-        anchorY = rectBefore.top + badgeInset,
-        alignRight = false,
-        textSizePx = badgeTextSize,
-        bgColor = AndroidColor.argb(190, 8, 11, 17),
-        textColor = AndroidColor.rgb(226, 232, 240),
-        borderColor = AndroidColor.argb(95, 255, 255, 255)
-    )
-    drawCornerBadgePill(
-        canvas = canvas,
-        text = afterLabel.uppercase(Locale.getDefault()),
-        anchorX = rectAfter.left + badgeInset,
-        anchorY = rectAfter.top + badgeInset,
-        alignRight = false,
-        textSizePx = badgeTextSize,
-        bgColor = AndroidColor.argb(230, 45, 212, 191),
-        textColor = AndroidColor.rgb(7, 14, 18),
-        borderColor = AndroidColor.argb(220, 255, 255, 255)
-    )
-
-    // Footer bar
-    val footerTop = rectAfter.bottom
-    val footerCy = footerTop + footerH * 0.52f
-    val brandPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.WHITE
-        textSize = (footerH * 0.30f).coerceIn(12f, 56f)
-        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        letterSpacing = 0.16f
-    }
-    val fmBrand = brandPaint.fontMetrics
-    canvas.drawText("SPECTRAS", pad.toFloat(), footerCy - (fmBrand.ascent + fmBrand.descent) * 0.5f, brandPaint)
-
-    val capPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-        color = AndroidColor.rgb(190, 204, 222)
-        textSize = (footerH * 0.25f).coerceIn(10.5f, 46f)
-        typeface = Typeface.create(Typeface.SANS_SERIF, Typeface.BOLD)
-        textAlign = Paint.Align.RIGHT
-    }
-    val fmCap = capPaint.fontMetrics
-    val capRight = (outW - pad).toFloat()
-    canvas.drawText(rightCaption, capRight, footerCy - (fmCap.ascent + fmCap.descent) * 0.5f, capPaint)
-    val dotR = (footerH * 0.12f).coerceIn(5f, 18f)
-    val dotAnchor = capRight - capPaint.measureText(rightCaption) - dotR * 1.4f
-    if (targetedColor.hasEffect && dotAnchor > pad + brandPaint.measureText("SPECTRAS") + dotR * 4f) {
-        drawTransformationDots(canvas, targetedColor, dotAnchor, footerCy, dotR, lightBackground = false)
-    }
-
-    return out
-}
-
-internal fun buildExportStyleBitmap(
-    context: Context,
-    original: Bitmap,
-    graded: Bitmap,
-    style: ExportLayoutStyle,
-    config: PhotoEditConfig,
-    activePresetName: String?,
-    metaCaption: String
-): Bitmap {
-    val beforeLabel = context.getString(R.string.export_badge_before)
-    val afterLabel = context.getString(R.string.export_badge_after)
-    val rightLabel = buildExportRightLabel(context, config, activePresetName, metaCaption)
-    return when (style) {
-        ExportLayoutStyle.ORIGINAL -> graded
-        ExportLayoutStyle.FILM_FRAME -> applyGalleryFilmFrame(
-            source = graded,
-            metaRight = metaCaption,
-            lookLabel = if (config.targetedColor.hasEffect) rightLabel else activePresetName,
-            targetedColor = config.targetedColor
-        )
-        ExportLayoutStyle.BEFORE_AFTER -> applyBeforeAfterSplitCard(
-            original = original,
-            graded = graded,
-            beforeLabel = beforeLabel,
-            afterLabel = afterLabel,
-            rightCaption = rightLabel,
-            targetedColor = config.targetedColor
-        )
-        ExportLayoutStyle.SIDE_BY_SIDE -> applyBeforeAfterCollageCard(
-            original = original,
-            graded = graded,
-            beforeLabel = beforeLabel,
-            afterLabel = afterLabel,
-            rightCaption = rightLabel,
-            targetedColor = config.targetedColor
-        )
-        ExportLayoutStyle.QR_RECIPE_CARD -> PresetQrRecipeEngine.renderQrRecipeCardBitmap(
-            context = context,
-            gradedPhoto = graded,
-            preset = CameraPreset(
-                name = activePresetName ?: "SpectraS",
-                kelvin = config.kelvin,
-                tint = config.tint,
-                contrast = config.contrast,
-                saturation = config.saturation,
-                channelSwap = config.channelSwap,
-                colorBands = config.colorBands,
-                lookGrade = config.lookGrade,
-                targetedColor = config.targetedColor
-            ),
-            metaCaption = metaCaption
-        )
-    }
-}
-
-private fun computePhotoSpotWb(bitmap: Bitmap, cx: Int, cy: Int): Pair<Float, Float> {
-    var sumR = 0.0
-    var sumG = 0.0
-    var sumB = 0.0
-    var count = 0
-    val radius = 10
-    val x0 = (cx - radius).coerceIn(0, bitmap.width - 1)
-    val x1 = (cx + radius).coerceIn(0, bitmap.width - 1)
-    val y0 = (cy - radius).coerceIn(0, bitmap.height - 1)
-    val y1 = (cy + radius).coerceIn(0, bitmap.height - 1)
-    for (y in y0..y1) {
-        for (x in x0..x1) {
-            val c = bitmap[x, y]
-            sumR += AndroidColor.red(c)
-            sumG += AndroidColor.green(c)
-            sumB += AndroidColor.blue(c)
-            count++
-        }
-    }
-    if (count == 0) return 5500f to 0f
-    val mr = (sumR / count).toFloat().coerceAtLeast(8f)
-    val mg = (sumG / count).toFloat().coerceAtLeast(8f)
-    val mb = (sumB / count).toFloat().coerceAtLeast(8f)
-
-    // Solve temp such that mr*(1 + 0.42*temp) ~= mb*(1 - 0.42*temp)
-    val temp = (((mb - mr) / (mr + mb).coerceAtLeast(1f)) / 0.42f).coerceIn(-0.85f, 0.95f)
-    val kelvin = (5500f + temp * 4500f).coerceIn(1500f, 10000f)
-
-    val rbAvg = (mr * (1f + temp * 0.42f) + mb * (1f - temp * 0.42f)) * 0.5f
-    val tintRatio = ((mg - rbAvg) / (mg + rbAvg).coerceAtLeast(1f)) / 0.30f
-    val tint = (tintRatio * 100f).coerceIn(-100f, 100f)
-    return kelvin to tint
-}
-
-private fun computePhotoAutoWb(bitmap: Bitmap): Pair<Float, Float> {
-    var sumR = 0.0
-    var sumG = 0.0
-    var sumB = 0.0
-    var count = 0
-    val stepX = maxOf(1, bitmap.width / 32)
-    val stepY = maxOf(1, bitmap.height / 32)
-    var y = 0
-    while (y < bitmap.height) {
-        var x = 0
-        while (x < bitmap.width) {
-            val c = bitmap[x, y]
-            val r = AndroidColor.red(c)
-            val g = AndroidColor.green(c)
-            val b = AndroidColor.blue(c)
-            val luma = 0.299f * r + 0.587f * g + 0.114f * b
-            if (luma in 35f..235f) {
-                sumR += r
-                sumG += g
-                sumB += b
-                count++
-            }
-            x += stepX
-        }
-        y += stepY
-    }
-    if (count == 0) return 5500f to 0f
-    val mr = (sumR / count).toFloat().coerceAtLeast(8f)
-    val mg = (sumG / count).toFloat().coerceAtLeast(8f)
-    val mb = (sumB / count).toFloat().coerceAtLeast(8f)
-    val temp = ((((mb - mr) / (mr + mb).coerceAtLeast(1f)) / 0.42f) * 0.72f).coerceIn(-0.65f, 0.65f)
-    val kelvin = (5500f + temp * 4500f).coerceIn(2200f, 9200f)
-    val rbAvg = (mr * (1f + temp * 0.42f) + mb * (1f - temp * 0.42f)) * 0.5f
-    val tint = ((((mg - rbAvg) / (mg + rbAvg).coerceAtLeast(1f)) / 0.30f) * 70f).coerceIn(-60f, 60f)
-    return kelvin to tint
-}
-
-private fun computePhotoAutoContrast(bitmap: Bitmap): Float {
-    val hist = IntArray(256)
-    var total = 0
-    val stepX = maxOf(1, bitmap.width / 36)
-    val stepY = maxOf(1, bitmap.height / 36)
-    var y = 0
-    while (y < bitmap.height) {
-        var x = 0
-        while (x < bitmap.width) {
-            val c = bitmap[x, y]
-            val luma = (0.299f * AndroidColor.red(c) + 0.587f * AndroidColor.green(c) + 0.114f * AndroidColor.blue(c)).roundToInt()
-            hist[luma.coerceIn(0, 255)]++
-            total++
-            x += stepX
-        }
-        y += stepY
-    }
-    if (total == 0) return 1.0f
-    val lowCut = (total * 0.008f).roundToInt()
-    val highCut = (total * 0.992f).roundToInt()
-    var acc = 0
-    var pLow = 0
-    var pHigh = 255
-    for (i in 0 until 256) {
-        acc += hist[i]
-        if (acc >= lowCut && pLow == 0) pLow = i
-        if (acc >= highCut) {
-            pHigh = i
-            break
-        }
-    }
-    val span = (pHigh - pLow).coerceAtLeast(20)
-    return when {
-        span < 110 -> 1.24f
-        span < 150 -> 1.15f
-        span < 185 -> 1.08f
-        span > 230 -> 0.95f
-        else -> 1.02f
-    }
-}
 
 @Composable
 internal fun PhotoEditorScreen(
@@ -1823,6 +91,7 @@ internal fun PhotoEditorScreen(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val haptic = LocalHapticFeedback.current
     val coroutineScope = rememberCoroutineScope()
     val appLocale = remember { Locale.getDefault() }
@@ -1893,6 +162,9 @@ internal fun PhotoEditorScreen(
     var editConfig by remember { mutableStateOf(restoredSession?.editConfig ?: PhotoEditConfig()) }
     var studioPrimaryMode by remember {
         mutableStateOf(if (experienceMode == ExperienceMode.COLOR_SWAP) StudioPrimaryMode.COLOR_SWAP else StudioPrimaryMode.NONE)
+    }
+    var studioColorSwapPromptPending by remember {
+        mutableStateOf(experienceMode == ExperienceMode.COLOR_SWAP)
     }
     var studioEditTool by remember { mutableStateOf(StudioEditTool.COLOR) }
     var studioFocusedSubSheet by remember { mutableStateOf(StudioFocusedSubSheet.NONE) }
@@ -2005,6 +277,34 @@ internal fun PhotoEditorScreen(
             } catch (_: Throwable) {}
             videoMediaPlayer = null
             videoGlRenderer.release()
+        }
+    }
+
+    DisposableEffect(lifecycleOwner) {
+        val observer = LifecycleEventObserver { _, event ->
+            when (event) {
+                Lifecycle.Event.ON_PAUSE -> {
+                    try {
+                        videoMediaPlayer?.let { mp ->
+                            if (mp.isPlaying) mp.pause()
+                        }
+                    } catch (_: Throwable) {}
+                }
+                Lifecycle.Event.ON_RESUME -> {
+                    if (isVideoMedia && isVideoPlaying) {
+                        try {
+                            videoMediaPlayer?.let { mp ->
+                                if (!mp.isPlaying) mp.start()
+                            }
+                        } catch (_: Throwable) {}
+                    }
+                }
+                else -> Unit
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose {
+            lifecycleOwner.lifecycle.removeObserver(observer)
         }
     }
 
@@ -2246,7 +546,9 @@ internal fun PhotoEditorScreen(
                 sourcePreviewBitmap = loaded
                 val smallW = 180
                 val smallH = (loaded.height * smallW / loaded.width.coerceAtLeast(1)).coerceIn(60, 260)
-                smallSourceBitmap = Bitmap.createScaledBitmap(loaded, smallW, smallH, true)
+                smallSourceBitmap = withContext(Dispatchers.Default) {
+                    Bitmap.createScaledBitmap(loaded, smallW, smallH, true)
+                }
                 fallbackRenderedBitmap = null
                 if (!preserveConfig) {
                     val demoCfg = PhotoEditConfig(
@@ -2277,6 +579,7 @@ internal fun PhotoEditorScreen(
                     historyVersion++
                 }
                 studioPrimaryMode = StudioPrimaryMode.COLOR_SWAP
+                studioColorSwapPromptPending = true
                 studioFocusedSubSheet = StudioFocusedSubSheet.NONE
                 isSpotWbActive = false
                 isPipetteActive = false
@@ -2357,7 +660,9 @@ internal fun PhotoEditorScreen(
                 if (thumb != null) {
                     val smallW = 180
                     val smallH = (thumb.height * smallW / thumb.width.coerceAtLeast(1)).coerceIn(60, 260)
-                    smallSourceBitmap = Bitmap.createScaledBitmap(thumb, smallW, smallH, true)
+                    smallSourceBitmap = withContext(Dispatchers.Default) {
+                        Bitmap.createScaledBitmap(thumb, smallW, smallH, true)
+                    }
                 } else {
                     smallSourceBitmap = null
                 }
@@ -2408,7 +713,9 @@ internal fun PhotoEditorScreen(
                 sourcePreviewBitmap = loaded
                 val smallW = 180
                 val smallH = (loaded.height * smallW / loaded.width.coerceAtLeast(1)).coerceIn(60, 260)
-                smallSourceBitmap = Bitmap.createScaledBitmap(loaded, smallW, smallH, true)
+                smallSourceBitmap = withContext(Dispatchers.Default) {
+                    Bitmap.createScaledBitmap(loaded, smallW, smallH, true)
+                }
                 fallbackRenderedBitmap = null
                 if (!preserveRestored) {
                     val initCfg = PhotoEditConfig()
@@ -2449,29 +756,33 @@ internal fun PhotoEditorScreen(
                 sourcePreviewBitmap = raw
                 val smallW = 180
                 val smallH = (raw.height * smallW / raw.width.coerceAtLeast(1)).coerceIn(60, 260)
-                smallSourceBitmap = Bitmap.createScaledBitmap(raw, smallW, smallH, true)
+                smallSourceBitmap = withContext(Dispatchers.Default) {
+                    Bitmap.createScaledBitmap(raw, smallW, smallH, true)
+                }
                 fallbackRenderedBitmap = null
             }
             return@LaunchedEffect
         }
-        val transformed = withContext(Dispatchers.Default) {
-            try {
+        val (transformed, smallBmp) = withContext(Dispatchers.Default) {
+            val outBmp = try {
                 applyStudioCropToBitmap(raw, cropConfig)
             } catch (_: Throwable) {
                 raw
             }
+            val smallW = 180
+            val smallH = (outBmp.height * smallW / outBmp.width.coerceAtLeast(1)).coerceIn(60, 260)
+            val scaled = Bitmap.createScaledBitmap(outBmp, smallW, smallH, true)
+            outBmp to scaled
         }
         sourcePreviewBitmap = transformed
-        val smallW = 180
-        val smallH = (transformed.height * smallW / transformed.width.coerceAtLeast(1)).coerceIn(60, 260)
-        smallSourceBitmap = Bitmap.createScaledBitmap(transformed, smallW, smallH, true)
+        smallSourceBitmap = smallBmp
         fallbackRenderedBitmap = null
     }
 
     var isMaskPreviewActive by remember { mutableStateOf(false) }
     var isFineRangeExpanded by remember { mutableStateOf(false) }
     var isStudioColorSwapProEnabled by remember { mutableStateOf(false) }
-    var activeStudioSlotIndex by remember { mutableStateOf(0) }
+    var activeStudioSlotIndex by remember { mutableIntStateOf(0) }
     var studioPipetteMode by remember { mutableStateOf(SmartPipetteMode.PICK) }
 
     LaunchedEffect(editConfig.targetedColor.isActive) {
@@ -2480,6 +791,15 @@ internal fun PhotoEditorScreen(
             isFineRangeExpanded = false
             activeStudioSlotIndex = 0
             studioPipetteMode = SmartPipetteMode.PICK
+        }
+    }
+
+    LaunchedEffect(studioPrimaryMode, currentUri) {
+        if (studioPrimaryMode == StudioPrimaryMode.COLOR_SWAP) {
+            studioColorSwapPromptPending = true
+        } else {
+            studioColorSwapPromptPending = false
+            isMaskPreviewActive = false
         }
     }
 
@@ -2492,6 +812,8 @@ internal fun PhotoEditorScreen(
         }
     }
 
+    val studioBackdropState = rememberLiveGlassBackdropState()
+
     // Real-time GPU shader on Android 13+ (API 33+)
     LaunchedEffect(editConfig, isComparingOriginal, imageViewRef, sourcePreviewBitmap, activeLut, lutIntensity, splitWipeActive, splitWipePos, isVideoMedia, isMaskPreviewActive, activeStudioSlotIndex) {
         if (!isVideoMedia && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -2503,7 +825,8 @@ internal fun PhotoEditorScreen(
                 lutIntensity = lutIntensity,
                 splitWipePos = if (splitWipeActive) splitWipePos else -1f,
                 maskPreview = isMaskPreviewActive,
-                maskPreviewSlotIndex = activeStudioSlotIndex
+                maskPreviewSlotIndex = activeStudioSlotIndex,
+                onBackdropRenderEffectUpdated = { studioBackdropState.publishPreviewEffect(it) }
             )
         }
     }
@@ -2914,7 +1237,6 @@ internal fun PhotoEditorScreen(
     }
 
     val studioScrubController = rememberSliderScrubController()
-    val studioBackdropState = rememberLiveGlassBackdropState()
     val isEffectivelyScrubbing = isAnySliderDragging || studioScrubController.isScrubbing
     val ghostChromeAlpha by animateFloatAsState(
         targetValue = if (isEffectivelyScrubbing) 0f else 1f,
@@ -2926,10 +1248,17 @@ internal fun PhotoEditorScreen(
     )
 
     val previewBmp = sourcePreviewBitmap
+    var previewHistogram by remember { mutableStateOf<Array<FloatArray>?>(null) }
     LaunchedEffect(previewBmp) {
         studioBackdropState.publishFrame(previewBmp)
+        previewHistogram = if (previewBmp != null && !previewBmp.isRecycled) {
+            withContext(Dispatchers.Default) {
+                computeBitmapHistogramRgb(previewBmp)
+            }
+        } else {
+            null
+        }
     }
-    val previewHistogram = remember(previewBmp) { computeBitmapHistogramRgb(previewBmp) }
     val allLooks = remember(savedPresets, experienceMode) {
         getAllBuiltInPresetsForMode(experienceMode) + savedPresets
     }
@@ -2994,269 +1323,91 @@ internal fun PhotoEditorScreen(
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
+
         // 1) ÜST BAR (Birebir Lightroom Android): [←]   [↶] [↷] [👁] [Paylaş] [Kaydet] [⋮]
         val topCanUndo = historyVersion >= 0 && undoStack.canUndo
         val topCanRedo = historyVersion >= 0 && undoStack.canRedo
         val canResetStudio = editConfig.hasAnyEdit || activeLut != null || cropConfig.isModified
-        val strBackCd = stringResource(R.string.cd_back)
-        val strTopUndoCd = stringResource(R.string.cd_undo)
-        val strTopRedoCd = stringResource(R.string.cd_redo)
-        val strCompareCd = stringResource(R.string.cd_compare_original)
-        val strShareCd = stringResource(R.string.editor_share_chooser)
-        val strSaveExportCd = stringResource(R.string.cd_save_export)
-        val strMoreOptionsCd = stringResource(R.string.cd_more_options)
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(52.dp)
-                .background(LiquidGlassTokens.ObsidianVoid)
-                .padding(horizontal = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            // Sol: Kameraya geri dön (←)
-            LiquidGlassIconButton(
-                onClick = { requestExitStudio() },
-                size = 38.dp,
-                contentDescription = strBackCd
-            ) {
-                LrBackIcon(tint = LiquidGlassTokens.TextPrimary, modifier = Modifier.size(19.dp))
-            }
-
-            // Sağ: Liquid Glass aksiyon kapsülleri (Geri Al · İleri Al · Karşılaştır · Paylaş · Kaydet · ⋮)
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
-            ) {
-                if (hasMedia) {
-                    LiquidGlassIconButton(
-                        onClick = {
-                            undoStack.undo()?.let { snap ->
-                                applyHistorySnapshot(snap)
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                showEditorStatus(resources.getString(R.string.status_undone))
-                            }
-                        },
-                        size = 36.dp,
-                        enabled = topCanUndo,
-                        contentDescription = strTopUndoCd
-                    ) {
-                        LrUndoIcon(
-                            tint = if (topCanUndo) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextMuted,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    LiquidGlassIconButton(
-                        onClick = {
-                            undoStack.redo()?.let { snap ->
-                                applyHistorySnapshot(snap)
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                showEditorStatus(resources.getString(R.string.status_redone))
-                            }
-                        },
-                        size = 36.dp,
-                        enabled = topCanRedo,
-                        contentDescription = strTopRedoCd
-                    ) {
-                        LrRedoIcon(
-                            tint = if (topCanRedo) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextMuted,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    // Basılı tutarak Önce/Sonra karşılaştırma
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .size(36.dp)
-                            .liquidGlassButton(
-                                cornerRadius = 50.dp,
-                                selected = isComparingOriginal,
-                                accentColor = LiquidGlassTokens.AccentCrystal,
-                                tintAlpha = if (isComparingOriginal) 0.65f else 0.16f,
-                                shape = CircleShape
-                            )
-                            .semantics(mergeDescendants = true) {
-                                role = Role.Button
-                                contentDescription = strCompareCd
-                                onClick(label = strCompareCd) {
-                                    isComparingOriginal = !isComparingOriginal
-                                    true
-                                }
-                            }
-                            .pointerInput(Unit) {
-                                detectTapGestures(
-                                    onPress = {
-                                        isComparingOriginal = true
-                                        tryAwaitRelease()
-                                        isComparingOriginal = false
-                                    }
-                                )
-                            },
-                        contentAlignment = Alignment.Center
-                    ) {
-                        CompareEyeIcon(
-                            tint = if (isComparingOriginal) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    // Paylaş
-                    LiquidGlassIconButton(
-                        onClick = {
-                            if (isVideoMedia) exportGalleryVideo(andShare = true)
-                            else exportPhoto(andShare = true)
-                        },
-                        size = 36.dp,
-                        enabled = !isSavingPhoto && !isExportingVideo && !isBatchExporting,
-                        contentDescription = strShareCd
-                    ) {
-                        ShareIcon(tint = LiquidGlassTokens.TextPrimary, modifier = Modifier.size(17.dp))
-                    }
-                    // Kaydet (Lightroom indirme ikonu)
-                    LiquidGlassIconButton(
-                        onClick = {
-                            if (isVideoMedia) exportGalleryVideo(andShare = false)
-                            else exportPhoto(andShare = false)
-                        },
-                        size = 36.dp,
-                        enabled = !isSavingPhoto && !isExportingVideo && !isBatchExporting,
-                        selected = isSavingPhoto || isExportingVideo,
-                        contentDescription = strSaveExportCd
-                    ) {
-                        if (isSavingPhoto || isExportingVideo) {
-                            CircularProgressIndicator(
-                                color = LiquidGlassTokens.AccentCrystal,
-                                strokeWidth = 2.dp,
-                                modifier = Modifier.size(16.dp)
-                            )
-                        } else {
-                            LrDownloadSaveIcon(tint = LiquidGlassTokens.TextPrimary, modifier = Modifier.size(18.dp))
-                        }
-                    }
+        StudioTopActionBar(
+            hasMedia = hasMedia,
+            isVideoMedia = isVideoMedia,
+            isComparingOriginal = isComparingOriginal,
+            isSavingPhoto = isSavingPhoto,
+            isExportingVideo = isExportingVideo,
+            isBatchExporting = isBatchExporting,
+            topCanUndo = topCanUndo,
+            topCanRedo = topCanRedo,
+            canResetStudio = canResetStudio,
+            splitWipeActive = splitWipeActive,
+            exportStyle = exportStyle,
+            editConfig = editConfig,
+            showStudioHistogram = showStudioHistogram,
+            showMoreMenu = showStudioMoreMenu,
+            strBadgeSwap = strBadgeSwap,
+            onShowMoreMenuChange = { showStudioMoreMenu = it },
+            onExitClick = { requestExitStudio() },
+            onUndoClick = {
+                undoStack.undo()?.let { snap ->
+                    applyHistorySnapshot(snap)
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    showEditorStatus(resources.getString(R.string.status_undone))
                 }
-
-                // ⋮ Daha Fazla menüsü (Fotoğraf/Video Aç · Böl · Çerçeve · Reels · Toplu · R↔B · Histogram · Galeri · Sıfırla)
-                Box {
-                    LiquidGlassIconButton(
-                        onClick = { showStudioMoreMenu = true },
-                        size = 36.dp,
-                        selected = showStudioMoreMenu,
-                        contentDescription = strMoreOptionsCd
-                    ) {
-                        LrMoreVertIcon(
-                            tint = if (showStudioMoreMenu) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
-                            modifier = Modifier.size(18.dp)
-                        )
-                    }
-                    LiquidGlassDropdownMenu(
-                        expanded = showStudioMoreMenu,
-                        onDismissRequest = { showStudioMoreMenu = false },
-                        yOffsetDp = 42.dp
-                    ) {
-                        LiquidGlassDropdownItem(
-                            text = stringResource(R.string.editor_choose_gallery),
-                            onClick = {
-                                showStudioMoreMenu = false
-                                photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            }
-                        )
-                        LiquidGlassDropdownItem(
-                            text = stringResource(R.string.editor_choose_video),
-                            onClick = {
-                                showStudioMoreMenu = false
-                                videoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
-                            }
-                        )
-                        if (hasMedia) {
-                            LiquidGlassDropdownItem(
-                                text = stringResource(R.string.split_wipe_btn),
-                                selected = splitWipeActive,
-                                onClick = {
-                                    showStudioMoreMenu = false
-                                    splitWipeActive = !splitWipeActive
-                                }
-                            )
-                            if (!isVideoMedia) {
-                                LiquidGlassDropdownItem(
-                                    text = stringResource(R.string.export_style_btn),
-                                    selected = exportStyle != ExportLayoutStyle.ORIGINAL,
-                                    onClick = {
-                                        showStudioMoreMenu = false
-                                        exportDialogIsVideo = false
-                                        showExportStyleDialog = true
-                                    }
-                                )
-                                LiquidGlassDropdownItem(
-                                    text = stringResource(R.string.reel_btn_short),
-                                    onClick = {
-                                        showStudioMoreMenu = false
-                                        exportDialogIsVideo = true
-                                        showExportStyleDialog = true
-                                    }
-                                )
-                                LiquidGlassDropdownItem(
-                                    text = stringResource(R.string.batch_btn_short),
-                                    onClick = {
-                                        showStudioMoreMenu = false
-                                        batchPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                    }
-                                )
-                            }
-                            LiquidGlassDropdownItem(
-                                text = strBadgeSwap,
-                                selected = editConfig.channelSwap,
-                                onClick = {
-                                    showStudioMoreMenu = false
-                                    val next = !editConfig.channelSwap
-                                    editConfig = editConfig.copy(channelSwap = next)
-                                    showEditorStatus(
-                                        resources.getString(
-                                            if (next) R.string.status_channel_swap_on
-                                            else R.string.status_channel_swap_off
-                                        )
-                                    )
-                                }
-                            )
-                            LiquidGlassDropdownItem(
-                                text = stringResource(R.string.lr_menu_histogram),
-                                selected = showStudioHistogram,
-                                onClick = {
-                                    showStudioMoreMenu = false
-                                    showStudioHistogram = !showStudioHistogram
-                                }
-                            )
-                            LiquidGlassDropdownItem(
-                                text = stringResource(R.string.editor_open_sys_gallery),
-                                onClick = {
-                                    showStudioMoreMenu = false
-                                    if (!openGallerySafely(context, lastExportedUri ?: currentUri)) {
-                                        showEditorStatus(resources.getString(R.string.status_gallery_open_failed))
-                                    }
-                                }
-                            )
-                            if (canResetStudio) {
-                                LiquidGlassDropdownItem(
-                                    text = stringResource(R.string.action_reset_all),
-                                    destructive = true,
-                                    onClick = {
-                                        showStudioMoreMenu = false
-                                        editConfig = PhotoEditConfig()
-                                        activeLut = null
-                                        lutIntensity = 1f
-                                        cropConfig = StudioCropConfig()
-                                        splitWipeActive = false
-                                        activePresetName = null
-                                        isSpotWbActive = false
-                                        isPipetteActive = false
-                                        hasUnsavedChanges = false
-                                        showEditorStatus(resources.getString(R.string.editor_reset_done))
-                                    }
-                                )
-                            }
-                        }
-                    }
+            },
+            onRedoClick = {
+                undoStack.redo()?.let { snap ->
+                    applyHistorySnapshot(snap)
+                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                    showEditorStatus(resources.getString(R.string.status_redone))
                 }
+            },
+            onComparingOriginalChange = { isComparingOriginal = it },
+            onExportClick = { andShare ->
+                if (isVideoMedia) exportGalleryVideo(andShare = andShare)
+                else exportPhoto(andShare = andShare)
+            },
+            onOpenPhotoClick = {
+                photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            onOpenVideoClick = {
+                videoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+            },
+            onSplitWipeToggle = { splitWipeActive = !splitWipeActive },
+            onOpenExportStyleDialog = { forVideo ->
+                exportDialogIsVideo = forVideo
+                showExportStyleDialog = true
+            },
+            onOpenBatchClick = {
+                batchPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+            },
+            onToggleChannelSwap = {
+                val next = !editConfig.channelSwap
+                editConfig = editConfig.copy(channelSwap = next)
+                showEditorStatus(
+                    resources.getString(
+                        if (next) R.string.status_channel_swap_on
+                        else R.string.status_channel_swap_off
+                    )
+                )
+            },
+            onToggleHistogram = { showStudioHistogram = !showStudioHistogram },
+            onOpenGalleryClick = {
+                if (!openGallerySafely(context, lastExportedUri ?: currentUri)) {
+                    showEditorStatus(resources.getString(R.string.status_gallery_open_failed))
+                }
+            },
+            onResetAll = {
+                editConfig = PhotoEditConfig()
+                activeLut = null
+                lutIntensity = 1f
+                cropConfig = StudioCropConfig()
+                splitWipeActive = false
+                activePresetName = null
+                isSpotWbActive = false
+                isPipetteActive = false
+                hasUnsavedChanges = false
+                showEditorStatus(resources.getString(R.string.editor_reset_done))
             }
-        }
+        )
 
         // 2) ANA TUVAL VE DÜZENLEME YERLEŞİMİ (Dar ekranda üst/alt Column, >=600dp yatayda yan yana Row)
         BoxWithConstraints(
@@ -3265,741 +1416,94 @@ internal fun PhotoEditorScreen(
                 .fillMaxWidth()
         ) {
             val isExpandedLandscape = maxWidth >= 600.dp && maxWidth > maxHeight
+
             val studioCanvasArea: @Composable (Modifier) -> Unit = { areaMod ->
-                Column(modifier = areaMod) {
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .fillMaxWidth()
-                            .background(LightroomTokens.CanvasBlack),
-                        contentAlignment = Alignment.Center
-                    ) {
-            if (!hasMedia && !isLoadingPhoto) {
-                // Boş Stüdyo başlangıç kartı (Apple Liquid Glass)
-                Column(
-                    modifier = Modifier
-                        .padding(horizontal = 24.dp)
-                        .liquidGlassPanel(
-                            cornerRadius = 26.dp,
-                            tintColor = Color(0xFF0E131D),
-                            tintAlpha = 0.88f,
-                            elevated = true
-                        )
-                        .padding(24.dp),
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .liquidGlassWell(cornerRadius = 28.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        GalleryIcon(tint = LiquidGlassTokens.TextPrimary, modifier = Modifier.size(24.dp))
+                StudioCanvasArea(
+                    modifier = areaMod,
+                    context = context,
+                    resources = resources,
+                    haptic = haptic,
+                    appLocale = appLocale,
+                    hasMedia = hasMedia,
+                    isVideoMedia = isVideoMedia,
+                    isLoadingPhoto = isLoadingPhoto,
+                    isSavingPhoto = isSavingPhoto,
+                    isComparingOriginal = isComparingOriginal,
+                    showCropDialog = showCropDialog,
+                    hasModalDialogOpen = showSavePresetDialog || showExportStyleDialog || showUnsavedExitDialog,
+                    isSpotWbActive = isSpotWbActive,
+                    isPipetteActive = isPipetteActive,
+                    splitWipeActive = splitWipeActive,
+                    splitWipePos = splitWipePos,
+                    canvasZoom = canvasZoom,
+                    canvasPan = canvasPan,
+                    cropConfig = cropConfig,
+                    editConfig = editConfig,
+                    activeLut = activeLut,
+                    lutIntensity = lutIntensity,
+                    previewBmp = previewBmp,
+                    fallbackRenderedBitmap = fallbackRenderedBitmap,
+                    imageViewRef = imageViewRef,
+                    lastCapturedUri = lastCapturedUri,
+                    currentUri = currentUri,
+                    studioVideoMeta = studioVideoMeta,
+                    videoGlRenderer = videoGlRenderer,
+                    videoMediaPlayer = videoMediaPlayer,
+                    isVideoPlaying = isVideoPlaying,
+                    isVideoMuted = isVideoMuted,
+                    videoCurrentMs = videoCurrentMs,
+                    videoTrimStartMs = videoTrimStartMs,
+                    videoTrimEndMs = videoTrimEndMs,
+                    pickedMarkerPos = pickedMarkerPos,
+                    editorPrefs = editorPrefs,
+                    liveHistogram = liveHistogram,
+                    histogramDisplayMode = histogramDisplayMode,
+                    showStudioHistogram = showStudioHistogram,
+                    statusText = statusText,
+                    studioPrimaryMode = studioPrimaryMode,
+                    studioColorSwapPromptPending = studioColorSwapPromptPending,
+                    isMaskPreviewActive = isMaskPreviewActive,
+                    activeStudioSlotIndex = activeStudioSlotIndex,
+                    studioPipetteMode = studioPipetteMode,
+                    studioBackdropState = studioBackdropState,
+                    ghostChromeAlpha = ghostChromeAlpha,
+                    strTintShort = strTintShort,
+                    strEvShort = strEvShort,
+                    strBadgeSwap = strBadgeSwap,
+                    strTapWb = strTapWb,
+                    strTapColor = strTapColor,
+                    strCancelPick = strCancelPick,
+                    strCompareBanner = strCompareBanner,
+                    onOpenPhotoClick = {
+                        photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                    },
+                    onOpenVideoClick = {
+                        videoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly))
+                    },
+                    onLoadSampleDemoPhoto = { loadSampleDemoPhoto() },
+                    onUseLastCapturedUri = { currentUri = lastCapturedUri },
+                    onCanvasZoomChange = { canvasZoom = it },
+                    onCanvasPanChange = { canvasPan = it },
+                    onEditConfigChange = { editConfig = it },
+                    onPickedMarkerPosChange = { pickedMarkerPos = it },
+                    onSpotWbActiveChange = { isSpotWbActive = it },
+                    onPipetteActiveChange = { isPipetteActive = it },
+                    onColorSwapPromptPendingChange = { studioColorSwapPromptPending = it },
+                    onPrimaryModeChange = { studioPrimaryMode = it },
+                    onFocusedSubSheetChange = { studioFocusedSubSheet = it },
+                    onShowStatus = { showEditorStatus(it) },
+                    onVideoMediaPlayerChange = { videoMediaPlayer = it },
+                    onImageViewRefChange = { imageViewRef = it },
+                    onSplitWipePosChange = { splitWipePos = it },
+                    onHistogramDisplayModeChange = { histogramDisplayMode = it },
+                    onVideoPlayingChange = { isVideoPlaying = it },
+                    onVideoMutedChange = { isVideoMuted = it },
+                    onVideoCurrentMsChange = { videoCurrentMs = it },
+                    onVideoTrimChange = { newStart, newEnd ->
+                        videoTrimStartMs = newStart
+                        videoTrimEndMs = newEnd
                     }
-                    Text(
-                        text = stringResource(R.string.editor_empty_title),
-                        color = LiquidGlassTokens.TextPrimary,
-                        fontSize = 17.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        textAlign = TextAlign.Center
-                    )
-                    Text(
-                        text = stringResource(R.string.editor_empty_subtitle),
-                        color = LiquidGlassTokens.TextSecondary,
-                        fontSize = 13.sp,
-                        textAlign = TextAlign.Center
-                    )
-                    Spacer(modifier = Modifier.height(4.dp))
-                    LiquidGlassPillButton(
-                        onClick = { photoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly)) },
-                        style = LiquidButtonStyle.SELECTED,
-                        minHeight = 46.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = stringResource(R.string.editor_choose_gallery),
-                            color = LiquidGlassTokens.TextPrimary,
-                            fontWeight = FontWeight.SemiBold,
-                            fontSize = 14.sp
-                        )
-                    }
-                    LiquidGlassPillButton(
-                        onClick = { videoPickerLauncher.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)) },
-                        style = LiquidButtonStyle.NEUTRAL,
-                        minHeight = 42.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = stringResource(R.string.editor_choose_video),
-                            color = LiquidGlassTokens.TextPrimary,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 13.sp
-                        )
-                    }
-                    LiquidGlassPillButton(
-                        onClick = { loadSampleDemoPhoto() },
-                        style = LiquidButtonStyle.NEUTRAL,
-                        minHeight = 42.dp,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(
-                            text = stringResource(R.string.editor_try_sample),
-                            color = LiquidGlassTokens.TextPrimary,
-                            fontWeight = FontWeight.Medium,
-                            fontSize = 13.sp
-                        )
-                    }
-                    if (lastCapturedUri != null) {
-                        LiquidGlassPillButton(
-                            onClick = { currentUri = lastCapturedUri },
-                            style = LiquidButtonStyle.SUBTLE,
-                            minHeight = 42.dp,
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            Text(
-                                text = stringResource(R.string.editor_use_last_shot),
-                                color = LiquidGlassTokens.TextSecondary,
-                                fontWeight = FontWeight.Medium,
-                                fontSize = 13.sp
-                            )
-                        }
-                    }
-                }
-            } else if (hasMedia) {
-                val curCanvasZoom by rememberUpdatedState(canvasZoom)
-                val curCanvasPan by rememberUpdatedState(canvasPan)
-
-                LaunchedEffect(isVideoMedia, cropConfig.isModified, splitWipeActive) {
-                    if (isVideoMedia || cropConfig.isModified || splitWipeActive) {
-                        canvasZoom = 1f
-                        canvasPan = Offset.Zero
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 4.dp, vertical = 2.dp)
-                        .onGloballyPositioned { studioBackdropState.updateBounds(it, fitCenter = !isVideoMedia) }
-                        .clipToBounds()
-                        .pointerInput(isVideoMedia, showCropDialog, splitWipeActive) {
-                            if (!isVideoMedia && !showCropDialog && !splitWipeActive) {
-                                detectTransformGestures { _, pan, zoom, _ ->
-                                    if (abs(zoom - 1f) > 0.002f || canvasZoom > 1.02f) {
-                                        val nextZoom = (canvasZoom * zoom).coerceIn(1f, 5f)
-                                        canvasZoom = nextZoom
-                                        if (nextZoom <= 1.02f) {
-                                            canvasPan = Offset.Zero
-                                        } else {
-                                            val maxPanX = size.width * (nextZoom - 1f) * 0.5f
-                                            val maxPanY = size.height * (nextZoom - 1f) * 0.5f
-                                            canvasPan = Offset(
-                                                x = (canvasPan.x + pan.x).coerceIn(-maxPanX, maxPanX),
-                                                y = (canvasPan.y + pan.y).coerceIn(-maxPanY, maxPanY)
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                        .pointerInput(isSpotWbActive, isPipetteActive, previewBmp, editConfig, studioPrimaryMode, isVideoMedia, splitWipeActive, showCropDialog) {
-                            detectTapGestures(
-                                onDoubleTap = {
-                                    if (!isVideoMedia && !splitWipeActive && !showCropDialog && !isSpotWbActive && !isPipetteActive) {
-                                        if (curCanvasZoom > 1.05f) {
-                                            canvasZoom = 1f
-                                            canvasPan = Offset.Zero
-                                        } else {
-                                            canvasZoom = 2.5f
-                                        }
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    }
-                                },
-                                onTap = { offset ->
-                                    val tapBmp = previewBmp ?: return@detectTapGestures
-                                    val autoColorPick = studioPrimaryMode == StudioPrimaryMode.COLOR_SWAP &&
-                                        !editConfig.targetedColor.isActive
-                                    if (!isSpotWbActive && !isPipetteActive && !autoColorPick) return@detectTapGestures
-                                    val viewW = size.width.toFloat().coerceAtLeast(1f)
-                                    val viewH = size.height.toFloat().coerceAtLeast(1f)
-                                    val bmpW = tapBmp.width.toFloat().coerceAtLeast(1f)
-                                    val bmpH = tapBmp.height.toFloat().coerceAtLeast(1f)
-                                    val scale = minOf(viewW / bmpW, viewH / bmpH)
-                                    val drawnW = bmpW * scale
-                                    val drawnH = bmpH * scale
-                                    val left = (viewW - drawnW) * 0.5f
-                                    val top = (viewH - drawnH) * 0.5f
-
-                                    val z = if (isVideoMedia) 1f else curCanvasZoom.coerceAtLeast(1f)
-                                    val panOff = if (isVideoMedia) Offset.Zero else curCanvasPan
-                                    val cx = viewW * 0.5f
-                                    val cy = viewH * 0.5f
-                                    val unzoomedX = (offset.x - cx - panOff.x) / z + cx
-                                    val unzoomedY = (offset.y - cy - panOff.y) / z + cy
-
-                                    val bx = ((unzoomedX - left) / scale).roundToInt().coerceIn(0, tapBmp.width - 1)
-                                    val by = ((unzoomedY - top) / scale).roundToInt().coerceAtLeast(0).coerceAtMost(tapBmp.height - 1)
-
-                                    if (isSpotWbActive) {
-                                        val (newK, newT) = computePhotoSpotWb(tapBmp, bx, by)
-                                        editConfig = editConfig.copy(kelvin = newK, tint = newT)
-                                        pickedMarkerPos = offset
-                                        isSpotWbActive = false
-                                        showEditorStatus(resources.getString(R.string.editor_spot_wb_done))
-                                    } else if (isPipetteActive || autoColorPick) {
-                                        val px = tapBmp[bx, by]
-                                        val r = AndroidColor.red(px)
-                                        val g = AndroidColor.green(px)
-                                        val b = AndroidColor.blue(px)
-                                        val sr = if (editConfig.channelSwap) b else r
-                                        val sb = if (editConfig.channelSwap) r else b
-                                        val hslSample = FloatArray(3)
-                                        rgbToHsl01(sr / 255f, g / 255f, sb / 255f, hslSample)
-                                        val previewInt = AndroidColor.rgb(sr, g, sb)
-                                        val sIdx = activeStudioSlotIndex.coerceIn(0, (MultiSlotColorHelper.slotCount(editConfig.targetedColor) - 1).coerceAtLeast(0))
-                                        val curSlot = MultiSlotColorHelper.getSlot(editConfig.targetedColor, sIdx)
-                                        val nextSlot = when {
-                                            studioPipetteMode == SmartPipetteMode.ADD && curSlot.isActive ->
-                                                SmartPipetteEngine.expandMaskToInclude(curSlot, hslSample[0], hslSample[1], hslSample[2])
-                                            studioPipetteMode == SmartPipetteMode.EXCLUDE && curSlot.isActive ->
-                                                SmartPipetteEngine.shrinkMaskToExclude(curSlot, hslSample[0], hslSample[1], hslSample[2])
-                                            else -> curSlot.copy(
-                                                targetHue = hslSample[0],
-                                                targetSat = hslSample[1],
-                                                targetLum = hslSample[2],
-                                                isActive = true,
-                                                previewColorInt = previewInt
-                                            )
-                                        }
-                                        editConfig = editConfig.copy(
-                                            targetedColor = MultiSlotColorHelper.updateSlot(editConfig.targetedColor, sIdx, nextSlot)
-                                        )
-                                        pickedMarkerPos = offset
-                                        isPipetteActive = false
-                                        studioPrimaryMode = StudioPrimaryMode.COLOR_SWAP
-                                        studioFocusedSubSheet = StudioFocusedSubSheet.NONE
-                                        showEditorStatus(resources.getString(R.string.status_color_picked, getHueName(context, hslSample[0])))
-                                    }
-                                }
-                            )
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    if (isVideoMedia) {
-                        val videoUri = currentUri
-                        val videoAspect = (
-                            (studioVideoMeta?.uprightWidth?.toFloat() ?: 9f) /
-                                (studioVideoMeta?.uprightHeight?.coerceAtLeast(1)?.toFloat() ?: 16f)
-                            ).coerceIn(0.25f, 4f)
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize(),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            key(videoUri) {
-                                AndroidView(
-                                    modifier = Modifier.aspectRatio(videoAspect),
-                                    factory = { ctx ->
-                                        TextureView(ctx).apply {
-                                            isOpaque = false
-                                            surfaceTextureListener = object : TextureView.SurfaceTextureListener {
-                                                private var attachedSurface: Surface? = null
-
-                                                override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
-                                                    videoGlRenderer.updateEditorUniforms(
-                                                        config = editConfig,
-                                                        bypass = isComparingOriginal,
-                                                        activeLut = activeLut,
-                                                        lutIntensity = lutIntensity,
-                                                        splitWipePos = if (splitWipeActive) splitWipePos else -1f
-                                                    )
-                                                    val inputSt = videoGlRenderer.getOrAttachInputSurface(st) ?: return
-                                                    val targetUri = videoUri ?: return
-                                                    try {
-                                                        videoMediaPlayer?.let { prev ->
-                                                            try { prev.stop() } catch (_: Throwable) {}
-                                                            try { prev.release() } catch (_: Throwable) {}
-                                                        }
-                                                    } catch (_: Throwable) {}
-                                                    try { attachedSurface?.release() } catch (_: Throwable) {}
-                                                    val surface = Surface(inputSt)
-                                                    attachedSurface = surface
-                                                    val mp = MediaPlayer()
-                                                    videoMediaPlayer = mp
-                                                    try {
-                                                        mp.setDataSource(ctx, targetUri)
-                                                        mp.setSurface(surface)
-                                                        mp.isLooping = true
-                                                        val vol = if (isVideoMuted) 0f else 1f
-                                                        mp.setVolume(vol, vol)
-                                                        mp.setOnPreparedListener { readyMp ->
-                                                            if (videoMediaPlayer === readyMp && isVideoPlaying) {
-                                                                try { readyMp.start() } catch (_: Throwable) {}
-                                                            }
-                                                        }
-                                                        mp.setOnErrorListener { _, what, extra ->
-                                                            SpectraLog.w("PhotoEditor", "Video preview MediaPlayer error: $what/$extra")
-                                                            true
-                                                        }
-                                                        mp.prepareAsync()
-                                                    } catch (t: Throwable) {
-                                                        SpectraLog.e("PhotoEditor", "Failed to start Video Studio preview", t)
-                                                        try { mp.release() } catch (_: Throwable) {}
-                                                        if (videoMediaPlayer === mp) videoMediaPlayer = null
-                                                    }
-                                                }
-
-                                                override fun onSurfaceTextureSizeChanged(st: SurfaceTexture, w: Int, h: Int) {}
-
-                                                override fun onSurfaceTextureDestroyed(st: SurfaceTexture): Boolean {
-                                                    try {
-                                                        videoMediaPlayer?.let { mp ->
-                                                            try { mp.stop() } catch (_: Throwable) {}
-                                                            try { mp.release() } catch (_: Throwable) {}
-                                                        }
-                                                    } catch (_: Throwable) {}
-                                                    videoMediaPlayer = null
-                                                    try { attachedSurface?.release() } catch (_: Throwable) {}
-                                                    attachedSurface = null
-                                                    videoGlRenderer.detachOutputSurface(st)
-                                                    return true
-                                                }
-
-                                                override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
-                                            }
-                                        }
-                                    }
-                                )
-                            }
-                        }
-                    } else if (previewBmp != null) {
-                        val preTiramisuSplitActive = Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU &&
-                            splitWipeActive &&
-                            !isComparingOriginal &&
-                            fallbackRenderedBitmap != null &&
-                            !fallbackRenderedBitmap!!.isRecycled
-                        val displayBmp = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && !isComparingOriginal) {
-                            fallbackRenderedBitmap ?: previewBmp
-                        } else {
-                            previewBmp
-                        }
-
-                        Box(
-                            modifier = Modifier
-                                .fillMaxSize()
-                                .graphicsLayer {
-                                    scaleX = canvasZoom
-                                    scaleY = canvasZoom
-                                    translationX = canvasPan.x
-                                    translationY = canvasPan.y
-                                }
-                        ) {
-                            if (preTiramisuSplitActive && !previewBmp.isRecycled) {
-                                Image(
-                                    bitmap = previewBmp.asImageBitmap(),
-                                    contentDescription = null,
-                                    contentScale = ContentScale.Fit,
-                                    modifier = Modifier.fillMaxSize()
-                                )
-                            }
-
-                            AndroidView(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .then(
-                                        if (preTiramisuSplitActive) {
-                                            Modifier.drawWithContent {
-                                                clipRect(left = size.width * splitWipePos.coerceIn(0.06f, 0.94f)) {
-                                                    this@drawWithContent.drawContent()
-                                                }
-                                            }
-                                        } else {
-                                            Modifier
-                                        }
-                                    ),
-                                factory = { ctx ->
-                                    ImageView(ctx).apply {
-                                        scaleType = ImageView.ScaleType.FIT_CENTER
-                                        adjustViewBounds = false
-                                        if (!displayBmp.isRecycled) setImageBitmap(displayBmp)
-                                        imageViewRef = this
-                                    }
-                                },
-                                update = { iv ->
-                                    if (imageViewRef !== iv) imageViewRef = iv
-                                    if (!displayBmp.isRecycled) iv.setImageBitmap(displayBmp)
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                        updateEditorImageViewShader(
-                                            view = iv,
-                                            config = editConfig,
-                                            bypass = isComparingOriginal,
-                                            activeLut = activeLut,
-                                            lutIntensity = lutIntensity,
-                                            splitWipePos = if (splitWipeActive) splitWipePos else -1f,
-                                            maskPreview = isMaskPreviewActive,
-                                            maskPreviewSlotIndex = activeStudioSlotIndex,
-                                            onBackdropRenderEffectUpdated = { studioBackdropState.publishPreviewEffect(it) }
-                                        )
-                                    } else {
-                                        studioBackdropState.publishPreviewEffect(null)
-                                    }
-                                },
-                                onRelease = { iv ->
-                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                        iv.setRenderEffect(null)
-                                    }
-                                    studioBackdropState.publishPreviewEffect(null)
-                                    iv.setImageBitmap(null)
-                                    if (imageViewRef === iv) imageViewRef = null
-                                }
-                            )
-                        }
-
-                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
-                            editConfig.lookGrade.dateStampEnabled &&
-                            !isComparingOriginal
-                        ) {
-                            Text(
-                                text = FilmOpticsAndDateStamp.formatRetroQuartzDate(),
-                                color = Color(0xFFFFA634),
-                                fontSize = 13.sp,
-                                fontWeight = FontWeight.ExtraBold,
-                                fontFamily = FontFamily.Monospace,
-                                modifier = Modifier
-                                    .align(Alignment.BottomEnd)
-                                    .padding(end = 14.dp, bottom = 14.dp)
-                                    .background(Color.Black.copy(alpha = 0.28f), RoundedCornerShape(4.dp))
-                                    .padding(horizontal = 5.dp, vertical = 1.dp)
-                            )
-                        }
-                    }
-
-                    if (splitWipeActive && !isComparingOriginal) {
-                        LiveSplitWipeOverlay(
-                            splitPos = splitWipePos,
-                            onSplitPosChange = { splitWipePos = it },
-                            drawDividerLineInCompose = !isVideoMedia && Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-
-                    if (editConfig.targetedColor.spatialEnabled && !isComparingOriginal && !isPipetteActive && !isSpotWbActive) {
-                        val spatialMediaW = if (isVideoMedia) {
-                            studioVideoMeta?.uprightWidth ?: previewBmp?.width ?: 1
-                        } else {
-                            previewBmp?.width ?: 1
-                        }
-                        val spatialMediaH = if (isVideoMedia) {
-                            studioVideoMeta?.uprightHeight ?: previewBmp?.height ?: 1
-                        } else {
-                            previewBmp?.height ?: 1
-                        }
-                        RadialSpatialMaskCanvasOverlay(
-                            targetedColor = editConfig.targetedColor,
-                            bitmapWidth = spatialMediaW,
-                            bitmapHeight = spatialMediaH,
-                            canvasZoom = if (isVideoMedia) 1f else canvasZoom,
-                            canvasPan = if (isVideoMedia) Offset.Zero else canvasPan,
-                            onMoveCenter = { nx, ny ->
-                                editConfig = editConfig.copy(
-                                    targetedColor = editConfig.targetedColor.copy(
-                                        spatialCenterX = nx,
-                                        spatialCenterY = ny
-                                    )
-                                )
-                            },
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    }
-
-                    // Aktif seçici kenar çerçevesi & hedef işareti
-                    Canvas(modifier = Modifier.fillMaxSize()) {
-                        val reticleAccent = if (isPipetteActive) LiquidGlassTokens.AccentCrystal else LiquidGlassTokens.IndicatorWarm
-                        if (isSpotWbActive || isPipetteActive) {
-                            drawRect(
-                                color = reticleAccent.copy(alpha = 0.85f),
-                                style = Stroke(width = 2.dp.toPx())
-                            )
-                        }
-                        pickedMarkerPos?.let { pos ->
-                            drawCircle(
-                                color = reticleAccent,
-                                radius = 20.dp.toPx(),
-                                center = pos,
-                                style = Stroke(width = 2.dp.toPx())
-                            )
-                            drawCircle(color = Color.White, radius = 3.5.dp.toPx(), center = pos)
-                        }
-                    }
-
-                    // Üst HUD: Varsayılan olarak %100 saf tuval (Histogram & telemetri ⋮ menüsünden açılır)
-                    Column(
-                        modifier = Modifier
-                            .align(Alignment.TopCenter)
-                            .fillMaxWidth()
-                            .padding(horizontal = 10.dp, vertical = 6.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(5.dp)
-                    ) {
-                        if (showStudioHistogram) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                verticalAlignment = Alignment.Top,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Row(
-                                    modifier = Modifier
-                                        .liquidGlassPanel(
-                                            cornerRadius = 50.dp,
-                                            tintColor = Color(0xFF0A0C10),
-                                            tintAlpha = 0.24f,
-                                            elevated = true
-                                        )
-                                        .padding(horizontal = 10.dp, vertical = 5.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp)
-                                ) {
-                                    Text(
-                                        text = "${editConfig.kelvin.toInt()}K · $strTintShort ${formatSigned(editConfig.tint)} · $strEvShort ${formatSignedDecimal(editConfig.exposureEv, appLocale)}",
-                                        color = LiquidGlassTokens.TextPrimary,
-                                        fontSize = 10.5.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1
-                                    )
-                                }
-
-                                LiveHistogramOverlay(
-                                    data = liveHistogram,
-                                    mode = histogramDisplayMode,
-                                    modifier = Modifier.clickable {
-                                        val nextMode = histogramDisplayMode.next()
-                                        histogramDisplayMode = nextMode
-                                        editorPrefs.edit { putString("histogram_display_mode", nextMode.prefKey) }
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    }
-                                )
-                            }
-                        }
-
-                        if (!isVideoMedia && canvasZoom > 1.05f) {
-                            LiquidGlassBannerPill(
-                                onClick = {
-                                    canvasZoom = 1f
-                                    canvasPan = Offset.Zero
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                            ) {
-                                Text(
-                                    text = "${String.format(appLocale, "%.1f", canvasZoom)}× · ${stringResource(R.string.action_reset)}",
-                                    color = LiquidGlassTokens.TextPrimary,
-                                    fontSize = 11.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.SemiBold
-                                )
-                            }
-                        }
-
-                        // Seçici aktif şeridi (Pipet / Noktasal BD)
-                        val toolPrompt = when {
-                            isSpotWbActive -> strTapWb
-                            isPipetteActive -> strTapColor
-                            else -> null
-                        }
-                        AnimatedVisibility(visible = toolPrompt != null, enter = fadeIn(tween(140)), exit = fadeOut(tween(160))) {
-                            toolPrompt?.let { prompt ->
-                                val dotColor = if (isPipetteActive) LiquidGlassTokens.AccentCrystal else LiquidGlassTokens.IndicatorWarm
-                                LiquidGlassBannerPill(
-                                    accentColor = dotColor,
-                                    leadingContent = {
-                                        Box(
-                                            modifier = Modifier
-                                                .size(6.dp)
-                                                .clip(CircleShape)
-                                                .background(dotColor)
-                                        )
-                                    },
-                                    trailingContent = {
-                                        LiquidGlassPillButton(
-                                            onClick = {
-                                                isSpotWbActive = false
-                                                isPipetteActive = false
-                                            },
-                                            selected = true,
-                                            minHeight = 26.dp,
-                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 2.dp)
-                                        ) {
-                                            Text(
-                                                text = strCancelPick,
-                                                color = LiquidGlassTokens.TextPrimary,
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.SemiBold
-                                            )
-                                        }
-                                    }
-                                ) {
-                                    Text(
-                                        text = prompt,
-                                        color = LiquidGlassTokens.TextPrimary,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Medium
-                                    )
-                                }
-                            }
-                        }
-
-                        val banner = if (isComparingOriginal) strCompareBanner else if (toolPrompt == null) statusText else null
-                        AnimatedVisibility(visible = banner != null, enter = fadeIn(tween(140)), exit = fadeOut(tween(180))) {
-                            banner?.let { msg ->
-                                LiquidGlassBannerPill(
-                                    accentColor = if (isComparingOriginal) LiquidGlassTokens.AccentCrystal else null
-                                ) {
-                                    Text(
-                                        text = msg,
-                                        color = LiquidGlassTokens.TextPrimary,
-                                        fontSize = 11.5.sp,
-                                        fontWeight = FontWeight.Medium,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                            }
-                        }
-                    }
-
-                    // Minimal Liquid Glass tuval köşe kontrolleri: yalnızca Video Oynat/Sessiz ve aktifse R↔B rozeti
-                    if (isVideoMedia || editConfig.channelSwap) {
-                        Row(
-                            modifier = Modifier
-                                .align(Alignment.BottomEnd)
-                                .alpha(ghostChromeAlpha)
-                                .padding(horizontal = 10.dp, vertical = 8.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            if (editConfig.channelSwap) {
-                                Box(
-                                    modifier = Modifier
-                                        .liquidGlassPanel(
-                                            cornerRadius = 50.dp,
-                                            tintColor = Color(0xFF0A0C10),
-                                            tintAlpha = 0.14f,
-                                            elevated = true,
-                                            blurRadius = 2.dp,
-                                            refractStrength = 26.dp
-                                        )
-                                        .padding(horizontal = 10.dp, vertical = 5.dp)
-                                ) {
-                                    Text(
-                                        text = strBadgeSwap,
-                                        color = LiquidGlassTokens.TextPrimary,
-                                        fontSize = 10.sp,
-                                        fontFamily = FontFamily.Monospace,
-                                        fontWeight = FontWeight.SemiBold
-                                    )
-                                }
-                            }
-                            if (isVideoMedia) {
-                                val playCd = stringResource(if (isVideoPlaying) R.string.a11y_video_pause else R.string.a11y_video_play)
-                                val playInteraction = rememberLiquidInteractionSource()
-                                Box(
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .size(38.dp)
-                                        .semantics(mergeDescendants = true) {
-                                            role = Role.Button
-                                            contentDescription = playCd
-                                        }
-                                        .liquidGlassButton(
-                                            cornerRadius = 50.dp,
-                                            selected = false,
-                                            tintColor = Color(0xFF101622),
-                                            tintAlpha = 0.22f,
-                                            interactionSource = playInteraction,
-                                            shape = CircleShape
-                                        )
-                                        .clickable(
-                                            interactionSource = playInteraction,
-                                            indication = null,
-                                            role = Role.Button
-                                        ) { isVideoPlaying = !isVideoPlaying },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    LrPlayPauseIcon(
-                                        isPlaying = isVideoPlaying,
-                                        tint = LiquidGlassTokens.TextPrimary,
-                                        modifier = Modifier.size(15.dp)
-                                    )
-                                }
-                                val muteCd = stringResource(if (isVideoMuted) R.string.a11y_video_unmute else R.string.a11y_video_mute)
-                                val muteInteraction = rememberLiquidInteractionSource()
-                                Box(
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .size(38.dp)
-                                        .semantics(mergeDescendants = true) {
-                                            role = Role.Button
-                                            contentDescription = muteCd
-                                        }
-                                        .liquidGlassButton(
-                                            cornerRadius = 50.dp,
-                                            selected = isVideoMuted,
-                                            accentColor = LiquidGlassTokens.AccentCrystal,
-                                            tintColor = Color(0xFF101622),
-                                            tintAlpha = if (isVideoMuted) 0.60f else 0.22f,
-                                            interactionSource = muteInteraction,
-                                            shape = CircleShape
-                                        )
-                                        .clickable(
-                                            interactionSource = muteInteraction,
-                                            indication = null,
-                                            role = Role.Button
-                                        ) { isVideoMuted = !isVideoMuted },
-                                    contentAlignment = Alignment.Center
-                                ) {
-                                    LrVolumeIcon(
-                                        muted = isVideoMuted,
-                                        tint = LiquidGlassTokens.TextPrimary,
-                                        modifier = Modifier.size(16.dp)
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            } else {
-                CircularProgressIndicator(color = LiquidGlassTokens.AccentCrystal, strokeWidth = 2.5.dp)
-            }
-        }
-
-                // 3) VİDEO ZAMAN ÇİZELGESİ & KIRPMA (Varsa tuvalin hemen altında)
-                if (hasMedia && isVideoMedia && (studioVideoMeta?.durationMs ?: 0L) > 0L) {
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .background(LightroomTokens.CanvasBlack)
-                            .padding(horizontal = 12.dp, vertical = 4.dp)
-                    ) {
-                        VideoStudioSeekAndTrimBar(
-                            totalDurationMs = studioVideoMeta?.durationMs ?: 1000L,
-                            currentMs = videoCurrentMs,
-                            trimStartMs = videoTrimStartMs,
-                            trimEndMs = videoTrimEndMs,
-                            onSeekTo = { targetMs ->
-                                videoCurrentMs = targetMs
-                                try {
-                                    videoMediaPlayer?.seekTo(targetMs.toInt())
-                                } catch (_: Throwable) {}
-                            },
-                            onTrimChange = { newStart, newEnd ->
-                                videoTrimStartMs = newStart
-                                videoTrimEndMs = newEnd
-                            }
-                        )
-                    }
-                }
-                }
+                )
             }
 
             val studioPanelArea: @Composable (Boolean) -> Unit = { isSide ->
@@ -4027,7 +1531,19 @@ internal fun PhotoEditorScreen(
                         isMaskPreviewActive = isMaskPreviewActive,
                         isStudioColorSwapProEnabled = isStudioColorSwapProEnabled,
                         ghostChromeAlpha = ghostChromeAlpha,
-                        onPrimaryModeChange = { studioPrimaryMode = it },
+                        onPrimaryModeChange = { nextMode ->
+                            val enteringColorSwap = nextMode == StudioPrimaryMode.COLOR_SWAP
+                            val leavingColorSwap = studioPrimaryMode == StudioPrimaryMode.COLOR_SWAP && !enteringColorSwap
+                            studioPrimaryMode = nextMode
+                            isSpotWbActive = false
+                            isPipetteActive = false
+                            if (enteringColorSwap) {
+                                studioColorSwapPromptPending = true
+                            } else if (leavingColorSwap) {
+                                studioColorSwapPromptPending = false
+                                isMaskPreviewActive = false
+                            }
+                        },
                         onEditToolChange = { studioEditTool = it },
                         onFocusedSubSheetChange = { studioFocusedSubSheet = it },
                         onOpenCrop = { showCropDialog = true },
@@ -4104,6 +1620,8 @@ internal fun PhotoEditorScreen(
                                     previewColorInt = src.previewColorInt
                                 )
                             )
+                            studioColorSwapPromptPending = false
+                            isPipetteActive = false
                             showEditorStatus(resources.getString(R.string.status_color_picked, resources.getString(src.labelRes)))
                         },
                         onSelectSlot = { activeStudioSlotIndex = it },
@@ -4135,6 +1653,8 @@ internal fun PhotoEditorScreen(
                             activePresetName = null
                             isSpotWbActive = false
                             isPipetteActive = false
+                            isMaskPreviewActive = false
+                            studioColorSwapPromptPending = (studioPrimaryMode == StudioPrimaryMode.COLOR_SWAP)
                             hasUnsavedChanges = false
                             showEditorStatus(resources.getString(R.string.editor_reset_done))
                         },
@@ -4172,479 +1692,33 @@ internal fun PhotoEditorScreen(
         }
     }
 
+
     // Canlı Önizlemeli Kaydetme & Paylaşım Stili Diyaloğu (Fotoğraf Kartları + Tek Tuş Reels MP4 Videosu)
     if (showExportStyleDialog && hasPhoto) {
-        var previewCardBmp by remember { mutableStateOf<Bitmap?>(null) }
-
-        LaunchedEffect(exportStyle, exportDialogIsVideo, selectedReelStyle, editConfig, sourcePreviewBitmap, activePresetName, activeLut, lutIntensity) {
-            val baseSrc = sourcePreviewBitmap ?: return@LaunchedEffect
-            val previewLayoutStyle = if (exportDialogIsVideo) {
-                when (selectedReelStyle) {
-                    StudioReelStyle.WIPE_REVEAL -> ExportLayoutStyle.BEFORE_AFTER
-                    StudioReelStyle.COLOR_CYCLE -> ExportLayoutStyle.FILM_FRAME
-                    StudioReelStyle.COLOR_POP_REVEAL -> ExportLayoutStyle.BEFORE_AFTER
-                }
-            } else {
-                exportStyle
+        StudioExportStyleDialog(
+            sourcePreviewBitmap = sourcePreviewBitmap,
+            editConfig = editConfig,
+            activePresetName = activePresetName,
+            activeLut = activeLut,
+            lutIntensity = lutIntensity,
+            liveHistogram = liveHistogram,
+            exportStyle = exportStyle,
+            exportDialogIsVideo = exportDialogIsVideo,
+            selectedReelStyle = selectedReelStyle,
+            isExportingReel = isExportingReel,
+            reelExportProgress = reelExportProgress,
+            isSavingPhoto = isSavingPhoto,
+            onDismiss = { if (!isExportingReel) showExportStyleDialog = false },
+            onExportDialogIsVideoChange = { exportDialogIsVideo = it },
+            onExportStyleChange = { exportStyle = it },
+            onSelectedReelStyleChange = { selectedReelStyle = it },
+            onExportPhoto = { andShare, styleOverride ->
+                exportPhoto(andShare = andShare, styleOverride = styleOverride)
+            },
+            onExportReelVideo = { andShare, reelStyle ->
+                exportReelVideo(andShare = andShare, style = reelStyle)
             }
-            val rendered = withContext(Dispatchers.Default) {
-                var scaledOrig: Bitmap? = null
-                var gradedPrev: Bitmap? = null
-                try {
-                    val maxPrev = 520
-                    val scale = (maxPrev.toFloat() / maxOf(baseSrc.width, baseSrc.height).coerceAtLeast(1)).coerceAtMost(1f)
-                    val pw = (baseSrc.width * scale).roundToInt().coerceAtLeast(64)
-                    val ph = (baseSrc.height * scale).roundToInt().coerceAtLeast(64)
-                    scaledOrig = Bitmap.createScaledBitmap(baseSrc, pw, ph, true)
-                    val previewConfig = if (exportDialogIsVideo && selectedReelStyle == StudioReelStyle.COLOR_POP_REVEAL && editConfig.targetedColor.isActive) {
-                        editConfig.copy(targetedColor = editConfig.targetedColor.copy(colorPop = true))
-                    } else {
-                        editConfig
-                    }
-                    gradedPrev = applyFullPhotoEditToBitmap(
-                        source = scaledOrig,
-                        config = previewConfig,
-                        activeLut = activeLut,
-                        lutIntensity = lutIntensity,
-                        bakeDateStamp = true
-                    )
-                    val caption = "${baseSrc.width}×${baseSrc.height}  ·  λ ${liveHistogram.peakWavelengthNm}nm"
-                    val out = buildExportStyleBitmap(
-                        context = context,
-                        original = scaledOrig,
-                        graded = gradedPrev,
-                        style = previewLayoutStyle,
-                        config = previewConfig,
-                        activePresetName = activePresetName,
-                        metaCaption = caption
-                    )
-                    if (out === gradedPrev) out.copy(Bitmap.Config.ARGB_8888, false) else out
-                } catch (_: Throwable) {
-                    null
-                } finally {
-                    if (gradedPrev != null && gradedPrev !== scaledOrig) gradedPrev.recycle()
-                    scaledOrig?.recycle()
-                }
-            }
-            previewCardBmp = rendered
-        }
-
-        LiquidGlassDialog(
-            onDismissRequest = { if (!isExportingReel) showExportStyleDialog = false },
-            maxWidth = 420.dp,
-            contentPadding = PaddingValues(16.dp)
-        ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState()),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Text(
-                        text = stringResource(R.string.export_style_title),
-                        color = LiquidGlassTokens.TextPrimary,
-                        fontSize = 16.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                    if (!isExportingReel) {
-                        val strCloseExportCd = stringResource(R.string.cd_close)
-                        LiquidGlassIconButton(
-                            onClick = { showExportStyleDialog = false },
-                            size = 32.dp,
-                            contentDescription = strCloseExportCd
-                        ) {
-                            LrCloseXIcon(tint = LiquidGlassTokens.TextSecondary, modifier = Modifier.size(14.dp))
-                        }
-                    }
-                }
-
-                // Üst Sekme: Fotoğraf Kartı | Reels Videosu (MP4)
-                SegmentedChoiceRow(
-                    options = listOf(
-                        false to stringResource(R.string.export_tab_photo_card),
-                        true to stringResource(R.string.export_tab_reel_mp4)
-                    ),
-                    selected = exportDialogIsVideo,
-                    enabled = !isExportingReel && !isSavingPhoto,
-                    onSelect = { exportDialogIsVideo = it }
-                )
-
-                // Canlı kart önizlemesi
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(190.dp)
-                        .liquidGlassWell(cornerRadius = 16.dp)
-                        .padding(6.dp),
-                    contentAlignment = Alignment.Center
-                ) {
-                    val bmp = previewCardBmp
-                    if (bmp != null && !bmp.isRecycled) {
-                        Image(
-                            bitmap = bmp.asImageBitmap(),
-                            contentDescription = stringResource(R.string.export_style_title),
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.fillMaxSize()
-                        )
-                    } else {
-                        CircularProgressIndicator(
-                            color = LiquidGlassTokens.AccentCrystal,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(24.dp)
-                        )
-                    }
-                    if (exportDialogIsVideo) {
-                        Box(
-                            modifier = Modifier
-                                .align(Alignment.TopEnd)
-                                .padding(4.dp)
-                                .liquidGlassButton(
-                                    cornerRadius = 50.dp,
-                                    selected = true,
-                                    accentColor = LiquidGlassTokens.DestructiveRuby,
-                                    tintAlpha = 0.72f
-                                )
-                                .padding(horizontal = 9.dp, vertical = 3.dp)
-                        ) {
-                            Text(
-                                text = "1080p · 30fps MP4",
-                                color = LiquidGlassTokens.TextPrimary,
-                                fontSize = 9.5.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        }
-                    }
-                }
-
-                if (!exportDialogIsVideo) {
-                    // 4 Fotoğraf Kartı Stili (2×2 ızgara) + 5. Tam Genişlik QR Tarif Kartı
-                    val styleItems = listOf(
-                        Triple(ExportLayoutStyle.ORIGINAL, R.string.export_style_clean, R.string.export_style_clean_desc),
-                        Triple(ExportLayoutStyle.FILM_FRAME, R.string.export_style_film, R.string.export_style_film_desc),
-                        Triple(ExportLayoutStyle.BEFORE_AFTER, R.string.export_style_split, R.string.export_style_split_desc),
-                        Triple(ExportLayoutStyle.SIDE_BY_SIDE, R.string.export_style_collage, R.string.export_style_collage_desc)
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                        styleItems.chunked(2).forEach { pair ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(7.dp)
-                            ) {
-                                pair.forEach { (style, titleRes, descRes) ->
-                                    val selected = exportStyle == style
-                                    val styleInteraction = rememberLiquidInteractionSource()
-                                    Column(
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .liquidGlassButton(
-                                                cornerRadius = 14.dp,
-                                                selected = selected,
-                                                accentColor = LiquidGlassTokens.AccentCrystal,
-                                                tintAlpha = if (selected) 0.54f else 0.16f,
-                                                interactionSource = styleInteraction
-                                            )
-                                            .clickable(
-                                                interactionSource = styleInteraction,
-                                                indication = null
-                                            ) {
-                                                exportStyle = style
-                                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                            }
-                                            .padding(horizontal = 11.dp, vertical = 9.dp),
-                                        verticalArrangement = Arrangement.spacedBy(2.dp)
-                                    ) {
-                                        Text(
-                                            text = stringResource(titleRes),
-                                            color = if (selected) LiquidGlassTokens.AccentCrystal else LiquidGlassTokens.TextPrimary,
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                        Text(
-                                            text = stringResource(descRes),
-                                            color = LiquidGlassTokens.TextSecondary,
-                                            fontSize = 10.sp,
-                                            lineHeight = 12.sp,
-                                            maxLines = 2,
-                                            overflow = TextOverflow.Ellipsis
-                                        )
-                                    }
-                                }
-                            }
-                        }
-
-                        val qrSelected = exportStyle == ExportLayoutStyle.QR_RECIPE_CARD
-                        val qrInteraction = rememberLiquidInteractionSource()
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .liquidGlassButton(
-                                    cornerRadius = 14.dp,
-                                    selected = qrSelected,
-                                    accentColor = LiquidGlassTokens.AccentCrystal,
-                                    tintAlpha = if (qrSelected) 0.54f else 0.16f,
-                                    interactionSource = qrInteraction
-                                )
-                                .clickable(
-                                    interactionSource = qrInteraction,
-                                    indication = null
-                                ) {
-                                    exportStyle = ExportLayoutStyle.QR_RECIPE_CARD
-                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                }
-                                .padding(horizontal = 11.dp, vertical = 9.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(2.dp)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.export_style_qr),
-                                    color = if (qrSelected) LiquidGlassTokens.AccentCrystal else LiquidGlassTokens.TextPrimary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                                Text(
-                                    text = stringResource(R.string.export_style_qr_desc),
-                                    color = LiquidGlassTokens.TextSecondary,
-                                    fontSize = 10.sp,
-                                    lineHeight = 12.sp,
-                                    maxLines = 2,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            Text(
-                                text = "QR",
-                                color = if (qrSelected) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.AccentCrystal,
-                                fontSize = 10.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.ExtraBold,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(8.dp))
-                                    .background(
-                                        if (qrSelected) LiquidGlassTokens.AccentCrystal.copy(alpha = 0.45f)
-                                        else LiquidGlassTokens.AccentCrystalSoft
-                                    )
-                                    .padding(horizontal = 8.dp, vertical = 4.dp)
-                            )
-                        }
-                    }
-
-                    // Fotoğraf Kartı Alt Aksiyonları
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        LiquidGlassPillButton(
-                            onClick = {
-                                val chosen = exportStyle
-                                showExportStyleDialog = false
-                                exportPhoto(andShare = false, styleOverride = chosen)
-                            },
-                            enabled = !isSavingPhoto,
-                            style = LiquidButtonStyle.NEUTRAL,
-                            minHeight = 42.dp,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            modifier = Modifier.weight(1f)
-                        ) {
-                            SaveIcon(tint = LiquidGlassTokens.TextPrimary, modifier = Modifier.size(14.dp))
-                            Text(
-                                text = stringResource(R.string.editor_save),
-                                color = LiquidGlassTokens.TextPrimary,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-
-                        LiquidGlassPillButton(
-                            onClick = {
-                                val chosen = exportStyle
-                                showExportStyleDialog = false
-                                exportPhoto(andShare = true, styleOverride = chosen)
-                            },
-                            enabled = !isSavingPhoto,
-                            style = LiquidButtonStyle.SELECTED,
-                            minHeight = 42.dp,
-                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                            modifier = Modifier.weight(1.25f)
-                        ) {
-                            ShareIcon(tint = LiquidGlassTokens.TextPrimary, modifier = Modifier.size(14.dp))
-                            Text(
-                                text = stringResource(R.string.export_style_save_share),
-                                color = LiquidGlassTokens.TextPrimary,
-                                fontSize = 12.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
-                    }
-                } else {
-                    // 3 Reels Dönüşüm Videosu Stili (MP4)
-                    val reelItems = listOf(
-                        Triple(StudioReelStyle.WIPE_REVEAL, R.string.reel_style_wipe, R.string.reel_style_wipe_desc),
-                        Triple(StudioReelStyle.COLOR_CYCLE, R.string.reel_style_cycle, R.string.reel_style_cycle_desc),
-                        Triple(StudioReelStyle.COLOR_POP_REVEAL, R.string.reel_style_pop, R.string.reel_style_pop_desc)
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        reelItems.forEach { (rStyle, titleRes, descRes) ->
-                            val selected = selectedReelStyle == rStyle
-                            val reelInteraction = rememberLiquidInteractionSource()
-                            Row(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .liquidGlassButton(
-                                        cornerRadius = 14.dp,
-                                        selected = selected,
-                                        accentColor = LiquidGlassTokens.AccentCrystal,
-                                        tintAlpha = if (selected) 0.54f else 0.16f,
-                                        interactionSource = reelInteraction
-                                    )
-                                    .clickable(
-                                        enabled = !isExportingReel,
-                                        interactionSource = reelInteraction,
-                                        indication = null
-                                    ) {
-                                        selectedReelStyle = rStyle
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    }
-                                    .padding(horizontal = 11.dp, vertical = 9.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Column(
-                                    modifier = Modifier.weight(1f),
-                                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                                ) {
-                                    Text(
-                                        text = stringResource(titleRes),
-                                        color = if (selected) LiquidGlassTokens.AccentCrystal else LiquidGlassTokens.TextPrimary,
-                                        fontSize = 12.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                    Text(
-                                        text = stringResource(descRes),
-                                        color = LiquidGlassTokens.TextSecondary,
-                                        fontSize = 10.sp,
-                                        lineHeight = 12.sp,
-                                        maxLines = 2,
-                                        overflow = TextOverflow.Ellipsis
-                                    )
-                                }
-                                Canvas(
-                                    modifier = Modifier
-                                        .padding(start = 8.dp)
-                                        .size(16.dp)
-                                ) {
-                                    val r = size.minDimension * 0.45f
-                                    if (selected) {
-                                        drawCircle(
-                                            color = LiquidGlassTokens.AccentCrystal,
-                                            radius = r,
-                                            style = Stroke(width = 1.6.dp.toPx())
-                                        )
-                                        drawCircle(
-                                            color = LiquidGlassTokens.AccentCrystal,
-                                            radius = r * 0.52f
-                                        )
-                                    } else {
-                                        drawCircle(
-                                            color = LiquidGlassTokens.TextMuted,
-                                            radius = r,
-                                            style = Stroke(width = 1.3.dp.toPx())
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
-
-                    if (isExportingReel) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.reel_exporting_label),
-                                    color = LiquidGlassTokens.AccentCrystal,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.Bold
-                                )
-                                Text(
-                                    text = "${(reelExportProgress * 100f).roundToInt()}%",
-                                    color = LiquidGlassTokens.TextPrimary,
-                                    fontSize = 11.sp,
-                                    fontFamily = FontFamily.Monospace,
-                                    fontWeight = FontWeight.Bold
-                                )
-                            }
-                            LiquidGlassProgressBar(
-                                progress = reelExportProgress.coerceIn(0f, 1f)
-                            )
-                        }
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            LiquidGlassPillButton(
-                                onClick = { exportReelVideo(andShare = false, style = selectedReelStyle) },
-                                enabled = !isSavingPhoto && !isExportingReel,
-                                style = LiquidButtonStyle.NEUTRAL,
-                                minHeight = 42.dp,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Text(
-                                    text = stringResource(R.string.reel_save_mp4),
-                                    color = LiquidGlassTokens.TextPrimary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                            LiquidGlassPillButton(
-                                onClick = { exportReelVideo(andShare = true, style = selectedReelStyle) },
-                                enabled = !isSavingPhoto && !isExportingReel,
-                                style = LiquidButtonStyle.SELECTED,
-                                minHeight = 42.dp,
-                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 6.dp),
-                                modifier = Modifier.weight(1.25f)
-                            ) {
-                                ShareIcon(tint = LiquidGlassTokens.TextPrimary, modifier = Modifier.size(14.dp))
-                                Text(
-                                    text = stringResource(R.string.reel_share_mp4),
-                                    color = LiquidGlassTokens.TextPrimary,
-                                    fontSize = 12.sp,
-                                    fontWeight = FontWeight.Bold,
-                                    maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-        }
+        )
     }
 
     // Stüdyo ayarlarını ortak Özel Ön Ayar olarak kaydetme diyalogu (Canlı Kamerada da çalışır!)
@@ -4749,97 +1823,30 @@ internal fun PhotoEditorScreen(
         }
     }
 
+
     if (showUnsavedExitDialog) {
-        LiquidGlassDialog(
-            onDismissRequest = { showUnsavedExitDialog = false },
-            maxWidth = 400.dp,
-            title = {
-                Text(
-                    text = stringResource(R.string.dialog_unsaved_exit_title),
-                    color = LiquidGlassTokens.TextPrimary,
-                    fontSize = 17.5.sp,
-                    fontWeight = FontWeight.Bold
-                )
-            }
-        ) {
-            Text(
-                text = stringResource(R.string.dialog_unsaved_exit_message),
-                color = LiquidGlassTokens.TextSecondary,
-                fontSize = 13.5.sp,
-                lineHeight = 19.sp
-            )
-            Spacer(modifier = Modifier.height(18.dp))
-            Column(
-                modifier = Modifier.fillMaxWidth(),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                LiquidGlassPillButton(
-                    onClick = {
-                        showUnsavedExitDialog = false
-                        val wantPro = experienceMode == ExperienceMode.PRO
-                        if (isVideoMedia) {
-                            exportGalleryVideo(andShare = false) {
-                                onSwitchToCamera(wantPro)
-                            }
-                        } else {
-                            exportPhoto(andShare = false) {
-                                onSwitchToCamera(wantPro)
-                            }
-                        }
-                    },
-                    enabled = !isSavingPhoto && !isExportingVideo && !isBatchExporting,
-                    style = LiquidButtonStyle.SELECTED,
-                    minHeight = 44.dp,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Text(
-                        text = stringResource(R.string.action_save_exit),
-                        color = LiquidGlassTokens.TextPrimary,
-                        fontSize = 13.5.sp,
-                        fontWeight = FontWeight.Bold
-                    )
-                }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    LiquidGlassPillButton(
-                        onClick = { showUnsavedExitDialog = false },
-                        style = LiquidButtonStyle.SUBTLE,
-                        minHeight = 40.dp,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.action_stay),
-                            color = LiquidGlassTokens.TextSecondary,
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+        StudioUnsavedExitDialog(
+            isSavingPhoto = isSavingPhoto,
+            isExportingVideo = isExportingVideo,
+            isBatchExporting = isBatchExporting,
+            onDismiss = { showUnsavedExitDialog = false },
+            onSaveAndExit = {
+                showUnsavedExitDialog = false
+                if (isVideoMedia) {
+                    exportGalleryVideo(andShare = false) {
+                        onSwitchToCamera(experienceMode != ExperienceMode.AESTHETIC)
                     }
-                    LiquidGlassPillButton(
-                        onClick = {
-                            showUnsavedExitDialog = false
-                            hasUnsavedChanges = false
-                            onSwitchToCamera(experienceMode == ExperienceMode.PRO)
-                        },
-                        style = LiquidButtonStyle.DESTRUCTIVE,
-                        minHeight = 40.dp,
-                        modifier = Modifier.weight(1f)
-                    ) {
-                        Text(
-                            text = stringResource(R.string.action_discard_exit),
-                            color = Color(0xFFFFD8DB),
-                            fontSize = 13.sp,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                } else {
+                    exportPhoto(andShare = false) {
+                        onSwitchToCamera(experienceMode != ExperienceMode.AESTHETIC)
                     }
                 }
+            },
+            onDiscardAndExit = {
+                showUnsavedExitDialog = false
+                onSwitchToCamera(experienceMode != ExperienceMode.AESTHETIC)
             }
-        }
+        )
     }
-    }
+}
 }

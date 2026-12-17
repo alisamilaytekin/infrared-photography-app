@@ -107,7 +107,7 @@
     <string name="hue_cyan">Sian</string>
     <string name="hue_blue">Biru / Langit</string>
     <string name="hue_purple">Ungu / Violet</string>
-    <string name="hue_magenta">Magenta / Pink</string>
+    <string name="hue_magenta">Magenta / Merah Muda</string>
 
     <!-- Bilah bawah -->
     <string name="action_presets">Filter</string>
@@ -399,7 +399,7 @@
     <string name="grade_hue">Rona</string>
     <string name="grade_intensity">Intensitas</string>
     <string name="grade_midtones">Midtone</string>
-    <string name="grade_reset">Reset Grading</string>
+    <string name="grade_reset">Atur Ulang Grading</string>
     <string name="grade_shadows">Bayangan</string>
     <string name="manual_ev_meter_label">METER</string>
     <string name="raw_sub_curve">Kurva</string>
@@ -507,4 +507,13 @@
     <string name="a11y_video_mute">Bisukan audio</string>
     <string name="a11y_video_unmute">Aktifkan audio</string>
     <string name="color_swap_tap_cta">Ketuk warna</string>
+
+    <!-- Display Refresh Rate & Preset Share Localization -->
+    <string name="settings_high_refresh_rate">Refresh Rate Tinggi (%1$d Hz)</string>
+    <string name="settings_high_refresh_rate_standard">Refresh Rate Layar (%1$d Hz Standar)</string>
+    <string name="status_high_refresh_on">Layar refresh rate tinggi diaktifkan</string>
+    <string name="status_high_refresh_off">Mode layar standar 60 Hz diaktifkan</string>
+    <string name="action_import_preset">Impor</string>
+    <string name="status_import_preset_hint">Salin kode SPECTRAS1: atau SPECTRAS2: terlebih dahulu</string>
+    <string name="status_preset_copied_fmt">Preset disalin: %1$s</string>
 </resources>

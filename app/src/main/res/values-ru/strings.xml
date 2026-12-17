@@ -507,4 +507,13 @@
     <string name="a11y_video_mute">Выключить звук</string>
     <string name="a11y_video_unmute">Включить звук</string>
     <string name="color_swap_tap_cta">Нажмите на цвет</string>
+
+    <!-- Display Refresh Rate & Preset Share Localization -->
+    <string name="settings_high_refresh_rate">Высокая частота обновления (%1$d Гц)</string>
+    <string name="settings_high_refresh_rate_standard">Частота экрана (%1$d Гц стандарт)</string>
+    <string name="status_high_refresh_on">Высокая частота обновления экрана включена</string>
+    <string name="status_high_refresh_off">Включён стандартный режим экрана 60 Гц</string>
+    <string name="action_import_preset">Импорт</string>
+    <string name="status_import_preset_hint">Сначала скопируйте код SPECTRAS1: или SPECTRAS2:</string>
+    <string name="status_preset_copied_fmt">Пресет скопирован: %1$s</string>
 </resources>

@@ -507,4 +507,13 @@
     <string name="a11y_video_mute">كتم صوت الفيديو</string>
     <string name="a11y_video_unmute">إلغاء كتم صوت الفيديو</string>
     <string name="color_swap_tap_cta">المس لوناً</string>
+
+    <!-- Display Refresh Rate & Preset Share Localization -->
+    <string name="settings_high_refresh_rate">معدل تحديث مرتفع (%1$d هرتز)</string>
+    <string name="settings_high_refresh_rate_standard">معدل تحديث الشاشة (%1$d هرتز قياسي)</string>
+    <string name="status_high_refresh_on">تم تفعيل معدل التحديث المرتفع للشاشة</string>
+    <string name="status_high_refresh_off">تم تفعيل وضع الشاشة القياسي 60 هرتز</string>
+    <string name="action_import_preset">استيراد</string>
+    <string name="status_import_preset_hint">انسخ رمز SPECTRAS1: أو SPECTRAS2: أولاً</string>
+    <string name="status_preset_copied_fmt">تم نسخ الإعداد المسبق: %1$s</string>
 </resources>

@@ -507,4 +507,13 @@
     <string name="a11y_video_mute">ऑडियो म्यूट करें</string>
     <string name="a11y_video_unmute">ऑडियो चालू करें</string>
     <string name="color_swap_tap_cta">रंग पर टैप करें</string>
+
+    <!-- Display Refresh Rate & Preset Share Localization -->
+    <string name="settings_high_refresh_rate">उच्च रिफ्रेश दर (%1$d Hz)</string>
+    <string name="settings_high_refresh_rate_standard">डिस्प्ले रिफ्रेश दर (%1$d Hz मानक)</string>
+    <string name="status_high_refresh_on">उच्च रिफ्रेश दर डिस्प्ले सक्षम किया गया</string>
+    <string name="status_high_refresh_off">मानक 60 Hz डिस्प्ले मोड सक्षम किया गया</string>
+    <string name="action_import_preset">आयात करें</string>
+    <string name="status_import_preset_hint">पहले SPECTRAS1: या SPECTRAS2: कोड कॉपी करें</string>
+    <string name="status_preset_copied_fmt">प्रीसेट कॉपी किया गया: %1$s</string>
 </resources>

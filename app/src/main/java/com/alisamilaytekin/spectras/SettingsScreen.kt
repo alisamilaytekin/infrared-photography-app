@@ -2,106 +2,25 @@
 
 package com.alisamilaytekin.spectras
 
-import android.Manifest
-import android.annotation.SuppressLint
-import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
-import android.content.res.Configuration
-import android.graphics.Bitmap
-import android.graphics.BitmapFactory
-import android.graphics.Color as AndroidColor
-import android.graphics.ImageFormat
-import android.graphics.Matrix
-import android.graphics.Rect
-import android.graphics.RenderEffect
-import android.graphics.RuntimeShader
-import android.graphics.SurfaceTexture
-import android.hardware.Sensor
-import android.hardware.SensorEvent
-import android.hardware.SensorEventListener
-import android.hardware.SensorManager
 import android.hardware.camera2.*
-import android.hardware.camera2.params.ColorSpaceTransform
-import android.hardware.camera2.params.MeteringRectangle
-import android.hardware.camera2.params.RggbChannelVector
-import android.hardware.camera2.params.StreamConfigurationMap
-import android.hardware.camera2.params.TonemapCurve
-import android.media.ExifInterface
-import android.media.ImageReader
-import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.Build
-import android.os.Bundle
-import android.os.Environment
-import android.os.Handler
-import android.os.HandlerThread
-import android.os.Looper
-import android.provider.MediaStore
-import android.provider.Settings
-import android.util.Base64
-import android.util.Log
-import android.util.Range
-import android.util.Rational
 import android.util.Size
-import android.view.KeyEvent
-import android.view.OrientationEventListener
-import android.view.Surface
-import android.view.TextureView
-import android.view.WindowManager
-import android.widget.Toast
-import androidx.activity.ComponentActivity
-import androidx.activity.SystemBarStyle
-import androidx.activity.compose.BackHandler
-import androidx.activity.compose.rememberLauncherForActivityResult
-import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
-import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.SizeTransform
-import androidx.compose.animation.animateColorAsState
-import androidx.compose.animation.core.Animatable
-import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearOutSlowInEasing
-import androidx.compose.animation.core.animateDpAsState
-import androidx.compose.animation.core.animateFloatAsState
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandVertically
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkVertically
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutHorizontally
-import androidx.compose.animation.slideOutVertically
-import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.ExperimentalFoundationApi
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
-import androidx.compose.foundation.gestures.awaitEachGesture
-import androidx.compose.foundation.gestures.awaitFirstDown
-import androidx.compose.foundation.gestures.detectDragGestures
-import androidx.compose.foundation.gestures.detectTapGestures
-import androidx.compose.foundation.gestures.detectTransformGestures
-import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.*
@@ -111,65 +30,31 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.rotate
-import androidx.compose.ui.geometry.CornerRadius
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.ImageBitmap
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.Shadow
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
-import androidx.compose.ui.graphics.drawscope.Fill
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.lerp
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.LocalResources
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.PlatformTextStyle
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.viewinterop.AndroidView
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.core.content.edit
 import androidx.core.content.getSystemService
 import androidx.core.graphics.get
-import androidx.lifecycle.Lifecycle
-import androidx.lifecycle.LifecycleEventObserver
-import androidx.lifecycle.compose.LocalLifecycleOwner
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import kotlinx.coroutines.withTimeoutOrNull
-import org.json.JSONArray
-import org.json.JSONObject
-import java.io.File
-import java.io.FileInputStream
-import java.io.FileOutputStream
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.atan2
@@ -262,6 +147,7 @@ internal fun CameraPresetsDialog(
     // Görünümler & Ön Ayarlar Listesi Diyalogu (Hazır Kızılötesi/Sinema Görünümleri + Özel Ön Ayarlar)
     if (visible) {
         val context = LocalContext.current
+        val resources = LocalResources.current
         val coroutineScope = rememberCoroutineScope()
         val applyPresetToCamera: (CameraPreset) -> Unit = { preset -> onApplyPreset(preset) }
         LiquidGlassDialog(
@@ -322,17 +208,17 @@ internal fun CameraPresetsDialog(
                                     if (imported != null) {
                                         onImportPreset(imported)
                                     } else {
-                                        onShowStatus("Copy a SPECTRAS1:... code first")
+                                        onShowStatus(resources.getString(R.string.status_import_preset_hint))
                                     }
                                 } catch (_: Exception) {
-                                    onShowStatus("Copy a SPECTRAS1:... code first")
+                                    onShowStatus(resources.getString(R.string.status_import_preset_hint))
                                 }
                             },
                             minHeight = 30.dp,
                             contentPadding = PaddingValues(horizontal = 10.dp, vertical = 4.dp)
                         ) {
                             Text(
-                                text = "Import",
+                                text = stringResource(R.string.action_import_preset),
                                 color = LiquidGlassTokens.TextPrimary,
                                 fontSize = 11.sp,
                                 fontWeight = FontWeight.SemiBold
@@ -550,7 +436,7 @@ internal fun CameraPresetsDialog(
                                             val code = encodePresetShareCode(preset)
                                             val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
                                             cm?.setPrimaryClip(ClipData.newPlainText("SpectraS Preset", code))
-                                            onShowStatus("Copied preset: ${preset.name}")
+                                            onShowStatus(resources.getString(R.string.status_preset_copied_fmt, preset.name))
                                         } catch (_: Exception) {}
                                     },
                                     size = 32.dp
@@ -684,6 +570,9 @@ internal fun CameraSettingsDialog(
     selectedResolution: Size?,
     cameraDiagSummary: String,
     strResFallback: String,
+    highRefreshRateEnabled: Boolean = true,
+    displayCapabilities: DisplayRefreshCapabilities = DisplayRefreshCapabilities(),
+    onToggleHighRefreshRate: (Boolean) -> Unit = {},
     onDismiss: () -> Unit,
     onSwitchExperienceMode: (ExperienceMode) -> Unit,
     onOpenColorSwapShowcase: () -> Unit,
@@ -702,6 +591,7 @@ internal fun CameraSettingsDialog(
     if (visible) {
         val context = LocalContext.current
         val resources = LocalResources.current
+        val diagScope = rememberCoroutineScope()
         LiquidGlassDialog(
             onDismissRequest = onDismiss,
             maxWidth = 420.dp,
@@ -1024,6 +914,24 @@ internal fun CameraSettingsDialog(
                             )
                         }
                     }
+                    item(key = "tool_high_refresh_rate") {
+                        val maxHzInt = displayCapabilities.maxRefreshRateHz.roundToInt().coerceAtLeast(60)
+                        val refreshLabel = if (displayCapabilities.supportsHighRefreshRate) {
+                            stringResource(R.string.settings_high_refresh_rate, maxHzInt)
+                        } else {
+                            stringResource(R.string.settings_high_refresh_rate_standard, maxHzInt)
+                        }
+                        LiquidSettingsToggleRow(
+                            label = refreshLabel,
+                            checked = highRefreshRateEnabled && displayCapabilities.supportsHighRefreshRate,
+                            enabled = displayCapabilities.supportsHighRefreshRate,
+                            onToggle = {
+                                if (displayCapabilities.supportsHighRefreshRate) {
+                                    onToggleHighRefreshRate(!highRefreshRateEnabled)
+                                }
+                            }
+                        )
+                    }
                     item(key = "tool_res") {
                         val activeRes = selectedResolution
                         val resTxt = if (activeRes != null) "${formatMegapixels(activeRes)} (${formatAspectRatioTag(activeRes)})" else strResFallback
@@ -1269,39 +1177,44 @@ internal fun CameraSettingsDialog(
                                     indication = null,
                                     role = Role.Button
                                 ) {
-                                    try {
-                                        val reportFile = SpectraLog.createShareableDiagnosticsFile(context, diagExtra)
-                                        val reportUri = FileProvider.getUriForFile(
-                                            context,
-                                            "${context.packageName}.fileprovider",
-                                            reportFile
-                                        )
-                                        val subject = "SpectraS Diagnostics — ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})"
-                                        val bodyText = buildString {
-                                            appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE}, API ${Build.VERSION.SDK_INT})")
-                                            if (!diagExtra.isNullOrBlank()) {
-                                                appendLine("Camera HAL: $diagExtra")
+                                    val appContext = context.applicationContext
+                                    diagScope.launch {
+                                        try {
+                                            val reportFile = withContext(Dispatchers.IO) {
+                                                SpectraLog.createShareableDiagnosticsFile(appContext, diagExtra)
                                             }
-                                            appendLine()
-                                            appendLine("Attached: spectras-diagnostics-share.txt")
-                                        }
-                                        val shareIntent = Intent(Intent.ACTION_SEND).apply {
-                                            type = "text/plain"
-                                            putExtra(Intent.EXTRA_EMAIL, arrayOf("alisamilaytekin@gmail.com"))
-                                            putExtra(Intent.EXTRA_SUBJECT, subject)
-                                            putExtra(Intent.EXTRA_TEXT, bodyText)
-                                            putExtra(Intent.EXTRA_STREAM, reportUri)
-                                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                                        }
-                                        context.startActivity(
-                                            Intent.createChooser(
-                                                shareIntent,
-                                                diagChooserTitle
+                                            val reportUri = FileProvider.getUriForFile(
+                                                context,
+                                                "${context.packageName}.fileprovider",
+                                                reportFile
                                             )
-                                        )
-                                    } catch (t: Throwable) {
-                                        SpectraLog.w("SettingsScreen", "Share diagnostics failed", t)
-                                        onShowStatus(resources.getString(R.string.status_diagnostics_share_failed))
+                                            val subject = "SpectraS Diagnostics — ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE})"
+                                            val bodyText = buildString {
+                                                appendLine("Device: ${Build.MANUFACTURER} ${Build.MODEL} (Android ${Build.VERSION.RELEASE}, API ${Build.VERSION.SDK_INT})")
+                                                if (!diagExtra.isNullOrBlank()) {
+                                                    appendLine("Camera HAL: $diagExtra")
+                                                }
+                                                appendLine()
+                                                appendLine("Attached: spectras-diagnostics-share.txt")
+                                            }
+                                            val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                                                type = "text/plain"
+                                                putExtra(Intent.EXTRA_EMAIL, arrayOf("alisamilaytekin@gmail.com"))
+                                                putExtra(Intent.EXTRA_SUBJECT, subject)
+                                                putExtra(Intent.EXTRA_TEXT, bodyText)
+                                                putExtra(Intent.EXTRA_STREAM, reportUri)
+                                                addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                                            }
+                                            context.startActivity(
+                                                Intent.createChooser(
+                                                    shareIntent,
+                                                    diagChooserTitle
+                                                )
+                                            )
+                                        } catch (t: Throwable) {
+                                            SpectraLog.w("SettingsScreen", "Share diagnostics failed", t)
+                                            onShowStatus(resources.getString(R.string.status_diagnostics_share_failed))
+                                        }
                                     }
                                 }
                                 .padding(horizontal = 14.dp, vertical = 10.dp),
@@ -1340,6 +1253,7 @@ internal fun CameraSettingsDialog(
 private fun LiquidSettingsToggleRow(
     label: String,
     checked: Boolean,
+    enabled: Boolean = true,
     onToggle: () -> Unit
 ) {
     val interactionSource = rememberLiquidInteractionSource()
@@ -1358,6 +1272,7 @@ private fun LiquidSettingsToggleRow(
                 selected = checked
             }
             .clickable(
+                enabled = enabled,
                 interactionSource = interactionSource,
                 indication = null,
                 role = Role.Switch,
@@ -1369,13 +1284,14 @@ private fun LiquidSettingsToggleRow(
     ) {
         Text(
             text = label,
-            color = LiquidGlassTokens.TextPrimary,
+            color = if (enabled) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
             fontSize = 13.sp,
             fontWeight = if (checked) FontWeight.SemiBold else FontWeight.Medium,
             modifier = Modifier.weight(1f).padding(end = 12.dp)
         )
         LiquidGlassToggleSwitch(
             checked = checked,
+            enabled = enabled,
             onCheckedChange = null
         )
     }

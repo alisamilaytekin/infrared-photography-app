@@ -17,7 +17,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -27,7 +26,6 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -64,7 +62,10 @@ import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.Immutable
 
+@Immutable
 internal data class CurvePoint(
     val x: Float,
     val y: Float
@@ -148,6 +149,7 @@ internal enum class ToneCurvePreset {
     }
 }
 
+@Immutable
 internal data class ToneCurveConfig(
     val master: List<CurvePoint> = DEFAULT_POINTS,
     val red: List<CurvePoint> = DEFAULT_POINTS,
@@ -449,6 +451,7 @@ internal fun buildCurveLutBitmap256(curve: ToneCurveConfig): Bitmap {
     return Bitmap.createBitmap(pixels, 256, 2, Bitmap.Config.ARGB_8888)
 }
 
+@Immutable
 internal data class StudioHistorySnapshot(
     val editConfig: PhotoEditConfig,
     val activePresetName: String?,
@@ -727,7 +730,7 @@ internal fun PhotoshopToneCurvePad(
         }
 
         // Interactive Curve Graph Canvas
-        var activeDragIndex by remember { mutableStateOf(-1) }
+        var activeDragIndex by remember { mutableIntStateOf(-1) }
         val activeLutTables = remember(curve) { buildCurveLutTables(curve) }
 
         Box(

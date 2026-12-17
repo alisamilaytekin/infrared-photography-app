@@ -507,4 +507,13 @@
     <string name="a11y_video_mute">Couper le son</string>
     <string name="a11y_video_unmute">Activer le son</string>
     <string name="color_swap_tap_cta">Touchez une couleur</string>
+
+    <!-- Display Refresh Rate & Preset Share Localization -->
+    <string name="settings_high_refresh_rate">Fréquence élevée (%1$d Hz)</string>
+    <string name="settings_high_refresh_rate_standard">Fréquence d\'affichage (%1$d Hz standard)</string>
+    <string name="status_high_refresh_on">Fréquence d\'affichage élevée activée</string>
+    <string name="status_high_refresh_off">Mode standard 60 Hz activé</string>
+    <string name="action_import_preset">Importer</string>
+    <string name="status_import_preset_hint">Copiez d\'abord un code SPECTRAS1: ou SPECTRAS2:</string>
+    <string name="status_preset_copied_fmt">Préréglage copié : %1$s</string>
 </resources>

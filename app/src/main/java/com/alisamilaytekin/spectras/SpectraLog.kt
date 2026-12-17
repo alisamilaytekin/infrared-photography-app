@@ -106,8 +106,12 @@ internal object SpectraLog {
                 if (!initialized) {
                     val file = File(appCtx.filesDir, LOG_FILE_NAME)
                     diagnosticsFile = file
-                    loadExistingTailLocked(file)
                     initialized = true
+                    ioExecutor.execute {
+                        synchronized(fileLock) {
+                            loadExistingTailLocked(file)
+                        }
+                    }
                 }
             }
         }

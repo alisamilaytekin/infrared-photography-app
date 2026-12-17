@@ -6,7 +6,6 @@ import android.graphics.Matrix
 import android.graphics.RectF
 import android.media.ExifInterface
 import android.net.Uri
-import android.util.Log
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.border
@@ -59,6 +58,7 @@ import kotlin.math.max
 import kotlin.math.min
 import kotlin.math.roundToInt
 import kotlin.math.sin
+import androidx.compose.runtime.Immutable
 
 internal enum class CropAspectPreset(val ratioWh: Float?) {
     ORIGINAL(null),
@@ -70,6 +70,7 @@ internal enum class CropAspectPreset(val ratioWh: Float?) {
     CLASSIC_3_4(3f / 4f)
 }
 
+@Immutable
 internal data class StudioCropConfig(
     val rotationQuarterTurns: Int = 0,
     val flipHorizontal: Boolean = false,

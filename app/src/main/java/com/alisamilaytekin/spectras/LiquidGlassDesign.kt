@@ -10,46 +10,25 @@ import android.graphics.RuntimeShader
 import android.graphics.Shader
 import android.os.Build
 import androidx.annotation.RequiresApi
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.Spring
-import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.InteractionSource
-import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.PressInteraction
 import androidx.compose.foundation.interaction.collectIsPressedAsState
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxWithConstraints
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.ColumnScope
-import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
-import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
-import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.layout.widthIn
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.CornerBasedShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.material3.LocalContentColor
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.LaunchedEffect
@@ -60,26 +39,20 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
-import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.shadow
-import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.RenderEffect as ComposeRenderEffect
 import androidx.compose.ui.graphics.ShaderBrush
 import androidx.compose.ui.graphics.Shape
-import androidx.compose.ui.graphics.SolidColor
-import androidx.compose.ui.graphics.StrokeCap
-import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawOutline
@@ -90,29 +63,16 @@ import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.nativeCanvas
 import androidx.compose.ui.graphics.rememberGraphicsLayer
-import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.LayoutCoordinates
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.layout.positionInRoot
-import androidx.compose.ui.platform.LocalDensity
-import androidx.compose.ui.platform.LocalHapticFeedback
-import androidx.compose.ui.semantics.Role
-import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
-import androidx.compose.ui.text.TextStyle
-import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.Popup
-import androidx.compose.ui.window.PopupProperties
 import kotlin.math.PI
 import kotlin.math.abs
 import kotlin.math.ceil
@@ -323,6 +283,18 @@ internal object SpectraMotion {
     fun <T> pressScaleSpring() = spring<T>(
         dampingRatio = 0.58f,
         stiffness = 440f
+    )
+
+    /** Critically damped high-refresh (60-144Hz) spring for UI icons, chevrons, and gentle fades. */
+    fun <T> smoothUiSpring() = spring<T>(
+        dampingRatio = Spring.DampingRatioNoBouncy,
+        stiffness = Spring.StiffnessMediumLow
+    )
+
+    /** Crisp micro-interaction spring for segmented pills and Liquid Glass switches. */
+    fun <T> microSpring() = spring<T>(
+        dampingRatio = 0.84f,
+        stiffness = Spring.StiffnessMedium
     )
 
     fun <T> fastEaseTween(durationMs: Int = 175) = tween<T>(
@@ -593,9 +565,13 @@ private fun DrawScope.extractCornerRadii(shape: Shape, fallbackRadiusPx: Float):
  *   zero per-frame `RenderEffect` allocations during 30fps live camera!).
  */
 private class LiquidGlassGpuHolder {
-    var cachedBmp: Bitmap? = null
-    var cachedGenId: Int = -1
-    var localShader: BitmapShader? = null
+    var cachedBmpA: Bitmap? = null
+    var cachedGenA: Int = -1
+    var localShaderA: BitmapShader? = null
+    var cachedBmpB: Bitmap? = null
+    var cachedGenB: Int = -1
+    var localShaderB: BitmapShader? = null
+    var nextSlotA: Boolean = true
     val localMatrix: Matrix = Matrix()
     val localPaint: AndroidPaint = AndroidPaint(AndroidPaint.ANTI_ALIAS_FLAG or AndroidPaint.FILTER_BITMAP_FLAG)
 
@@ -616,18 +592,31 @@ private class LiquidGlassGpuHolder {
 
     fun obtainLocalBitmapShader(bmp: Bitmap): BitmapShader {
         val gen = bmp.generationId
-        val existing = localShader
-        if (existing != null && cachedBmp === bmp && cachedGenId == gen) {
-            return existing
+        localShaderA?.let { sA ->
+            if (cachedBmpA === bmp && cachedGenA == gen) return sA
+        }
+        localShaderB?.let { sB ->
+            if (cachedBmpB === bmp && cachedGenB == gen) return sB
         }
         val created = BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                 setFilterMode(BitmapShader.FILTER_MODE_LINEAR)
             }
         }
-        cachedBmp = bmp
-        cachedGenId = gen
-        localShader = created
+        val useSlotA = when {
+            cachedBmpA == null || cachedBmpA === bmp -> true
+            cachedBmpB == null || cachedBmpB === bmp -> false
+            else -> nextSlotA.also { nextSlotA = !nextSlotA }
+        }
+        if (useSlotA) {
+            cachedBmpA = bmp
+            cachedGenA = gen
+            localShaderA = created
+        } else {
+            cachedBmpB = bmp
+            cachedGenB = gen
+            localShaderB = created
+        }
         return created
     }
 
@@ -927,10 +916,10 @@ internal fun Modifier.liquidGlassPanel(
             val radii = extractCornerRadii(shape, fallbackR)
             val outline = shape.createOutline(size, layoutDirection, this)
             val bmp = liveBackdrop?.bitmap
-            val hasRealBackdrop = bmp != null && !bmp.isRecycled && bmp.width > 0 && bmp.height > 0 &&
-                liveBackdrop.overlapsRect(selfRootOrigin, size)
 
-            if (hasRealBackdrop && bmp != null) {
+            if (bmp != null && !bmp.isRecycled && bmp.width > 0 && bmp.height > 0 &&
+                liveBackdrop.overlapsRect(selfRootOrigin, size)
+            ) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     // Authentic iOS 26 Clear Glass: keep blur crisp & light (never foggy > 6dp!)
                     val effBlurPx = blurRadius.toPx().coerceIn(0f, 6.dp.toPx())
@@ -1243,15 +1232,15 @@ internal fun Modifier.liquidGlassButton(
             val radii = extractCornerRadii(shape, fallbackR)
             val outline = shape.createOutline(size, layoutDirection, this)
             val bmp = liveBackdrop?.bitmap
-            val hasRealBackdrop = bmp != null && !bmp.isRecycled && bmp.width > 0 && bmp.height > 0 &&
-                liveBackdrop.overlapsRect(selfRootOrigin, size, minCoverage = 0.55f)
             val isDestructiveAccent = selected &&
                 (accentColor == LiquidGlassTokens.DestructiveRuby || accentColor == LightroomTokens.Destructive)
 
             val fingerX = if (lastPressPos == Offset.Unspecified) size.width * 0.5f else lastPressPos.x.coerceIn(0f, size.width)
             val fingerY = if (lastPressPos == Offset.Unspecified) size.height * 0.5f else lastPressPos.y.coerceIn(0f, size.height)
 
-            if (hasRealBackdrop && bmp != null) {
+            if (bmp != null && !bmp.isRecycled && bmp.width > 0 && bmp.height > 0 &&
+                liveBackdrop.overlapsRect(selfRootOrigin, size, minCoverage = 0.55f)
+            ) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     // Exact Apple iOS 26 Clear Liquid Button optics: crisp micro blur + vivid prism water lens!
                     val effBlurPx = (if (selected) 2.2.dp else 1.8.dp).toPx()
@@ -1260,7 +1249,7 @@ internal fun Modifier.liquidGlassButton(
                     val recH = (ceil(size.height).toInt() + padPx * 2).coerceAtLeast(1)
 
                     val refractHeightPx = minOf(15.dp.toPx(), minDim * 0.44f)
-                    val refractAmountPx = minOf(28.dp.toPx(), minDim * 0.68f) * (1f + 0.16f * pressProgress)
+                    val refractAmountPx = minOf(28.dp.toPx(), minDim * 0.68f)
 
                     val bmpLeft = liveBackdrop.rootOrigin.x - selfRootOrigin.x + padPx.toFloat()
                     val bmpTop = liveBackdrop.rootOrigin.y - selfRootOrigin.y + padPx.toFloat()
@@ -1440,744 +1429,5 @@ internal fun Modifier.liquidGlassButton(
                 drawFallbackSpecularRim(outline, clampedVis, selected = selected, pressProgress = pressProgress)
             }
         }
-}
-
-@Composable
-internal fun rememberLiquidInteractionSource(): MutableInteractionSource = remember { MutableInteractionSource() }
-
-/**
- * Crisp geometric Canvas check mark replacing raw Unicode check glyphs.
- */
-@Composable
-internal fun LiquidGlassCheckIcon(
-    modifier: Modifier = Modifier.size(14.dp),
-    color: Color = LiquidGlassTokens.TextPrimary,
-    strokeWidth: Dp = 2.dp
-) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val path = Path().apply {
-            moveTo(w * 0.18f, h * 0.53f)
-            lineTo(w * 0.42f, h * 0.76f)
-            lineTo(w * 0.84f, h * 0.26f)
-        }
-        drawPath(
-            path = path,
-            color = color,
-            style = Stroke(
-                width = strokeWidth.toPx(),
-                cap = StrokeCap.Round,
-                join = StrokeJoin.Round
-            )
-        )
-    }
-}
-
-/**
- * Crisp geometric Canvas split-wipe handle icon (< | >) replacing raw Unicode arrows.
- */
-@Composable
-internal fun LiquidGlassSplitHandleIcon(
-    modifier: Modifier = Modifier.size(20.dp),
-    color: Color = LiquidGlassTokens.TextPrimary
-) {
-    Canvas(modifier = modifier) {
-        val w = size.width
-        val h = size.height
-        val stroke = Stroke(width = 1.8.dp.toPx(), cap = StrokeCap.Round, join = StrokeJoin.Round)
-        drawLine(
-            color = color.copy(alpha = 0.72f),
-            start = Offset(w * 0.5f, h * 0.20f),
-            end = Offset(w * 0.5f, h * 0.80f),
-            strokeWidth = 1.5.dp.toPx(),
-            cap = StrokeCap.Round
-        )
-        val leftChev = Path().apply {
-            moveTo(w * 0.34f, h * 0.32f)
-            lineTo(w * 0.16f, h * 0.50f)
-            lineTo(w * 0.34f, h * 0.68f)
-        }
-        drawPath(path = leftChev, color = color, style = stroke)
-        val rightChev = Path().apply {
-            moveTo(w * 0.66f, h * 0.32f)
-            lineTo(w * 0.84f, h * 0.50f)
-            lineTo(w * 0.66f, h * 0.68f)
-        }
-        drawPath(path = rightChev, color = color, style = stroke)
-    }
-}
-
-@Composable
-internal fun LiquidGlassPillButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    selected: Boolean = false,
-    destructive: Boolean = false,
-    style: LiquidButtonStyle = when {
-        destructive -> LiquidButtonStyle.DESTRUCTIVE
-        selected -> LiquidButtonStyle.SELECTED
-        else -> LiquidButtonStyle.NEUTRAL
-    },
-    cornerRadius: Dp = 50.dp,
-    minHeight: Dp = 36.dp,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 14.dp, vertical = 8.dp),
-    visibility: Float = 1f,
-    interactionSource: MutableInteractionSource = rememberLiquidInteractionSource(),
-    content: @Composable RowScope.() -> Unit
-) {
-    val isDestructive = style == LiquidButtonStyle.DESTRUCTIVE
-    val isSelected = style == LiquidButtonStyle.SELECTED || isDestructive
-    val isSubtle = style == LiquidButtonStyle.SUBTLE
-    val effectiveAccent = if (isDestructive) LiquidGlassTokens.DestructiveRuby else LiquidGlassTokens.AccentCrystal
-    val tintAlpha = when {
-        isDestructive -> 0.72f
-        isSelected -> 0.65f
-        isSubtle -> 0.10f
-        else -> 0.16f
-    }
-    val contentColor = when {
-        !enabled -> LiquidGlassTokens.TextMuted
-        isDestructive -> Color(0xFFFFD8DB)
-        isSelected -> LiquidGlassTokens.TextPrimary
-        isSubtle -> LiquidGlassTokens.TextSecondary
-        else -> LiquidGlassTokens.TextPrimary
-    }
-
-    Row(
-        modifier = modifier
-            .alpha(if (enabled) 1f else 0.46f)
-            .heightIn(min = minHeight)
-            .liquidGlassButton(
-                cornerRadius = cornerRadius,
-                selected = isSelected,
-                accentColor = effectiveAccent,
-                tintAlpha = tintAlpha,
-                visibility = visibility,
-                interactionSource = if (enabled) interactionSource else null
-            )
-            .clickable(
-                enabled = enabled,
-                role = Role.Button,
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            )
-            .padding(contentPadding),
-        horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        CompositionLocalProvider(LocalContentColor provides contentColor) {
-            content()
-        }
-    }
-}
-
-@Composable
-internal fun LiquidGlassIconButton(
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    size: Dp = LiquidGlassSizes.TopBarHeight,
-    enabled: Boolean = true,
-    selected: Boolean = false,
-    destructive: Boolean = false,
-    visibility: Float = 1f,
-    contentDescription: String? = null,
-    interactionSource: MutableInteractionSource = rememberLiquidInteractionSource(),
-    content: @Composable () -> Unit
-) {
-    val accent = if (destructive) LiquidGlassTokens.DestructiveRuby else LiquidGlassTokens.AccentCrystal
-    val tintAlpha = when {
-        destructive -> 0.70f
-        selected -> 0.65f
-        else -> 0.16f
-    }
-    val iconColor = when {
-        !enabled -> LiquidGlassTokens.TextMuted
-        destructive -> Color(0xFFFFD8DB)
-        selected -> LiquidGlassTokens.TextPrimary
-        else -> LiquidGlassTokens.TextSecondary
-    }
-    val semMod = if (contentDescription != null) {
-        Modifier.semantics { this.contentDescription = contentDescription }
-    } else {
-        Modifier
-    }
-
-    Box(
-        modifier = modifier
-            .then(semMod)
-            .size(size)
-            .alpha(if (enabled) 1f else 0.44f)
-            .liquidGlassButton(
-                cornerRadius = size / 2,
-                selected = selected || destructive,
-                accentColor = accent,
-                tintAlpha = tintAlpha,
-                visibility = visibility,
-                interactionSource = if (enabled) interactionSource else null
-            )
-            .clickable(
-                enabled = enabled,
-                role = Role.Button,
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        CompositionLocalProvider(LocalContentColor provides iconColor) {
-            content()
-        }
-    }
-}
-
-@Composable
-internal fun <T> LiquidGlassSegmentedControl(
-    items: List<T>,
-    selectedItem: T,
-    onSelect: (T) -> Unit,
-    labelProvider: (T) -> String,
-    modifier: Modifier = Modifier,
-    badgeProvider: ((T) -> Boolean)? = null,
-    enabledProvider: ((T) -> Boolean)? = null,
-    compact: Boolean = false,
-    visibility: Float = 1f
-) {
-    if (items.isEmpty()) return
-    val selectedIndex = items.indexOf(selectedItem).coerceAtLeast(0)
-    val barHeight = if (compact) 32.dp else 38.dp
-    val outerCorner = barHeight / 2
-    val innerCorner = (barHeight - 6.dp) / 2
-
-    BoxWithConstraints(
-        modifier = modifier
-            .height(barHeight)
-            .liquidGlassWell(
-                cornerRadius = outerCorner,
-                visibility = visibility
-            )
-            .padding(3.dp)
-    ) {
-        val count = items.size.coerceAtLeast(1)
-        val slotWidth = maxWidth / count
-        val indicatorOffset by animateDpAsState(
-            targetValue = slotWidth * selectedIndex,
-            animationSpec = SpectraMotion.panelSlideSpring(),
-            label = "liquidSegmentSlide"
-        )
-
-        Box(
-            modifier = Modifier
-                .offset(x = indicatorOffset)
-                .width(slotWidth)
-                .fillMaxHeight()
-                .liquidGlassButton(
-                    cornerRadius = innerCorner,
-                    selected = true,
-                    accentColor = LiquidGlassTokens.AccentCrystal,
-                    tintAlpha = 0.65f,
-                    visibility = visibility
-                )
-        )
-
-        Row(
-            modifier = Modifier.fillMaxSize(),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            items.forEachIndexed { index, item ->
-                val isSelected = index == selectedIndex
-                val isEnabled = enabledProvider?.invoke(item) ?: true
-                val hasBadge = badgeProvider?.invoke(item) ?: false
-                val itemInteraction = rememberLiquidInteractionSource()
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .fillMaxHeight()
-                        .alpha(if (isEnabled) 1f else 0.45f)
-                        .clickable(
-                            enabled = isEnabled,
-                            role = Role.Tab,
-                            interactionSource = itemInteraction,
-                            indication = null,
-                            onClick = { onSelect(item) }
-                        ),
-                    contentAlignment = Alignment.Center
-                ) {
-                    Row(
-                        modifier = Modifier.padding(horizontal = if (compact && items.size >= 4) 4.dp else 6.dp),
-                        horizontalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterHorizontally),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        val labelFontSize = when {
-                            compact && items.size >= 4 -> 10.5.sp
-                            compact -> 11.sp
-                            else -> 12.sp
-                        }
-                        Text(
-                            text = labelProvider(item),
-                            color = if (isSelected) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
-                            fontSize = labelFontSize,
-                            fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            textAlign = TextAlign.Center
-                        )
-                        if (hasBadge) {
-                            Box(
-                                modifier = Modifier
-                                    .size(5.dp)
-                                    .clip(CircleShape)
-                                    .background(LiquidGlassTokens.IndicatorWarm)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun LiquidGlassToggleSwitch(
-    checked: Boolean,
-    onCheckedChange: ((Boolean) -> Unit)?,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    contentDescription: String? = null
-) {
-    val haptic = LocalHapticFeedback.current
-    val interactionSource = rememberLiquidInteractionSource()
-    val isPressed by interactionSource.collectIsPressedAsState()
-
-    val trackTint by animateColorAsState(
-        targetValue = if (checked) Color(0xFF2B6FA8) else Color(0xFF141822),
-        animationSpec = SpectraMotion.fastEaseTween(160),
-        label = "liquidSwitchTrack"
-    )
-    val thumbWidth by animateDpAsState(
-        targetValue = if (isPressed) 29.dp else 24.dp,
-        animationSpec = SpectraMotion.pressScaleSpring(),
-        label = "liquidSwitchThumbWidth"
-    )
-    val thumbOffsetX by animateDpAsState(
-        targetValue = if (checked) (52.dp - 3.dp - thumbWidth) else 3.dp,
-        animationSpec = SpectraMotion.pressScaleSpring(),
-        label = "liquidSwitchThumbX"
-    )
-
-    val semMod = if (contentDescription != null) {
-        Modifier.semantics { this.contentDescription = contentDescription }
-    } else {
-        Modifier
-    }
-    val clickMod = if (onCheckedChange != null) {
-        Modifier.clickable(
-            enabled = enabled,
-            role = Role.Switch,
-            interactionSource = interactionSource,
-            indication = null,
-            onClick = {
-                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                onCheckedChange(!checked)
-            }
-        )
-    } else {
-        Modifier
-    }
-
-    Box(
-        modifier = modifier
-            .then(semMod)
-            .size(width = 52.dp, height = 30.dp)
-            .alpha(if (enabled) 1f else 0.45f)
-            .clip(RoundedCornerShape(15.dp))
-            .drawBehind {
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0.0f to trackTint.copy(alpha = if (checked) 0.72f else 0.92f),
-                        1.0f to if (checked) Color(0xFF4CA8EB).copy(alpha = 0.62f) else LiquidGlassTokens.GlassSurfaceBottom
-                    )
-                )
-                drawRect(
-                    brush = Brush.verticalGradient(
-                        0.0f to Color.White.copy(alpha = if (checked) 0.22f else 0.08f),
-                        0.45f to Color.Transparent
-                    )
-                )
-                drawOutline(
-                    outline = RoundedCornerShape(15.dp).createOutline(size, layoutDirection, this),
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            Color.White.copy(alpha = if (checked) 0.56f else 0.24f),
-                            if (checked) LiquidGlassTokens.AccentCrystal.copy(alpha = 0.46f) else Color.White.copy(alpha = 0.08f)
-                        )
-                    ),
-                    style = Stroke(width = 1.dp.toPx())
-                )
-            }
-            .then(clickMod),
-        contentAlignment = Alignment.CenterStart
-    ) {
-        Box(
-            modifier = Modifier
-                .offset(x = thumbOffsetX)
-                .size(width = thumbWidth, height = 24.dp)
-                .shadow(
-                    elevation = 4.dp,
-                    shape = RoundedCornerShape(12.dp),
-                    ambientColor = Color.Black.copy(alpha = 0.45f),
-                    spotColor = Color.Black.copy(alpha = 0.55f)
-                )
-                .clip(RoundedCornerShape(12.dp))
-                .drawBehind {
-                    drawRect(
-                        brush = Brush.verticalGradient(
-                            0.0f to Color(0xFFFFFFFF),
-                            0.55f to Color(0xFFE8EEF7),
-                            1.0f to Color(0xFFCBD6E8)
-                        )
-                    )
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                Color.White,
-                                Color.Transparent
-                            ),
-                            center = Offset(size.width * 0.35f, size.height * 0.25f),
-                            radius = size.width * 0.7f
-                        )
-                    )
-                }
-        )
-    }
-}
-
-@Composable
-internal fun LiquidGlassDialog(
-    onDismissRequest: () -> Unit,
-    modifier: Modifier = Modifier,
-    properties: DialogProperties = DialogProperties(usePlatformDefaultWidth = false),
-    maxWidth: Dp = 400.dp,
-    contentPadding: PaddingValues = PaddingValues(horizontal = 20.dp, vertical = 20.dp),
-    title: (@Composable () -> Unit)? = null,
-    subtitle: (@Composable () -> Unit)? = null,
-    dismissAction: (@Composable () -> Unit)? = null,
-    confirmAction: (@Composable () -> Unit)? = null,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    Dialog(onDismissRequest = onDismissRequest, properties = properties) {
-        CompositionLocalProvider(LocalLiveGlassBackdrop provides null) {
-            Column(
-                modifier = modifier
-                    .fillMaxWidth(0.92f)
-                    .widthIn(max = maxWidth)
-                    .liquidGlassPanel(
-                        cornerRadius = 28.dp,
-                        tintColor = Color(0xFF0F131C),
-                        tintAlpha = 0.90f,
-                        elevated = true
-                    )
-                    .padding(contentPadding)
-            ) {
-                if (title != null || subtitle != null) {
-                    Column(
-                        verticalArrangement = Arrangement.spacedBy(4.dp),
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        title?.invoke()
-                        subtitle?.invoke()
-                    }
-                    Spacer(modifier = Modifier.height(14.dp))
-                }
-                content()
-                if (dismissAction != null || confirmAction != null) {
-                    Spacer(modifier = Modifier.height(18.dp))
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp, Alignment.End),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        dismissAction?.invoke()
-                        confirmAction?.invoke()
-                    }
-                }
-            }
-        }
-    }
-}
-
-@Composable
-internal fun LiquidGlassDropdownMenu(
-    expanded: Boolean,
-    onDismissRequest: () -> Unit,
-    modifier: Modifier = Modifier,
-    yOffsetDp: Dp = 44.dp,
-    offset: IntOffset? = null,
-    content: @Composable ColumnScope.() -> Unit
-) {
-    if (!expanded) return
-    val resolvedOffset = offset ?: with(LocalDensity.current) { IntOffset(0, yOffsetDp.roundToPx()) }
-    Popup(
-        alignment = Alignment.TopEnd,
-        offset = resolvedOffset,
-        onDismissRequest = onDismissRequest,
-        properties = PopupProperties(focusable = true)
-    ) {
-        CompositionLocalProvider(LocalLiveGlassBackdrop provides null) {
-            Column(
-                modifier = modifier
-                    .widthIn(min = 196.dp, max = 276.dp)
-                    .liquidGlassPanel(
-                        cornerRadius = 20.dp,
-                        tintColor = Color(0xFF10141E),
-                        tintAlpha = 0.92f,
-                        elevated = true
-                    )
-                    .padding(6.dp),
-                verticalArrangement = Arrangement.spacedBy(2.dp),
-                content = content
-            )
-        }
-    }
-}
-
-@Composable
-internal fun LiquidGlassDropdownItem(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    leadingIcon: (@Composable () -> Unit)? = null,
-    trailingIcon: (@Composable () -> Unit)? = null,
-    selected: Boolean = false,
-    destructive: Boolean = false,
-    enabled: Boolean = true
-) {
-    val itemColor = when {
-        !enabled -> LiquidGlassTokens.TextMuted
-        destructive -> LiquidGlassTokens.DestructiveRuby
-        selected -> LiquidGlassTokens.TextPrimary
-        else -> LiquidGlassTokens.TextSecondary
-    }
-    val rowBg = when {
-        destructive -> LiquidGlassTokens.DestructiveRubySoft
-        selected -> LiquidGlassTokens.AccentCrystalSoft
-        else -> Color.Transparent
-    }
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .alpha(if (enabled) 1f else 0.45f)
-            .clip(RoundedCornerShape(14.dp))
-            .background(rowBg)
-            .then(
-                if (selected) {
-                    Modifier.border(
-                        width = 0.8.dp,
-                        color = LiquidGlassTokens.AccentCrystal.copy(alpha = 0.36f),
-                        shape = RoundedCornerShape(14.dp)
-                    )
-                } else {
-                    Modifier
-                }
-            )
-            .clickable(
-                enabled = enabled,
-                role = Role.Button,
-                interactionSource = rememberLiquidInteractionSource(),
-                indication = null,
-                onClick = onClick
-            )
-            .padding(horizontal = 12.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(10.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (leadingIcon != null) {
-            CompositionLocalProvider(LocalContentColor provides itemColor) {
-                leadingIcon()
-            }
-        }
-        Text(
-            text = text,
-            color = itemColor,
-            fontSize = 13.sp,
-            fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-            modifier = Modifier.weight(1f)
-        )
-        if (trailingIcon != null) {
-            CompositionLocalProvider(LocalContentColor provides itemColor) {
-                trailingIcon()
-            }
-        } else if (selected) {
-            LiquidGlassCheckIcon(
-                modifier = Modifier.size(14.dp),
-                color = LiquidGlassTokens.AccentCrystal
-            )
-        }
-    }
-}
-
-@Composable
-internal fun LiquidGlassTextField(
-    value: String,
-    onValueChange: (String) -> Unit,
-    modifier: Modifier = Modifier,
-    placeholder: String = "",
-    singleLine: Boolean = true,
-    maxLines: Int = 1,
-    enabled: Boolean = true,
-    textStyle: TextStyle = TextStyle(
-        color = LiquidGlassTokens.TextPrimary,
-        fontSize = 14.sp,
-        fontWeight = FontWeight.Medium
-    ),
-    leadingContent: (@Composable () -> Unit)? = null,
-    trailingContent: (@Composable () -> Unit)? = null
-) {
-    var isFocused by remember { mutableStateOf(false) }
-
-    Row(
-        modifier = modifier
-            .fillMaxWidth()
-            .heightIn(min = 46.dp)
-            .liquidGlassWell(
-                cornerRadius = 14.dp,
-                focused = isFocused,
-                accentColor = LiquidGlassTokens.AccentCrystal
-            )
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        if (leadingContent != null) {
-            leadingContent()
-        }
-        Box(
-            modifier = Modifier.weight(1f),
-            contentAlignment = Alignment.CenterStart
-        ) {
-            if (value.isEmpty() && placeholder.isNotEmpty()) {
-                Text(
-                    text = placeholder,
-                    color = LiquidGlassTokens.TextMuted,
-                    fontSize = textStyle.fontSize,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            BasicTextField(
-                value = value,
-                onValueChange = onValueChange,
-                enabled = enabled,
-                singleLine = singleLine,
-                maxLines = maxLines,
-                textStyle = textStyle,
-                cursorBrush = SolidColor(LiquidGlassTokens.AccentCrystal),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .onFocusChanged { isFocused = it.isFocused }
-            )
-        }
-        if (trailingContent != null) {
-            trailingContent()
-        }
-    }
-}
-
-@Composable
-internal fun LiquidGlassProgressBar(
-    progress: Float,
-    modifier: Modifier = Modifier,
-    height: Dp = 7.dp,
-    accentColor: Color = LiquidGlassTokens.AccentCrystal
-) {
-    val clamped by animateFloatAsState(
-        targetValue = progress.coerceIn(0f, 1f),
-        animationSpec = SpectraMotion.fastEaseTween(140),
-        label = "liquidProgressFill"
-    )
-    val radius = height / 2
-    Box(
-        modifier = modifier
-            .fillMaxWidth()
-            .height(height)
-            .liquidGlassWell(cornerRadius = radius)
-    ) {
-        if (clamped > 0.005f) {
-            Box(
-                modifier = Modifier
-                    .fillMaxHeight()
-                    .fillMaxWidth(clamped)
-                    .clip(RoundedCornerShape(radius))
-                    .drawBehind {
-                        drawRect(
-                            brush = Brush.horizontalGradient(
-                                colors = listOf(
-                                    accentColor.copy(alpha = 0.72f),
-                                    Color(0xFFC5E9FF)
-                                )
-                            )
-                        )
-                        drawRect(
-                            brush = Brush.verticalGradient(
-                                0.0f to Color.White.copy(alpha = 0.45f),
-                                0.55f to Color.Transparent
-                            )
-                        )
-                    }
-            )
-        }
-    }
-}
-
-@Composable
-internal fun LiquidGlassBannerPill(
-    modifier: Modifier = Modifier,
-    accentColor: Color? = null,
-    visibility: Float = 1f,
-    onClick: (() -> Unit)? = null,
-    leadingContent: (@Composable () -> Unit)? = null,
-    trailingContent: (@Composable () -> Unit)? = null,
-    content: @Composable RowScope.() -> Unit
-) {
-    val baseMod = if (onClick != null) {
-        val interactionSource = rememberLiquidInteractionSource()
-        modifier
-            .liquidGlassButton(
-                cornerRadius = 50.dp,
-                selected = accentColor != null,
-                accentColor = accentColor ?: LiquidGlassTokens.AccentCrystal,
-                tintAlpha = if (accentColor != null) 0.62f else 0.16f,
-                visibility = visibility,
-                interactionSource = interactionSource
-            )
-            .clickable(
-                role = Role.Button,
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            )
-    } else {
-        modifier.liquidGlassPanel(
-            cornerRadius = 50.dp,
-            tintColor = accentColor ?: Color(0xFF0A0C10),
-            tintAlpha = if (accentColor != null) 0.24f else 0.18f,
-            visibility = visibility,
-            elevated = true
-        )
-    }
-
-    Row(
-        modifier = baseMod.padding(horizontal = 14.dp, vertical = 7.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-        verticalAlignment = Alignment.CenterVertically
-    ) {
-        leadingContent?.invoke()
-        content()
-        trailingContent?.invoke()
-    }
 }
 

@@ -1,0 +1,900 @@
+@file:Suppress("SpellCheckingInspection")
+
+package com.alisamilaytekin.spectras
+
+import android.graphics.RenderEffect
+import android.graphics.RuntimeShader
+import android.os.Build
+import android.widget.ImageView
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.material3.minimumInteractiveComponentSize
+import androidx.compose.runtime.*
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.edit
+import androidx.core.graphics.get
+import kotlin.math.abs
+import kotlin.math.pow
+import kotlin.math.roundToInt
+import androidx.compose.runtime.Immutable
+
+internal enum class ExportLayoutStyle {
+    ORIGINAL,
+    FILM_FRAME,
+    BEFORE_AFTER,
+    SIDE_BY_SIDE,
+    QR_RECIPE_CARD
+}
+
+@Immutable
+internal data class PhotoEditConfig(
+    val kelvin: Float = 5500f,
+    val tint: Float = 0f,
+    val exposureEv: Float = 0f,
+    val saturation: Float = DEFAULT_SATURATION,
+    val contrast: Float = DEFAULT_CONTRAST,
+    val channelSwap: Boolean = false,
+    val colorBands: ColorBandsConfig = ColorBandsConfig(),
+    val targetedColor: TargetedColorConfig = TargetedColorConfig(),
+    val lookGrade: LookGradeParams = LookGradeParams()
+) {
+    val isWbModified: Boolean
+        get() = abs(kelvin - 5500f) > 40f || abs(tint) > 1.5f
+
+    val isExposureModified: Boolean
+        get() = abs(exposureEv) > 0.03f ||
+            abs(lookGrade.highlights) > 0.004f ||
+            abs(lookGrade.shadows) > 0.004f ||
+            abs(lookGrade.whites) > 0.004f ||
+            abs(lookGrade.blacks) > 0.004f ||
+            abs(lookGrade.clarity) > 0.004f ||
+            abs(lookGrade.dehaze) > 0.004f ||
+            lookGrade.sharpness > 0.004f ||
+            lookGrade.toneCurve.isModified
+
+    val isColorModified: Boolean
+        get() = abs(saturation - DEFAULT_SATURATION) > 0.02f ||
+            abs(contrast - DEFAULT_CONTRAST) > 0.02f ||
+            channelSwap ||
+            lookGrade.isActive ||
+            lookGrade.hasFilmFx ||
+            colorBands.hasAnyModification ||
+            targetedColor.hasEffect
+
+    val hasAnyEdit: Boolean
+        get() = isWbModified || isExposureModified || isColorModified
+}
+
+internal fun computeEditorWbGains(kelvin: Float, tint: Float): Triple<Float, Float, Float> {
+    val temp = ((kelvin - 5500f) / 4500f).coerceIn(-0.95f, 1.0f)
+    val tintN = (tint / 100f).coerceIn(-1.0f, 1.0f)
+    val rRaw = (1.0f + temp * 0.42f + tintN * 0.12f).coerceAtLeast(0.25f)
+    val gRaw = (1.0f - tintN * 0.30f).coerceAtLeast(0.25f)
+    val bRaw = (1.0f - temp * 0.42f + tintN * 0.12f).coerceAtLeast(0.25f)
+    val lumNorm = (0.2126f * rRaw + 0.7152f * gRaw + 0.0722f * bRaw).coerceAtLeast(0.01f)
+    return Triple(rRaw / lumNorm, gRaw / lumNorm, bRaw / lumNorm)
+}
+
+internal const val EDITOR_FULL_SKSL = """
+    uniform shader uContent;
+    uniform shader uLut;
+    uniform shader uCurveLut;
+    uniform shader uZonesLut;
+    uniform vec2 uResolution;
+    uniform vec4 uImageBounds;
+    uniform vec3 uWbGains;
+    uniform float uExposureScale;
+    uniform float uContrast;
+    uniform float uSaturation;
+    uniform float uLookActive;
+    uniform float uLookSharpness;
+    uniform float uClarity;
+    uniform vec3 uLookWbGains;
+    uniform float uLookExpScale;
+    uniform float uLookContrast;
+    uniform float uLookHighlights;
+    uniform float uLookShadows;
+    uniform float uLookWhites;
+    uniform float uLookBlacks;
+    uniform float uDehaze;
+    uniform float uCurveActive;
+    uniform float uLookVibrance;
+    uniform float uLookSat;
+    uniform float uSplitActive;
+    uniform vec3 uSplitShadow;
+    uniform vec3 uSplitMid;
+    uniform vec3 uSplitHigh;
+    uniform float uMonoMix;
+    uniform vec3 uBwWeights;
+    uniform float uHalation;
+    uniform float uGrain;
+    uniform float uVignette;
+    uniform float uLutIntensity;
+    uniform float uSplitWipePos;
+    uniform float uChannelSwap;
+    uniform float uTargetHue;
+    uniform vec4 uHueBounds;
+    uniform vec4 uSatLumMask;
+    uniform vec2 uSatLumFeather;
+    uniform float uDeltaHue;
+    uniform float uDeltaSat;
+    uniform float uDeltaLum;
+    uniform float uColorPop;
+    uniform float uMaskPreview;
+    uniform vec3 uPointModifiers;
+    uniform float uPerceptualMode;
+    uniform vec4 uSpatialMask;
+    uniform float uSpatialMode;
+    uniform float uExtraSlotCount;
+    uniform vec4 uSlot1A;
+    uniform vec4 uSlot1B;
+    uniform vec4 uSlot1C;
+    uniform vec4 uSlot1D;
+    uniform vec4 uSlot2A;
+    uniform vec4 uSlot2B;
+    uniform vec4 uSlot2C;
+    uniform vec4 uSlot2D;
+    uniform vec4 uSlot3A;
+    uniform vec4 uSlot3B;
+    uniform vec4 uSlot3C;
+    uniform vec4 uSlot3D;
+    uniform float uPointActive;
+    uniform float uBandsActive;
+    uniform float uZonesActive;
+    uniform vec4 uBandHueA;
+    uniform vec4 uBandHueB;
+    uniform vec4 uBandHueC;
+    uniform vec4 uBandSatA;
+    uniform vec4 uBandSatB;
+    uniform vec4 uBandSatC;
+    uniform vec4 uBandLumA;
+    uniform vec4 uBandLumB;
+    uniform vec4 uBandLumC;
+
+    vec3 rgb2hsl(vec3 c) {
+        float cMin = min(min(c.r, c.g), c.b);
+        float cMax = max(max(c.r, c.g), c.b);
+        float delta = cMax - cMin;
+        float l = (cMax + cMin) * 0.5;
+        float s = 0.0;
+        float h = 0.0;
+        if (delta > 0.001) {
+            s = l < 0.5 ? delta / (cMax + cMin) : delta / (2.0 - cMax - cMin);
+            if (c.r >= cMax) {
+                h = (c.g - c.b) / delta + (c.g < c.b ? 6.0 : 0.0);
+            } else if (c.g >= cMax) {
+                h = (c.b - c.r) / delta + 2.0;
+            } else {
+                h = (c.r - c.g) / delta + 4.0;
+            }
+            h *= 60.0;
+        }
+        return vec3(h, s, l);
+    }
+
+    float hue2rgb(float p, float q, float t) {
+        if (t < 0.0) t += 1.0;
+        if (t > 1.0) t -= 1.0;
+        if (t < 0.1666667) return p + (q - p) * 6.0 * t;
+        if (t < 0.5) return q;
+        if (t < 0.6666667) return p + (q - p) * (0.6666667 - t) * 6.0;
+        return p;
+    }
+
+    vec3 hsl2rgb(vec3 hsl) {
+        float h = hsl.x / 360.0;
+        float s = hsl.y;
+        float l = hsl.z;
+        if (s <= 0.001) return vec3(l);
+        float q = l < 0.5 ? l * (1.0 + s) : l + s - l * s;
+        float p = 2.0 * l - q;
+        return vec3(
+            hue2rgb(p, q, h + 0.3333333),
+            hue2rgb(p, q, h),
+            hue2rgb(p, q, h - 0.3333333)
+        );
+    }
+
+    float applySCurve(float v, float k) {
+        float x = clamp(v, 0.0, 1.0);
+        if (x <= 0.5) {
+            return 0.5 * pow(max(2.0 * x, 0.00001), k);
+        } else {
+            return 1.0 - 0.5 * pow(max(2.0 * (1.0 - x), 0.00001), k);
+        }
+    }
+
+    vec3 getBandDelta(int idx) {
+        if (idx == 0) return vec3(uBandHueA.x, uBandSatA.x, uBandLumA.x);
+        if (idx == 1) return vec3(uBandHueA.y, uBandSatA.y, uBandLumA.y);
+        if (idx == 2) return vec3(uBandHueA.z, uBandSatA.z, uBandLumA.z);
+        if (idx == 3) return vec3(uBandHueA.w, uBandSatA.w, uBandLumA.w);
+        if (idx == 4) return vec3(uBandHueB.x, uBandSatB.x, uBandLumB.x);
+        if (idx == 5) return vec3(uBandHueB.y, uBandSatB.y, uBandLumB.y);
+        if (idx == 6) return vec3(uBandHueB.z, uBandSatB.z, uBandLumB.z);
+        if (idx == 7) return vec3(uBandHueB.w, uBandSatB.w, uBandLumB.w);
+        if (idx == 8) return vec3(uBandHueC.x, uBandSatC.x, uBandLumC.x);
+        if (idx == 9) return vec3(uBandHueC.y, uBandSatC.y, uBandLumC.y);
+        if (idx == 10) return vec3(uBandHueC.z, uBandSatC.z, uBandLumC.z);
+        return vec3(uBandHueC.w, uBandSatC.w, uBandLumC.w);
+    }
+
+    float highlightEnergy(vec3 c) {
+        float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+        float pk = max(max(c.r, c.g), c.b);
+        return clamp((lum * 0.65 + pk * 0.35 - 0.70) / 0.30, 0.0, 1.0);
+    }
+
+    vec3 srgbToLinear3(vec3 c) {
+        vec3 v = clamp(c, 0.0, 1.0);
+        return vec3(
+            (v.r <= 0.04045) ? (v.r / 12.92) : pow((v.r + 0.055) / 1.055, 2.4),
+            (v.g <= 0.04045) ? (v.g / 12.92) : pow((v.g + 0.055) / 1.055, 2.4),
+            (v.b <= 0.04045) ? (v.b / 12.92) : pow((v.b + 0.055) / 1.055, 2.4)
+        );
+    }
+
+    vec3 linearToSrgb3(vec3 c) {
+        vec3 v = clamp(c, 0.0, 1.0);
+        return vec3(
+            (v.r <= 0.0031308) ? (v.r * 12.92) : (1.055 * pow(v.r, 1.0 / 2.4) - 0.055),
+            (v.g <= 0.0031308) ? (v.g * 12.92) : (1.055 * pow(v.g, 1.0 / 2.4) - 0.055),
+            (v.b <= 0.0031308) ? (v.b * 12.92) : (1.055 * pow(v.b, 1.0 / 2.4) - 0.055)
+        );
+    }
+
+    vec3 applyOklchShift(vec3 rgb, float sdh, float dHue, float dSat, float dLum, float effU) {
+        vec3 lin = srgbToLinear3(rgb);
+        float l = 0.4122214708 * lin.r + 0.5363325363 * lin.g + 0.0514459929 * lin.b;
+        float m = 0.2119034982 * lin.r + 0.6806995451 * lin.g + 0.1073969566 * lin.b;
+        float s = 0.0883024619 * lin.r + 0.2817188376 * lin.g + 0.6299787005 * lin.b;
+        float l_ = pow(max(l, 0.0), 0.33333333);
+        float m_ = pow(max(m, 0.0), 0.33333333);
+        float s_ = pow(max(s, 0.0), 0.33333333);
+        float L = 0.2104542553 * l_ + 0.7936177850 * m_ - 0.0040720468 * s_;
+        float a = 1.9779984951 * l_ - 2.4285922050 * m_ + 0.4505937099 * s_;
+        float b = 0.0259040371 * l_ + 0.7827717662 * m_ - 0.8086757660 * s_;
+        float C = sqrt(a * a + b * b);
+        float hRad = atan(b, a);
+        float newHRad = hRad + (dHue - sdh * effU) * 0.0174532925;
+        float newC = clamp(C * (1.0 + dSat), 0.0, 0.37);
+        float newL = clamp(L + dLum * 0.28 * (4.0 * L * (1.0 - L)), 0.0, 1.0);
+        float na = newC * cos(newHRad);
+        float nb = newC * sin(newHRad);
+        float ol_ = newL + 0.3963377774 * na + 0.2158037573 * nb;
+        float om_ = newL - 0.1055613458 * na - 0.0638541728 * nb;
+        float os_ = newL - 0.0894841775 * na - 1.2914855480 * nb;
+        float ol = ol_ * ol_ * ol_;
+        float om = om_ * om_ * om_;
+        float os = os_ * os_ * os_;
+        vec3 outLin = vec3(
+            4.0767416621 * ol - 3.3077115913 * om + 0.2309699292 * os,
+            -1.2684380046 * ol + 2.6097574011 * om - 0.3413193965 * os,
+            -0.0041960863 * ol - 0.7034186147 * om + 1.7076147010 * os
+        );
+        return clamp(linearToSrgb3(outLin), 0.0, 1.0);
+    }
+
+    vec3 applyExtraPointSlot(vec3 rgb, vec4 sA, vec4 sB, vec4 sC, vec4 sD, float spatialW) {
+        if (abs(sA.y) < 0.01 && abs(sA.z) < 0.005 && abs(sA.w) < 0.005 && sD.w < 0.01) return rgb;
+        vec3 hsl = rgb2hsl(rgb);
+        float sdh = mod(hsl.x - sA.x + 540.0, 360.0) - 180.0;
+        float distH = abs(sdh);
+        float hW = (sdh >= 0.0) ? sB.y : sB.x;
+        float hF = max((sdh >= 0.0) ? sB.w : sB.z, 0.5);
+        float wH = 0.0;
+        if (distH <= hW) {
+            wH = 1.0;
+        } else if (distH <= hW + hF) {
+            float t = (distH - hW) / hF;
+            wH = 1.0 - t * t * (3.0 - 2.0 * t);
+        }
+        float sF = max(sD.x, 0.01);
+        float sLowT = clamp((hsl.y - sC.x) / sF, 0.0, 1.0);
+        float wSLow = (sC.x <= 0.001) ? 1.0 : (sLowT * sLowT * (3.0 - 2.0 * sLowT));
+        float sHighT = clamp((sC.y - hsl.y) / sF, 0.0, 1.0);
+        float wSHigh = (sC.y >= 0.999) ? 1.0 : (sHighT * sHighT * (3.0 - 2.0 * sHighT));
+        float lF = max(sD.y, 0.01);
+        float lLowT = clamp((hsl.z - sC.z) / lF, 0.0, 1.0);
+        float wLLow = (sC.z <= 0.001) ? 1.0 : (lLowT * lLowT * (3.0 - 2.0 * lLowT));
+        float lHighT = clamp((sC.w - hsl.z) / lF, 0.0, 1.0);
+        float wLHigh = (sC.w >= 0.999) ? 1.0 : (lHighT * lHighT * (3.0 - 2.0 * lHighT));
+        float weight = wH * (wSLow * wSHigh) * (wLLow * wLHigh);
+        float flags = sD.z;
+        float invFlag = mod(floor(flags), 2.0);
+        float skpFlag = mod(floor(flags * 0.5), 2.0);
+        float okFlag = mod(floor(flags * 0.25), 2.0);
+        if (invFlag > 0.5) weight = 1.0 - weight;
+        if (skpFlag > 0.5 && weight > 0.001) {
+            float skDH = abs(mod(hsl.x - 22.0 + 540.0, 360.0) - 180.0);
+            float skH = (skDH <= 14.0) ? 1.0 : ((skDH <= 24.0) ? (1.0 - smoothstep(14.0, 24.0, skDH)) : 0.0);
+            float skS = smoothstep(0.10, 0.22, hsl.y) * (1.0 - smoothstep(0.58, 0.76, hsl.y));
+            float skL = smoothstep(0.14, 0.28, hsl.z) * (1.0 - smoothstep(0.78, 0.90, hsl.z));
+            weight = weight * (1.0 - skH * skS * skL * 0.92);
+        }
+        weight *= spatialW;
+        if (weight <= 0.001) return rgb;
+        float effU = (invFlag > 0.5) ? 0.0 : sD.w;
+        vec3 targetRgb;
+        if (okFlag > 0.5) {
+            targetRgb = applyOklchShift(rgb, sdh, sA.y, sA.z, sA.w, effU);
+        } else {
+            float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
+            vec3 shifted = vec3(
+                mod(hsl.x + sA.y - sdh * effU + 360.0, 360.0),
+                clamp(hsl.y * (1.0 + sA.z), 0.0, 1.0),
+                clamp(hsl.z + sA.w * 0.42 * lumBell, 0.0, 1.0)
+            );
+            targetRgb = hsl2rgb(shifted);
+        }
+        return mix(rgb, targetRgb, weight);
+    }
+
+    vec4 main(vec2 fragCoord) {
+        vec4 color = uContent.eval(fragCoord);
+        vec3 origSourceRgb = color.rgb;
+        vec3 rgb = origSourceRgb;
+
+        // 0) Edge-guarded luminance-only optical unsharp mask
+        if (uLookSharpness > 0.004) {
+            vec3 cN = uContent.eval(fragCoord + vec2(0.0, -1.0)).rgb;
+            vec3 cS = uContent.eval(fragCoord + vec2(0.0,  1.0)).rgb;
+            vec3 cW = uContent.eval(fragCoord + vec2(-1.0, 0.0)).rgb;
+            vec3 cE = uContent.eval(fragCoord + vec2( 1.0, 0.0)).rgb;
+            vec3 avg = (cN + cS + cW + cE) * 0.25;
+            float lumC = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+            float lumAvg = dot(avg, vec3(0.2126, 0.7152, 0.0722));
+            float detail = lumC - lumAvg;
+            float absD = abs(detail);
+            float noiseGate = smoothstep(0.006, 0.025, absD);
+            float haloGuard = 1.0 - smoothstep(0.18, 0.45, absD);
+            float boost = detail * uLookSharpness * 1.35 * noiseGate * haloGuard;
+            rgb = clamp(rgb + vec3(boost), 0.0, 1.0);
+        }
+
+        // 0.5) Camera Raw midtone local contrast (Clarity)
+        if (abs(uClarity) > 0.004) {
+            vec3 m1 = uContent.eval(fragCoord + vec2(-4.0, -4.0)).rgb;
+            vec3 m2 = uContent.eval(fragCoord + vec2( 4.0, -4.0)).rgb;
+            vec3 m3 = uContent.eval(fragCoord + vec2(-4.0,  4.0)).rgb;
+            vec3 m4 = uContent.eval(fragCoord + vec2( 4.0,  4.0)).rgb;
+            float lumC = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+            float lumMed = dot((m1 + m2 + m3 + m4) * 0.25, vec3(0.2126, 0.7152, 0.0722));
+            float midBell = 4.0 * lumC * (1.0 - lumC);
+            float cDelta = clamp((lumC - lumMed) * uClarity * 1.15 * midBell, -0.22, 0.22);
+            rgb = clamp(rgb + vec3(cDelta), 0.0, 1.0);
+        }
+
+        // 1) White balance + exposure
+        rgb = clamp(rgb * uWbGains * uExposureScale, 0.0, 1.0);
+
+        // 2) Midpoint-anchored perceptual contrast S-curve
+        if (abs(uContrast - 1.0) > 0.005) {
+            rgb = vec3(
+                applySCurve(rgb.r, uContrast),
+                applySCurve(rgb.g, uContrast),
+                applySCurve(rgb.b, uContrast)
+            );
+        }
+
+        // 3) Global saturation
+        if (abs(uSaturation - 1.0) > 0.005) {
+            float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+            rgb = clamp(mix(vec3(luma), rgb, uSaturation), 0.0, 1.0);
+        }
+
+        // 3.5) Pro Lightroom Look Grade (WB + Soft-Shoulder + Tone Zones + Dehaze + Tone Curve + Vibrance + 3-Way Split Toning)
+        if (uLookActive > 0.5) {
+            rgb = rgb * uLookWbGains * uLookExpScale;
+            rgb = rgb / (1.0 + max(rgb - vec3(0.88), vec3(0.0)) * 0.55);
+            rgb = clamp(rgb, 0.0, 1.0);
+
+            float l = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+            float oml = 1.0 - l;
+            float shMask = oml * oml * smoothstep(0.0, 0.08, l);
+            float hiMask = l * l * (1.0 - smoothstep(0.96, 1.0, l) * 0.25);
+            float blkMask = oml * oml * oml;
+            float whtMask = l * l * l;
+            float targetL = clamp(
+                l + uLookShadows * 0.24 * shMask
+                  + uLookHighlights * 0.22 * hiMask
+                  + uLookBlacks * 0.10 * blkMask
+                  + uLookWhites * 0.12 * whtMask,
+                0.0, 1.0
+            );
+            if (abs(uLookContrast) > 0.004) {
+                float k = clamp(1.0 + uLookContrast * 0.85, 0.70, 1.55);
+                targetL = targetL <= 0.5
+                    ? 0.5 * pow(max(2.0 * targetL, 0.00001), k)
+                    : 1.0 - 0.5 * pow(max(2.0 * (1.0 - targetL), 0.00001), k);
+            }
+            float lRatio = targetL / max(l, 0.001);
+            rgb = clamp(rgb * mix(1.0, lRatio, 0.92) + vec3((targetL - l) * 0.08), 0.0, 1.0);
+
+            if (abs(uDehaze) > 0.004) {
+                if (uDehaze > 0.0) {
+                    float darkCh = min(rgb.r, min(rgb.g, rgb.b));
+                    float trans = max(1.0 - uDehaze * 0.62 * darkCh, 0.28);
+                    rgb = clamp((rgb - vec3(0.92 * (1.0 - trans))) / trans, 0.0, 1.0);
+                    float dhLum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+                    rgb = clamp(mix(vec3(dhLum), rgb, 1.0 + uDehaze * 0.22), 0.0, 1.0);
+                } else {
+                    float dhLum = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+                    rgb = clamp(mix(rgb, vec3(0.88), (-uDehaze) * 0.32 * (0.4 + 0.6 * dhLum)), 0.0, 1.0);
+                }
+            }
+
+            if (uCurveActive > 0.5) {
+                float mr = uCurveLut.eval(vec2(clamp(rgb.r, 0.0, 1.0) * 255.0 + 0.5, 1.5)).r;
+                float mg = uCurveLut.eval(vec2(clamp(rgb.g, 0.0, 1.0) * 255.0 + 0.5, 1.5)).r;
+                float mb = uCurveLut.eval(vec2(clamp(rgb.b, 0.0, 1.0) * 255.0 + 0.5, 1.5)).r;
+                rgb = vec3(
+                    uCurveLut.eval(vec2(mr * 255.0 + 0.5, 0.5)).r,
+                    uCurveLut.eval(vec2(mg * 255.0 + 0.5, 0.5)).g,
+                    uCurveLut.eval(vec2(mb * 255.0 + 0.5, 0.5)).b
+                );
+            }
+
+            if (abs(uLookVibrance) > 0.004 || abs(uLookSat) > 0.004) {
+                float luma = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+                float maxC = max(max(rgb.r, rgb.g), rgb.b);
+                float minC = min(min(rgb.r, rgb.g), rgb.b);
+                float curSat = maxC - minC;
+                float skinMask = clamp((rgb.r - rgb.g) * 3.0, 0.0, 1.0) * clamp((rgb.g - rgb.b) * 3.0, 0.0, 1.0);
+                float vibBoost = uLookVibrance * (1.0 - curSat) * (1.0 - skinMask * 0.65);
+                float satFactor = clamp(1.0 + uLookSat + vibBoost, 0.0, 2.0);
+                rgb = clamp(mix(vec3(luma), rgb, satFactor), 0.0, 1.0);
+            }
+
+            if (uSplitActive > 0.5) {
+                float ls = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+                float omls = 1.0 - ls;
+                float wSh = omls * omls * smoothstep(0.0, 0.10, ls);
+                float wHi = ls * ls * (1.0 - smoothstep(0.92, 1.0, ls) * 0.70);
+                float wMid = 4.0 * ls * omls;
+                rgb = clamp(rgb + (uSplitShadow * wSh + uSplitMid * wMid + uSplitHigh * wHi) * 0.42, 0.0, 1.0);
+            }
+        }
+
+        // 4) Infrared R<->B Channel Swap
+        if (uChannelSwap > 0.5) {
+            rgb = rgb.bgr;
+        }
+
+        // 5) 12-Band Color Histogram Mixer (skin-safe bell-curve luminance)
+        if (uBandsActive > 0.5) {
+            vec3 hsl = rgb2hsl(rgb);
+            float satClamp = clamp((hsl.y - 0.05) / 0.14, 0.0, 1.0);
+            float wS = satClamp * satClamp * (3.0 - 2.0 * satClamp);
+            float lumLow = clamp((hsl.z - 0.04) / 0.10, 0.0, 1.0);
+            float lumHigh = 1.0 - clamp((hsl.z - 0.93) / 0.06, 0.0, 1.0);
+            float mask = wS * lumLow * lumHigh;
+
+            if (mask > 0.001) {
+                float scaled = mod(max(hsl.x, 0.0), 360.0) / 30.0;
+                int idxA = int(floor(scaled));
+                if (idxA < 0) idxA = 0;
+                if (idxA >= 12) idxA = 0;
+                int idxB = idxA + 1;
+                if (idxB >= 12) idxB = 0;
+                float t = fract(scaled);
+                float s = t * t * (3.0 - 2.0 * t);
+                vec3 dA = getBandDelta(idxA);
+                vec3 dB = getBandDelta(idxB);
+                bool actA = (abs(dA.x) > 0.5 || abs(dA.y) > 0.01 || abs(dA.z) > 0.01);
+                bool actB = (abs(dB.x) > 0.5 || abs(dB.y) > 0.01 || abs(dB.z) > 0.01);
+                float wA = actA ? (1.0 - s) * mask : 0.0;
+                float wB = actB ? s * mask : 0.0;
+                float wTot = clamp(wA + wB, 0.0, 1.0);
+                if (wTot > 0.001) {
+                    float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
+                    vec3 acc = rgb * (1.0 - wTot);
+                    if (wA > 0.001) {
+                        vec3 shA = vec3(
+                            mod(hsl.x + dA.x + 360.0, 360.0),
+                            clamp(hsl.y * (1.0 + dA.y), 0.0, 1.0),
+                            clamp(hsl.z + dA.z * 0.42 * lumBell, 0.0, 1.0)
+                        );
+                        acc += hsl2rgb(shA) * wA;
+                    }
+                    if (wB > 0.001) {
+                        vec3 shB = vec3(
+                            mod(hsl.x + dB.x + 360.0, 360.0),
+                            clamp(hsl.y * (1.0 + dB.y), 0.0, 1.0),
+                            clamp(hsl.z + dB.z * 0.42 * lumBell, 0.0, 1.0)
+                        );
+                        acc += hsl2rgb(shB) * wB;
+                    }
+                    rgb = acc;
+                }
+            }
+        }
+
+        // 5b) Darktable Color Zones 360-degree Spline LUT (Hue vs Hue / Sat / Lum)
+        if (uZonesActive > 0.5) {
+            vec3 hsl = rgb2hsl(rgb);
+            float satClamp = clamp((hsl.y - 0.05) / 0.14, 0.0, 1.0);
+            float wS = satClamp * satClamp * (3.0 - 2.0 * satClamp);
+            float lumLow = clamp((hsl.z - 0.04) / 0.10, 0.0, 1.0);
+            float lumHigh = 1.0 - clamp((hsl.z - 0.93) / 0.06, 0.0, 1.0);
+            float zMask = wS * lumLow * lumHigh;
+            if (zMask > 0.001) {
+                float uPx = mod(max(hsl.x, 0.0), 360.0) / 360.0 * 256.0 + 0.5;
+                vec3 rawZ = uZonesLut.eval(vec2(uPx, 0.5)).rgb;
+                float zDH = clamp((rawZ.r * 255.0 - 127.0) / 127.0, -1.0, 1.0) * 180.0;
+                float zDS = clamp((rawZ.g * 255.0 - 127.0) / 127.0, -1.0, 1.0);
+                float zDL = clamp((rawZ.b * 255.0 - 127.0) / 127.0, -1.0, 1.0);
+                if (abs(zDH) > 0.4 || abs(zDS) > 0.008 || abs(zDL) > 0.008) {
+                    float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
+                    vec3 sh = vec3(
+                        mod(hsl.x + zDH + 360.0, 360.0),
+                        clamp(hsl.y * (1.0 + zDS), 0.0, 1.0),
+                        clamp(hsl.z + zDL * 0.42 * lumBell, 0.0, 1.0)
+                    );
+                    rgb = mix(rgb, hsl2rgb(sh), zMask);
+                }
+            }
+        }
+
+        // 6) 360-degree Point Color Pipette (4-point asymmetric Hue + S/L parametric mask + Invert/Skin/Uniformity + live mask preview)
+        if (uPointActive > 0.5) {
+            vec3 hsl = rgb2hsl(rgb);
+            float sdh = mod(hsl.x - uTargetHue + 540.0, 360.0) - 180.0;
+            float distH = abs(sdh);
+            float hW = (sdh >= 0.0) ? uHueBounds.y : uHueBounds.x;
+            float hF = max((sdh >= 0.0) ? uHueBounds.w : uHueBounds.z, 0.5);
+
+            float wH = 0.0;
+            if (distH <= hW) {
+                wH = 1.0;
+            } else if (distH <= hW + hF) {
+                float t = (distH - hW) / hF;
+                wH = 1.0 - t * t * (3.0 - 2.0 * t);
+            }
+
+            float sF = max(uSatLumFeather.x, 0.01);
+            float sLowT = clamp((hsl.y - uSatLumMask.x) / sF, 0.0, 1.0);
+            float wSLow = (uSatLumMask.x <= 0.001) ? 1.0 : (sLowT * sLowT * (3.0 - 2.0 * sLowT));
+            float sHighT = clamp((uSatLumMask.y - hsl.y) / sF, 0.0, 1.0);
+            float wSHigh = (uSatLumMask.y >= 0.999) ? 1.0 : (sHighT * sHighT * (3.0 - 2.0 * sHighT));
+            float wS = wSLow * wSHigh;
+
+            float lF = max(uSatLumFeather.y, 0.01);
+            float lLowT = clamp((hsl.z - uSatLumMask.z) / lF, 0.0, 1.0);
+            float wLLow = (uSatLumMask.z <= 0.001) ? 1.0 : (lLowT * lLowT * (3.0 - 2.0 * lLowT));
+            float lHighT = clamp((uSatLumMask.w - hsl.z) / lF, 0.0, 1.0);
+            float wLHigh = (uSatLumMask.w >= 0.999) ? 1.0 : (lHighT * lHighT * (3.0 - 2.0 * lHighT));
+            float wL = wLLow * wLHigh;
+
+            float weight = wH * wS * wL;
+            if (uPointModifiers.x > 0.5) {
+                weight = 1.0 - weight;
+            }
+            if (uPointModifiers.y > 0.5 && weight > 0.001) {
+                float skDH = abs(mod(hsl.x - 22.0 + 540.0, 360.0) - 180.0);
+                float skH = (skDH <= 14.0) ? 1.0 : ((skDH <= 24.0) ? (1.0 - smoothstep(14.0, 24.0, skDH)) : 0.0);
+                float skS = smoothstep(0.10, 0.22, hsl.y) * (1.0 - smoothstep(0.58, 0.76, hsl.y));
+                float skL = smoothstep(0.14, 0.28, hsl.z) * (1.0 - smoothstep(0.78, 0.90, hsl.z));
+                weight = weight * (1.0 - skH * skS * skL * 0.92);
+            }
+            float spatialW = 1.0;
+            if (abs(uSpatialMode) > 0.5) {
+                vec2 safeDrawS = max(uImageBounds.zw, vec2(1.0, 1.0));
+                vec2 uvS = (fragCoord - uImageBounds.xy) / safeDrawS;
+                vec2 dS = (uvS - uSpatialMask.xy) * vec2(safeDrawS.x / safeDrawS.y, 1.0);
+                float distS = length(dS);
+                spatialW = 1.0 - smoothstep(uSpatialMask.z, uSpatialMask.z + max(uSpatialMask.w, 0.01), distS);
+                if (uSpatialMode < 0.0) spatialW = 1.0 - spatialW;
+            }
+            weight *= spatialW;
+
+            vec3 origRgb = rgb;
+            if (uMaskPreview > 0.5) {
+                float mLuma = dot(origRgb, vec3(0.2126, 0.7152, 0.0722));
+                vec3 bg = vec3(mLuma * 0.32);
+                vec3 fg = mix(origRgb, vec3(0.18, 0.92, 0.82), 0.18);
+                rgb = mix(bg, fg, weight);
+            } else {
+                if (weight > 0.001 && (abs(uDeltaHue) > 0.01 || abs(uDeltaSat) > 0.005 || abs(uDeltaLum) > 0.005 || uPointModifiers.z > 0.01)) {
+                    float effU = (uPointModifiers.x > 0.5) ? 0.0 : uPointModifiers.z;
+                    vec3 targetRgb;
+                    if (uPerceptualMode > 0.5) {
+                        targetRgb = applyOklchShift(rgb, sdh, uDeltaHue, uDeltaSat, uDeltaLum, effU);
+                    } else {
+                        float lumBell = 4.0 * hsl.z * (1.0 - hsl.z);
+                        vec3 shifted = hsl;
+                        shifted.x = mod(hsl.x + uDeltaHue - sdh * effU + 360.0, 360.0);
+                        shifted.y = clamp(hsl.y * (1.0 + uDeltaSat), 0.0, 1.0);
+                        shifted.z = clamp(hsl.z + uDeltaLum * 0.42 * lumBell, 0.0, 1.0);
+                        targetRgb = hsl2rgb(shifted);
+                    }
+                    rgb = mix(rgb, targetRgb, weight);
+                }
+                if (uColorPop > 0.5) {
+                    float popLuma = dot(origRgb, vec3(0.2126, 0.7152, 0.0722));
+                    rgb = mix(vec3(popLuma), rgb, weight);
+                }
+                if (uExtraSlotCount >= 1.0) {
+                    rgb = applyExtraPointSlot(rgb, uSlot1A, uSlot1B, uSlot1C, uSlot1D, spatialW);
+                }
+                if (uExtraSlotCount >= 2.0) {
+                    rgb = applyExtraPointSlot(rgb, uSlot2A, uSlot2B, uSlot2C, uSlot2D, spatialW);
+                }
+                if (uExtraSlotCount >= 3.0) {
+                    rgb = applyExtraPointSlot(rgb, uSlot3A, uSlot3B, uSlot3C, uSlot3D, spatialW);
+                }
+            }
+        }
+
+        // 7) True Channel-Mixed Monochrome (e.g. Fujifilm Acros B&W)
+        if (uMonoMix > 0.004) {
+            float mono = clamp(dot(rgb, uBwWeights), 0.0, 1.0);
+            rgb = mix(rgb, vec3(mono), clamp(uMonoMix, 0.0, 1.0));
+        }
+
+        // 8) 3D .cube LUT trilinear lookup on 1024x32 pixel atlas
+        if (uLutIntensity > 0.004) {
+            float bScaled = clamp(rgb.b, 0.0, 1.0) * 31.0;
+            float b0 = floor(bScaled);
+            float b1 = min(b0 + 1.0, 31.0);
+            float bf = bScaled - b0;
+            float rOff = 0.5 + clamp(rgb.r, 0.0, 1.0) * 31.0;
+            float gPx = 0.5 + clamp(rgb.g, 0.0, 1.0) * 31.0;
+            vec3 lut0 = uLut.eval(vec2(b0 * 32.0 + rOff, gPx)).rgb;
+            vec3 lut1 = uLut.eval(vec2(b1 * 32.0 + rOff, gPx)).rgb;
+            rgb = mix(rgb, mix(lut0, lut1, bf), clamp(uLutIntensity, 0.0, 1.0));
+        }
+
+        // 9) Cinestill 800T / Aerochrome Optical Halation + Vignette + 35mm Film Grain
+        vec2 safeRes = max(uResolution, vec2(1.0, 1.0));
+        vec2 uv = fragCoord / safeRes;
+        if (uHalation > 0.004) {
+            float r1 = max(min(safeRes.x, safeRes.y) * 0.009, 4.0);
+            float r2 = r1 * 2.1;
+            float hSum = highlightEnergy(uContent.eval(fragCoord + vec2( r1, 0.0)).rgb)
+                       + highlightEnergy(uContent.eval(fragCoord + vec2(-r1, 0.0)).rgb)
+                       + highlightEnergy(uContent.eval(fragCoord + vec2(0.0,  r1)).rgb)
+                       + highlightEnergy(uContent.eval(fragCoord + vec2(0.0, -r1)).rgb)
+                       + highlightEnergy(uContent.eval(fragCoord + vec2( r2,  r2)).rgb)
+                       + highlightEnergy(uContent.eval(fragCoord + vec2(-r2,  r2)).rgb)
+                       + highlightEnergy(uContent.eval(fragCoord + vec2( r2, -r2)).rgb)
+                       + highlightEnergy(uContent.eval(fragCoord + vec2(-r2, -r2)).rgb);
+            float bloom = clamp((hSum * 0.125) * uHalation * 0.88, 0.0, 0.92);
+            vec3 glow = vec3(1.0, 0.25, 0.06) * bloom;
+            rgb = vec3(1.0) - (vec3(1.0) - rgb) * (vec3(1.0) - glow);
+        }
+
+        if (uVignette > 0.004) {
+            float vd = length(uv - vec2(0.5, 0.5));
+            float vig = 1.0 - smoothstep(0.26, 0.80, vd) * uVignette * 0.68;
+            rgb *= clamp(vig, 0.15, 1.0);
+        }
+
+        if (uGrain > 0.004) {
+            vec2 gCell = floor(uv * vec2(780.0, 1380.0));
+            float n1 = fract(sin(dot(gCell, vec2(12.9898, 78.233))) * 43758.5453);
+            float n2 = fract(sin(dot(gCell + vec2(3.1, 7.7), vec2(39.346, 11.135))) * 24634.6345);
+            float tri = (n1 + n2) - 1.0;
+            float gl = dot(rgb, vec3(0.2126, 0.7152, 0.0722));
+            float hiFade = 1.0 - smoothstep(0.80, 1.0, gl) * 0.68;
+            float shFade = 0.38 + 0.62 * smoothstep(0.0, 0.12, gl);
+            rgb = clamp(rgb + vec3(tri * uGrain * 0.115 * hiFade * shFade), 0.0, 1.0);
+        }
+
+        // 10) Live Split-Screen Wipe (Before on left, After on right)
+        if (uSplitWipePos > 0.01 && uSplitWipePos < 0.99) {
+            if (uv.x < uSplitWipePos) {
+                rgb = origSourceRgb;
+            }
+            if (abs(uv.x - uSplitWipePos) * safeRes.x < 1.8) {
+                rgb = mix(rgb, vec3(0.88, 1.0, 0.98), 0.92);
+            }
+        }
+
+        return vec4(clamp(rgb, 0.0, 1.0), color.a);
+    }
+"""
+
+@androidx.annotation.RequiresApi(Build.VERSION_CODES.TIRAMISU)
+private object EditorShaderCache {
+    var primaryShader: RuntimeShader? = null
+}
+
+@Suppress("UNUSED_PARAMETER")
+internal fun updateEditorImageViewShader(
+    view: ImageView?,
+    config: PhotoEditConfig,
+    bypass: Boolean,
+    activeLut: CubeLutData? = null,
+    lutIntensity: Float = 1f,
+    splitWipePos: Float = -1f,
+    maskPreview: Boolean = false,
+    maskPreviewSlotIndex: Int = 0,
+    onBackdropRenderEffectUpdated: ((RenderEffect?) -> Unit)? = null
+) {
+    if (view == null) return
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        try {
+            val hasLut = activeLut != null && lutIntensity > 0.004f
+            val hasWipe = splitWipePos in 0.01f..0.99f
+            val activeMaskSlot = if (maskPreview) MultiSlotColorHelper.getSlot(config.targetedColor, maskPreviewSlotIndex) else config.targetedColor
+            val activeMaskPreview = !bypass && activeMaskSlot.isActive && maskPreview
+            if (bypass || (!config.hasAnyEdit && !hasLut && !hasWipe && !activeMaskPreview)) {
+                view.setRenderEffect(null)
+                onBackdropRenderEffectUpdated?.invoke(null)
+                return
+            }
+            val shader = EditorShaderCache.primaryShader
+                ?: RuntimeShader(EDITOR_FULL_SKSL).also { EditorShaderCache.primaryShader = it }
+            shader.setInputShader("uLut", CubeLutEngine.createAgslLutShader(if (hasLut) activeLut else null))
+            val lg = config.lookGrade
+            val hasLook = lg.isActive
+            val hasCurve = hasLook && lg.toneCurve.isModified
+            val hasBandMod = config.colorBands.hasBandModification
+            val hasZones = config.colorBands.colorZones.isModified
+            shader.setInputShader(
+                "uCurveLut",
+                if (hasCurve) CurveTextureCache.createAgslCurveShader(lg.toneCurve)
+                else CurveTextureCache.DUMMY_CURVE_SHADER
+            )
+            shader.setInputShader(
+                "uZonesLut",
+                if (hasZones) ColorZonesTextureCache.createAgslZonesShader(config.colorBands.colorZones)
+                else ColorZonesTextureCache.DUMMY_ZONES_SHADER
+            )
+            val viewW = view.width.coerceAtLeast(1).toFloat()
+            val viewH = view.height.coerceAtLeast(1).toFloat()
+            shader.setFloatUniform("uResolution", viewW, viewH)
+            val dr = view.drawable
+            val bmpW = (dr?.intrinsicWidth ?: 0).toFloat()
+            val bmpH = (dr?.intrinsicHeight ?: 0).toFloat()
+            if (bmpW > 0f && bmpH > 0f) {
+                val scale = minOf(viewW / bmpW, viewH / bmpH)
+                val drawW = (bmpW * scale).coerceAtLeast(1f)
+                val drawH = (bmpH * scale).coerceAtLeast(1f)
+                val left = (viewW - drawW) * 0.5f
+                val top = (viewH - drawH) * 0.5f
+                shader.setFloatUniform("uImageBounds", left, top, drawW, drawH)
+            } else {
+                shader.setFloatUniform("uImageBounds", 0f, 0f, viewW, viewH)
+            }
+            val (rG, gG, bG) = computeEditorWbGains(config.kelvin, config.tint)
+            val evScale = 2.0f.pow(config.exposureEv)
+            val pt = config.targetedColor
+            val slot0Src = if (activeMaskPreview) activeMaskSlot else pt
+            val hasPoint = pt.hasEffect || activeMaskPreview
+            val (lWbR, lWbG, lWbB) = if (hasLook) computeLookWbGains(lg.tempShift, lg.tintShift) else Triple(1f, 1f, 1f)
+            val hasSplit = hasLook && lg.hasSplitToning
+            val (shR, shG, shB) = if (hasSplit) computeSplitWheelTint(lg.shadowHue, lg.shadowSat) else Triple(0f, 0f, 0f)
+            val (midR, midG, midB) = if (hasSplit) computeSplitWheelTint(lg.midtoneHue, lg.midtoneSat) else Triple(0f, 0f, 0f)
+            val (hiR, hiG, hiB) = if (hasSplit) computeSplitWheelTint(lg.highlightHue, lg.highlightSat) else Triple(0f, 0f, 0f)
+
+            shader.setFloatUniform("uWbGains", rG, gG, bG)
+            shader.setFloatUniform("uExposureScale", evScale)
+            shader.setFloatUniform("uContrast", config.contrast)
+            shader.setFloatUniform("uSaturation", config.saturation)
+            shader.setFloatUniform("uLookActive", if (hasLook) 1.0f else 0.0f)
+            shader.setFloatUniform("uLookSharpness", if (hasLook) lg.sharpness else 0.0f)
+            shader.setFloatUniform("uClarity", if (hasLook) lg.clarity else 0.0f)
+            shader.setFloatUniform("uLookWbGains", lWbR, lWbG, lWbB)
+            shader.setFloatUniform("uLookExpScale", if (hasLook) 2.0f.pow(lg.exposureEv) else 1.0f)
+            shader.setFloatUniform("uLookContrast", if (hasLook) lg.contrast else 0.0f)
+            shader.setFloatUniform("uLookHighlights", if (hasLook) lg.highlights else 0.0f)
+            shader.setFloatUniform("uLookShadows", if (hasLook) lg.shadows else 0.0f)
+            shader.setFloatUniform("uLookWhites", if (hasLook) lg.whites else 0.0f)
+            shader.setFloatUniform("uLookBlacks", if (hasLook) lg.blacks else 0.0f)
+            shader.setFloatUniform("uDehaze", if (hasLook) lg.dehaze else 0.0f)
+            shader.setFloatUniform("uCurveActive", if (hasCurve) 1.0f else 0.0f)
+            shader.setFloatUniform("uLookVibrance", if (hasLook) lg.vibrance else 0.0f)
+            shader.setFloatUniform("uLookSat", if (hasLook) lg.saturation else 0.0f)
+            shader.setFloatUniform("uSplitActive", if (hasSplit) 1.0f else 0.0f)
+            shader.setFloatUniform("uSplitShadow", shR, shG, shB)
+            shader.setFloatUniform("uSplitMid", midR, midG, midB)
+            shader.setFloatUniform("uSplitHigh", hiR, hiG, hiB)
+            shader.setFloatUniform("uMonoMix", if (hasLook) lg.monochromeMix else 0.0f)
+            shader.setFloatUniform("uBwWeights", lg.bwWeightR, lg.bwWeightG, lg.bwWeightB)
+            shader.setFloatUniform("uHalation", if (hasLook) lg.halation else 0.0f)
+            shader.setFloatUniform("uGrain", if (hasLook) lg.grain else 0.0f)
+            shader.setFloatUniform("uVignette", if (hasLook) lg.vignette else 0.0f)
+            shader.setFloatUniform("uLutIntensity", if (hasLut) lutIntensity.coerceIn(0f, 1f) else 0.0f)
+            shader.setFloatUniform("uSplitWipePos", splitWipePos)
+            shader.setFloatUniform("uChannelSwap", if (config.channelSwap) 1.0f else 0.0f)
+            shader.setFloatUniform("uTargetHue", slot0Src.targetHue)
+            shader.setFloatUniform(
+                "uHueBounds",
+                slot0Src.effectiveHueWidthLow,
+                slot0Src.effectiveHueWidthHigh,
+                slot0Src.effectiveHueFeatherLow,
+                slot0Src.effectiveHueFeatherHigh
+            )
+            shader.setFloatUniform("uSatLumMask", slot0Src.satMin, slot0Src.satMax, slot0Src.lumMin, slot0Src.lumMax)
+            shader.setFloatUniform("uSatLumFeather", slot0Src.satFeather, slot0Src.lumFeather)
+            shader.setFloatUniform("uDeltaHue", pt.deltaHue)
+            shader.setFloatUniform("uDeltaSat", pt.deltaSat)
+            shader.setFloatUniform("uDeltaLum", pt.deltaLum)
+            shader.setFloatUniform("uColorPop", if (pt.colorPop) 1.0f else 0.0f)
+            shader.setFloatUniform("uMaskPreview", if (activeMaskPreview) 1.0f else 0.0f)
+            shader.setFloatUniform(
+                "uPointModifiers",
+                if (slot0Src.invertMask) 1.0f else 0.0f,
+                if (slot0Src.skinProtect) 1.0f else 0.0f,
+                slot0Src.uniformity.coerceIn(0f, 1f)
+            )
+            shader.setFloatUniform("uPerceptualMode", if (pt.perceptualMode) 1.0f else 0.0f)
+            shader.setFloatUniform(
+                "uSpatialMask",
+                pt.spatialCenterX,
+                pt.spatialCenterY,
+                pt.spatialRadius,
+                pt.spatialFeather
+            )
+            shader.setFloatUniform(
+                "uSpatialMode",
+                if (!pt.spatialEnabled) 0.0f else if (pt.spatialInvert) -1.0f else 1.0f
+            )
+            val extras = pt.extraSlots
+            shader.setFloatUniform("uExtraSlotCount", extras.size.coerceAtMost(3).toFloat())
+            fun bindExtraSlot(idx: Int, name: String) {
+                val s = extras.getOrNull(idx)
+                if (s != null && s.isActive) {
+                    shader.setFloatUniform("${name}A", s.targetHue, s.deltaHue, s.deltaSat, s.deltaLum)
+                    shader.setFloatUniform("${name}B", s.effectiveHueWidthLow, s.effectiveHueWidthHigh, s.effectiveHueFeatherLow, s.effectiveHueFeatherHigh)
+                    shader.setFloatUniform("${name}C", s.satMin, s.satMax, s.lumMin, s.lumMax)
+                    shader.setFloatUniform("${name}D", s.satFeather, s.lumFeather, MultiSlotColorHelper.packSlotFlags(s), s.uniformity.coerceIn(0f, 1f))
+                } else {
+                    shader.setFloatUniform("${name}A", 0f, 0f, 0f, 0f)
+                    shader.setFloatUniform("${name}B", 22f, 22f, 18f, 18f)
+                    shader.setFloatUniform("${name}C", 0.06f, 1f, 0.04f, 0.99f)
+                    shader.setFloatUniform("${name}D", 0.14f, 0.10f, 0f, 0f)
+                }
+            }
+            bindExtraSlot(0, "uSlot1")
+            bindExtraSlot(1, "uSlot2")
+            bindExtraSlot(2, "uSlot3")
+            shader.setFloatUniform("uPointActive", if (hasPoint) 1.0f else 0.0f)
+            shader.setFloatUniform("uBandsActive", if (hasBandMod) 1.0f else 0.0f)
+            shader.setFloatUniform("uZonesActive", if (hasZones) 1.0f else 0.0f)
+
+            val b = config.colorBands.bands
+            fun bd(idx: Int) = b.getOrElse(idx) { BandHslAdjustment() }
+            shader.setFloatUniform("uBandHueA", bd(0).deltaHue, bd(1).deltaHue, bd(2).deltaHue, bd(3).deltaHue)
+            shader.setFloatUniform("uBandHueB", bd(4).deltaHue, bd(5).deltaHue, bd(6).deltaHue, bd(7).deltaHue)
+            shader.setFloatUniform("uBandHueC", bd(8).deltaHue, bd(9).deltaHue, bd(10).deltaHue, bd(11).deltaHue)
+            shader.setFloatUniform("uBandSatA", bd(0).deltaSat, bd(1).deltaSat, bd(2).deltaSat, bd(3).deltaSat)
+            shader.setFloatUniform("uBandSatB", bd(4).deltaSat, bd(5).deltaSat, bd(6).deltaSat, bd(7).deltaSat)
+            shader.setFloatUniform("uBandSatC", bd(8).deltaSat, bd(9).deltaSat, bd(10).deltaSat, bd(11).deltaSat)
+            shader.setFloatUniform("uBandLumA", bd(0).deltaLum, bd(1).deltaLum, bd(2).deltaLum, bd(3).deltaLum)
+            shader.setFloatUniform("uBandLumB", bd(4).deltaLum, bd(5).deltaLum, bd(6).deltaLum, bd(7).deltaLum)
+            shader.setFloatUniform("uBandLumC", bd(8).deltaLum, bd(9).deltaLum, bd(10).deltaLum, bd(11).deltaLum)
+
+            val effect = RenderEffect.createRuntimeShaderEffect(shader, "uContent")
+            view.setRenderEffect(effect)
+            onBackdropRenderEffectUpdated?.invoke(effect)
+        } catch (e: Throwable) {
+            onBackdropRenderEffectUpdated?.invoke(null)
+            SpectraLog.wThrottled("agsl_editor", 10_000L, "PhotoEditor", "AGSL RenderEffect failed", e)
+        }
+    } else {
+        onBackdropRenderEffectUpdated?.invoke(null)
+    }
+}
+

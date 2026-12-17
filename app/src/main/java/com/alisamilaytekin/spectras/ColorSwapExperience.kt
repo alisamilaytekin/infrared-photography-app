@@ -4,17 +4,14 @@ package com.alisamilaytekin.spectras
 
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
-import android.graphics.Color as AndroidColor
 import android.os.Build
 import android.widget.ImageView
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.FastOutSlowInEasing
-import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
 import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloat
-import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.infiniteRepeatable
 import androidx.compose.animation.core.rememberInfiniteTransition
 import androidx.compose.animation.core.tween
@@ -22,8 +19,6 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
 import androidx.compose.animation.scaleOut
-import androidx.compose.animation.slideInVertically
-import androidx.compose.animation.slideOutVertically
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
@@ -32,12 +27,12 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.foundation.gestures.drag
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Text
 import androidx.compose.runtime.*
@@ -45,6 +40,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -82,9 +78,11 @@ import kotlinx.coroutines.withContext
 import kotlin.math.abs
 import kotlin.math.cos
 import kotlin.math.roundToInt
+import androidx.compose.runtime.Immutable
 
 internal enum class PipetteControlStyle { TABLE, SLIDERS, ZONES }
 
+@Immutable
 internal data class QuickSourceColor(
     val hue: Float,
     val labelRes: Int,
@@ -101,6 +99,7 @@ internal val QUICK_SOURCE_COLORS = listOf(
     QuickSourceColor(330f, R.string.band_magenta, 0xFFEC4899.toInt())
 )
 
+@Immutable
 internal data class QuickTargetSwatch(
     val targetHue: Float,
     val deltaSat: Float = 0.08f,
@@ -609,16 +608,20 @@ internal fun ColorSwapShowcaseScreen(
 ) {
     val context = LocalContext.current
     val resources = LocalResources.current
-    val baseDemoBitmap = remember {
-        BitmapFactory.decodeResource(resources, R.drawable.mode_color_swap)
-    }
-    val legacySmallBitmap = remember(baseDemoBitmap) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && baseDemoBitmap != null) {
-            val w = 480
-            val h = (baseDemoBitmap.height * w / baseDemoBitmap.width.coerceAtLeast(1)).coerceIn(180, 360)
-            Bitmap.createScaledBitmap(baseDemoBitmap, w, h, true)
-        } else {
-            null
+    var baseDemoBitmap by remember { mutableStateOf<Bitmap?>(null) }
+    var legacySmallBitmap by remember { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(resources) {
+        val decoded = withContext(Dispatchers.IO) {
+            BitmapFactory.decodeResource(resources, R.drawable.mode_color_swap)
+        }
+        baseDemoBitmap = decoded
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU && decoded != null) {
+            legacySmallBitmap = withContext(Dispatchers.Default) {
+                val w = 480
+                val h = (decoded.height * w / decoded.width.coerceAtLeast(1)).coerceIn(180, 360)
+                Bitmap.createScaledBitmap(decoded, w, h, true)
+            }
         }
     }
 
@@ -658,19 +661,39 @@ internal fun ColorSwapShowcaseScreen(
         while (!userInteracted) {
             val fromHue = keyTargets[stepIdx % keyTargets.size]
             val toHue = keyTargets[(stepIdx + 1) % keyTargets.size]
-            val steps = 28
-            for (s in 0..steps) {
-                if (userInteracted) break
-                val t = s.toFloat() / steps
-                val smoothT = 0.5f - 0.5f * cos(t * Math.PI).toFloat()
-                val diff = shortestHueDelta(fromHue, toHue)
-                val curHue = normalizedHue(fromHue + diff * smoothT)
-                demoTargetedColor = baseRedTarget.copy(
-                    deltaHue = shortestHueDelta(baseRedTarget.targetHue, curHue),
-                    deltaSat = 0.12f,
-                    deltaLum = 0.02f
-                )
-                delay(42)
+            val diff = shortestHueDelta(fromHue, toHue)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                val durationNs = 1_176_000_000L
+                var startNs = -1L
+                while (!userInteracted) {
+                    val done = withFrameNanos { frameNs ->
+                        if (startNs < 0L) startNs = frameNs
+                        val t = ((frameNs - startNs).toFloat() / durationNs.toFloat()).coerceIn(0f, 1f)
+                        val smoothT = 0.5f - 0.5f * cos(t * Math.PI).toFloat()
+                        val curHue = normalizedHue(fromHue + diff * smoothT)
+                        demoTargetedColor = baseRedTarget.copy(
+                            deltaHue = shortestHueDelta(baseRedTarget.targetHue, curHue),
+                            deltaSat = 0.12f,
+                            deltaLum = 0.02f
+                        )
+                        t >= 1f
+                    }
+                    if (done) break
+                }
+            } else {
+                val steps = 28
+                for (s in 0..steps) {
+                    if (userInteracted) break
+                    val t = s.toFloat() / steps
+                    val smoothT = 0.5f - 0.5f * cos(t * Math.PI).toFloat()
+                    val curHue = normalizedHue(fromHue + diff * smoothT)
+                    demoTargetedColor = baseRedTarget.copy(
+                        deltaHue = shortestHueDelta(baseRedTarget.targetHue, curHue),
+                        deltaSat = 0.12f,
+                        deltaLum = 0.02f
+                    )
+                    delay(42)
+                }
             }
             if (!userInteracted) delay(650)
             stepIdx++
@@ -729,20 +752,15 @@ internal fun ColorSwapShowcaseScreen(
         label = "showcaseAccent"
     )
 
-    val pulseTransition = rememberInfiniteTransition(label = "hintPulse")
-    val hintAlpha by pulseTransition.animateFloat(
-        initialValue = 0.55f,
-        targetValue = 1.0f,
-        animationSpec = infiniteRepeatable(tween(900, easing = LinearEasing), RepeatMode.Reverse),
-        label = "hintAlpha"
-    )
-
     CompositionLocalProvider(LocalLiveGlassBackdrop provides showcaseBackdrop) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
                 .background(LiquidGlassTokens.ObsidianVoid)
-                .pointerInput(Unit) {}
+                .clickable(
+                    interactionSource = remember { MutableInteractionSource() },
+                    indication = null
+                ) {}
                 .statusBarsPadding()
                 .navigationBarsPadding()
         ) {
@@ -933,11 +951,14 @@ internal fun ColorSwapShowcaseScreen(
                                         val down = awaitFirstDown(requireUnconsumed = false)
                                         isComparingOriginal = true
                                         down.consume()
-                                        while (true) {
-                                            val ev = awaitPointerEvent()
-                                            if (ev.changes.all { !it.pressed }) break
+                                        try {
+                                            while (true) {
+                                                val ev = awaitPointerEvent()
+                                                if (ev.changes.all { !it.pressed }) break
+                                            }
+                                        } finally {
+                                            isComparingOriginal = false
                                         }
-                                        isComparingOriginal = false
                                     }
                                 }
                                 .padding(horizontal = 10.dp, vertical = 5.dp)
@@ -960,14 +981,8 @@ internal fun ColorSwapShowcaseScreen(
                         }
                     }
 
-                    // Kullanıcıyı renk tablosuna dokunmaya yönlendiren sade metin
-                    Text(
-                        text = stringResource(R.string.showcase_drag_hint),
-                        color = if (userInteracted) LiquidGlassTokens.TextSecondary else LiquidGlassTokens.TextPrimary,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.Medium,
-                        modifier = Modifier.alpha(if (userInteracted) 1f else hintAlpha)
-                    )
+                    // Kullanıcıyı renk tablosuna dokunmaya yönlendiren izole edilmiş nabızlı metin (0 ana ekran recomposition!)
+                    ShowcasePulsingHintText(userInteracted = userInteracted)
 
                     // KESİNTİSİZ RENK TABLOSU DOĞRUDAN AÇILIŞ SAYFASINDA!
                     ContinuousColorTablePad(
@@ -1096,6 +1111,33 @@ internal fun ColorSwapShowcaseScreen(
     }
 }
 
+@Composable
+private fun ShowcasePulsingHintText(userInteracted: Boolean) {
+    if (userInteracted) {
+        Text(
+            text = stringResource(R.string.showcase_drag_hint),
+            color = LiquidGlassTokens.TextSecondary,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium
+        )
+    } else {
+        val pulseTransition = rememberInfiniteTransition(label = "hintPulse")
+        val hintAlphaState = pulseTransition.animateFloat(
+            initialValue = 0.55f,
+            targetValue = 1.0f,
+            animationSpec = infiniteRepeatable(tween(900, easing = FastOutSlowInEasing), RepeatMode.Reverse),
+            label = "hintAlpha"
+        )
+        Text(
+            text = stringResource(R.string.showcase_drag_hint),
+            color = LiquidGlassTokens.TextPrimary,
+            fontSize = 11.5.sp,
+            fontWeight = FontWeight.Medium,
+            modifier = Modifier.graphicsLayer { alpha = hintAlphaState.value }
+        )
+    }
+}
+
 /**
  * Non-blocking interactive tap invitation overlay shown on the Color Swap viewfinder before a color
  * has been picked. Does NOT consume touch events so tapping directly on the prompt picks the color
@@ -1109,11 +1151,17 @@ internal fun ColorSwapTapPromptOverlay(
     AnimatedVisibility(
         visible = visible,
         modifier = modifier,
-        enter = fadeIn(tween(260)) + scaleIn(initialScale = 0.88f, animationSpec = tween(260)),
-        exit = fadeOut(tween(180)) + scaleOut(targetScale = 0.90f, animationSpec = tween(180))
+        enter = fadeIn(tween(220)) + scaleIn(
+            initialScale = 0.88f,
+            animationSpec = SpectraMotion.smoothUiSpring()
+        ),
+        exit = fadeOut(tween(160)) + scaleOut(
+            targetScale = 0.90f,
+            animationSpec = tween(160)
+        )
     ) {
         val infiniteTransition = rememberInfiniteTransition(label = "colorSwapTapPrompt")
-        val wave1 by infiniteTransition.animateFloat(
+        val wave1State = infiniteTransition.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -1122,7 +1170,7 @@ internal fun ColorSwapTapPromptOverlay(
             ),
             label = "tapWave1"
         )
-        val wave2 by infiniteTransition.animateFloat(
+        val wave2State = infiniteTransition.animateFloat(
             initialValue = 0f,
             targetValue = 1f,
             animationSpec = infiniteRepeatable(
@@ -1131,7 +1179,7 @@ internal fun ColorSwapTapPromptOverlay(
             ),
             label = "tapWave2"
         )
-        val breathe by infiniteTransition.animateFloat(
+        val breatheState = infiniteTransition.animateFloat(
             initialValue = 0.95f,
             targetValue = 1.05f,
             animationSpec = infiniteRepeatable(
@@ -1149,54 +1197,64 @@ internal fun ColorSwapTapPromptOverlay(
                 modifier = Modifier.size(96.dp),
                 contentAlignment = Alignment.Center
             ) {
-                // Pulsing prismatic rainbow ripple waves
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    val center = Offset(size.width * 0.5f, size.height * 0.5f)
-                    val maxR = size.minDimension * 0.48f
-                    val minR = size.minDimension * 0.24f
-                    val prismBrush = Brush.sweepGradient(
-                        colors = listOf(
-                            Color(0xFF4DF0FF),
-                            Color(0xFF9C7CFF),
-                            Color(0xFFFF5FD2),
-                            Color(0xFFFFD15C),
-                            Color(0xFF4DF0FF)
-                        ),
-                        center = center
-                    )
+                // Pulsing prismatic rainbow ripple waves — zero recompositions per frame on 60-144Hz displays
+                Spacer(
+                    modifier = Modifier
+                        .fillMaxSize()
+                        .drawWithCache {
+                            val center = Offset(size.width * 0.5f, size.height * 0.5f)
+                            val maxR = size.minDimension * 0.48f
+                            val minR = size.minDimension * 0.24f
+                            val stroke1Px = 2.dp.toPx()
+                            val stroke2Px = 1.6.dp.toPx()
+                            val prismBrush = Brush.sweepGradient(
+                                colors = listOf(
+                                    Color(0xFF4DF0FF),
+                                    Color(0xFF9C7CFF),
+                                    Color(0xFFFF5FD2),
+                                    Color(0xFFFFD15C),
+                                    Color(0xFF4DF0FF)
+                                ),
+                                center = center
+                            )
+                            onDrawBehind {
+                                val wave1 = wave1State.value
+                                val r1 = minR + (maxR - minR) * wave1
+                                val a1 = (1f - wave1).coerceIn(0f, 1f) * 0.80f
+                                if (a1 > 0.01f) {
+                                    drawCircle(
+                                        brush = prismBrush,
+                                        radius = r1,
+                                        center = center,
+                                        alpha = a1,
+                                        style = Stroke(width = stroke1Px)
+                                    )
+                                }
 
-                    val r1 = minR + (maxR - minR) * wave1
-                    val a1 = (1f - wave1).coerceIn(0f, 1f) * 0.80f
-                    if (a1 > 0.01f) {
-                        drawCircle(
-                            brush = prismBrush,
-                            radius = r1,
-                            center = center,
-                            alpha = a1,
-                            style = Stroke(width = 2.dp.toPx())
-                        )
-                    }
+                                val wave2 = wave2State.value
+                                val r2 = minR + (maxR - minR) * wave2
+                                val a2 = (1f - wave2).coerceIn(0f, 1f) * 0.65f
+                                if (a2 > 0.01f) {
+                                    drawCircle(
+                                        brush = prismBrush,
+                                        radius = r2,
+                                        center = center,
+                                        alpha = a2,
+                                        style = Stroke(width = stroke2Px)
+                                    )
+                                }
+                            }
+                        }
+                )
 
-                    val r2 = minR + (maxR - minR) * wave2
-                    val a2 = (1f - wave2).coerceIn(0f, 1f) * 0.65f
-                    if (a2 > 0.01f) {
-                        drawCircle(
-                            brush = prismBrush,
-                            radius = r2,
-                            center = center,
-                            alpha = a2,
-                            style = Stroke(width = 1.6.dp.toPx())
-                        )
-                    }
-                }
-
-                // Central crystal Liquid Glass tap droplet with vector finger-tap icon
+                // Central crystal Liquid Glass tap droplet with cached vector finger-tap icon
                 Box(
                     modifier = Modifier
                         .size(46.dp)
                         .graphicsLayer {
-                            scaleX = breathe
-                            scaleY = breathe
+                            val b = breatheState.value
+                            scaleX = b
+                            scaleY = b
                         }
                         .liquidGlassButton(
                             cornerRadius = 50.dp,
@@ -1207,47 +1265,53 @@ internal fun ColorSwapTapPromptOverlay(
                         ),
                     contentAlignment = Alignment.Center
                 ) {
-                    Canvas(modifier = Modifier.size(22.dp)) {
-                        val w = size.width
-                        val h = size.height
-                        val strokePx = 1.75.dp.toPx()
-
-                        // Top touch-impact arc around fingertip
-                        drawArc(
-                            color = Color.White.copy(alpha = 0.85f),
-                            startAngle = 205f,
-                            sweepAngle = 130f,
-                            useCenter = false,
-                            topLeft = Offset(w * 0.22f, h * 0.04f),
-                            size = androidx.compose.ui.geometry.Size(w * 0.56f, h * 0.40f),
-                            style = Stroke(width = strokePx * 0.85f, cap = StrokeCap.Round)
-                        )
-
-                        // Minimalist vector tapping hand / index finger silhouette
-                        val handPath = Path().apply {
-                            moveTo(w * 0.44f, h * 0.56f)
-                            lineTo(w * 0.44f, h * 0.24f)
-                            cubicTo(w * 0.44f, h * 0.16f, w * 0.56f, h * 0.16f, w * 0.56f, h * 0.24f)
-                            lineTo(w * 0.56f, h * 0.50f)
-                            lineTo(w * 0.64f, h * 0.47f)
-                            cubicTo(w * 0.70f, h * 0.45f, w * 0.74f, h * 0.50f, w * 0.74f, h * 0.56f)
-                            lineTo(w * 0.74f, h * 0.68f)
-                            cubicTo(w * 0.74f, h * 0.84f, w * 0.64f, h * 0.92f, w * 0.50f, h * 0.92f)
-                            cubicTo(w * 0.37f, h * 0.92f, w * 0.29f, h * 0.82f, w * 0.26f, h * 0.68f)
-                            lineTo(w * 0.24f, h * 0.60f)
-                            cubicTo(w * 0.23f, h * 0.54f, w * 0.29f, h * 0.50f, w * 0.34f, h * 0.54f)
-                            lineTo(w * 0.44f, h * 0.62f)
-                        }
-                        drawPath(
-                            path = handPath,
-                            color = Color.White,
-                            style = Stroke(
-                                width = strokePx,
-                                cap = StrokeCap.Round,
-                                join = StrokeJoin.Round
-                            )
-                        )
-                    }
+                    Spacer(
+                        modifier = Modifier
+                            .size(22.dp)
+                            .drawWithCache {
+                                val w = size.width
+                                val h = size.height
+                                val strokePx = 1.75.dp.toPx()
+                                val arcStroke = Stroke(width = strokePx * 0.85f, cap = StrokeCap.Round)
+                                val arcTopLeft = Offset(w * 0.22f, h * 0.04f)
+                                val arcSize = androidx.compose.ui.geometry.Size(w * 0.56f, h * 0.40f)
+                                val handStroke = Stroke(
+                                    width = strokePx,
+                                    cap = StrokeCap.Round,
+                                    join = StrokeJoin.Round
+                                )
+                                val handPath = Path().apply {
+                                    moveTo(w * 0.44f, h * 0.56f)
+                                    lineTo(w * 0.44f, h * 0.24f)
+                                    cubicTo(w * 0.44f, h * 0.16f, w * 0.56f, h * 0.16f, w * 0.56f, h * 0.24f)
+                                    lineTo(w * 0.56f, h * 0.50f)
+                                    lineTo(w * 0.64f, h * 0.47f)
+                                    cubicTo(w * 0.70f, h * 0.45f, w * 0.74f, h * 0.50f, w * 0.74f, h * 0.56f)
+                                    lineTo(w * 0.74f, h * 0.68f)
+                                    cubicTo(w * 0.74f, h * 0.84f, w * 0.64f, h * 0.92f, w * 0.50f, h * 0.92f)
+                                    cubicTo(w * 0.37f, h * 0.92f, w * 0.29f, h * 0.82f, w * 0.26f, h * 0.68f)
+                                    lineTo(w * 0.24f, h * 0.60f)
+                                    cubicTo(w * 0.23f, h * 0.54f, w * 0.29f, h * 0.50f, w * 0.34f, h * 0.54f)
+                                    lineTo(w * 0.44f, h * 0.62f)
+                                }
+                                onDrawBehind {
+                                    drawArc(
+                                        color = Color.White.copy(alpha = 0.85f),
+                                        startAngle = 205f,
+                                        sweepAngle = 130f,
+                                        useCenter = false,
+                                        topLeft = arcTopLeft,
+                                        size = arcSize,
+                                        style = arcStroke
+                                    )
+                                    drawPath(
+                                        path = handPath,
+                                        color = Color.White,
+                                        style = handStroke
+                                    )
+                                }
+                            }
+                    )
                 }
             }
 

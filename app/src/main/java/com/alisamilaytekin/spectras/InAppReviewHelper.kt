@@ -103,14 +103,6 @@ internal object InAppReviewHelper {
         prefs: android.content.SharedPreferences,
         delayMs: Long
     ) {
-        val now = System.currentTimeMillis()
-        val nextCount = prefs.getInt(KEY_PROMPT_COUNT, 0) + 1
-        prefs.edit()
-            .putLong(KEY_LAST_PROMPT_MS, now)
-            .putInt(KEY_PROMPT_COUNT, nextCount)
-            .putBoolean(KEY_PENDING_AFTER_SHARE, false)
-            .apply()
-
         mainHandler.postDelayed({
             if (activity.isFinishing || activity.isDestroyed) return@postDelayed
             try {
@@ -118,6 +110,13 @@ internal object InAppReviewHelper {
                 val request = manager.requestReviewFlow()
                 request.addOnCompleteListener { task ->
                     if (task.isSuccessful && !activity.isFinishing && !activity.isDestroyed) {
+                        val now = System.currentTimeMillis()
+                        val nextCount = prefs.getInt(KEY_PROMPT_COUNT, 0) + 1
+                        prefs.edit()
+                            .putLong(KEY_LAST_PROMPT_MS, now)
+                            .putInt(KEY_PROMPT_COUNT, nextCount)
+                            .putBoolean(KEY_PENDING_AFTER_SHARE, false)
+                            .apply()
                         try {
                             manager.launchReviewFlow(activity, task.result)
                         } catch (t: Throwable) {

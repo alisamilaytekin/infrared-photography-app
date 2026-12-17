@@ -507,4 +507,13 @@
     <string name="a11y_video_mute">Sesini kapat</string>
     <string name="a11y_video_unmute">Sesini aç</string>
     <string name="color_swap_tap_cta">Bir renge dokun</string>
+
+    <!-- Display Refresh Rate & Preset Share Localization -->
+    <string name="settings_high_refresh_rate">Yüksek Yenileme Hızı (%1$d Hz)</string>
+    <string name="settings_high_refresh_rate_standard">Ekran Yenileme Hızı (%1$d Hz Standart)</string>
+    <string name="status_high_refresh_on">Yüksek yenileme hızlı ekran etkinleştirildi</string>
+    <string name="status_high_refresh_off">Standart 60 Hz ekran modu etkinleştirildi</string>
+    <string name="action_import_preset">İçe Aktar</string>
+    <string name="status_import_preset_hint">Önce bir SPECTRAS1: veya SPECTRAS2: kodu kopyalayın</string>
+    <string name="status_preset_copied_fmt">Ön ayar kopyalandı: %1$s</string>
 </resources>

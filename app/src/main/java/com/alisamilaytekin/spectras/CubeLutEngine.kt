@@ -49,17 +49,25 @@ internal object CubeLutEngine {
     private const val CACHE_MAGIC = 0x534C5554  // "SLUT"
     private const val CACHE_VERSION = 1
 
-    // Never-recycled 1×1 dummy bitmap so AGSL RuntimeShader always has a bound uLut uniform when LUT is off
+    // Never-recycled 1×1 dummy bitmap + cached AGSL shader so RuntimeShader always has uLut bound without per-frame allocation
     val DUMMY_LUT_BITMAP: Bitmap by lazy {
         Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888).apply {
             eraseColor(AndroidColor.BLACK)
         }
     }
 
+    private var cachedDummyLutShader: BitmapShader? = null
+
     @RequiresApi(Build.VERSION_CODES.TIRAMISU)
     fun createAgslLutShader(lut: CubeLutData?): BitmapShader {
-        val bmp = if (lut != null && !lut.atlasBitmap.isRecycled) lut.atlasBitmap else DUMMY_LUT_BITMAP
-        return BitmapShader(bmp, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+        val validLut = lut?.takeIf { !it.atlasBitmap.isRecycled }
+        if (validLut == null) {
+            cachedDummyLutShader?.let { return it }
+            return BitmapShader(DUMMY_LUT_BITMAP, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                setFilterMode(BitmapShader.FILTER_MODE_LINEAR)
+            }.also { cachedDummyLutShader = it }
+        }
+        return BitmapShader(validLut.atlasBitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
             setFilterMode(BitmapShader.FILTER_MODE_LINEAR)
         }
     }

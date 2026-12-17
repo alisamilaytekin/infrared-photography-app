@@ -881,6 +881,91 @@ class SpectraSEngineUnitTest {
         assertEquals(0, computeCaptureJpegOrientation(270, -1, 90, isFrontCamera = true))
         assertEquals(0, computeCaptureJpegOrientation(90, -1, 90, isFrontCamera = false))
     }
+
+    @Test
+    fun targetedColorJson_preservesInactiveFlagAndSanitizesZombiePrefs() {
+        val inactive = TargetedColorConfig(isActive = false)
+        val inactiveJson = targetedColorToJson(inactive)
+        assertFalse(inactiveJson.optBoolean("act", true))
+        val decodedInactive = jsonToTargetedColor(inactiveJson)
+        assertFalse(decodedInactive.isActive)
+
+        val sanitizedInactive = sanitizeRestoredTargetedColor(decodedInactive)
+        assertFalse(sanitizedInactive.isActive)
+
+        // Simulate legacy broken prefs JSON lacking "act" where TargetedColorConfig() was serialized as zeroed defaults
+        val legacyZombieJson = JSONObject().apply {
+            put("th", 0.0)
+            put("ts", 0.0)
+            put("tl", 0.0)
+            put("dh", 0.0)
+            put("ds", 0.0)
+            put("dl", 0.0)
+            put("col", 0)
+        }
+        val legacyDecoded = jsonToTargetedColor(legacyZombieJson)
+        assertTrue(legacyDecoded.isActive)
+        val sanitizedLegacyZombie = sanitizeRestoredTargetedColor(legacyDecoded)
+        assertFalse("Zero-effect zombie targeted color must sanitize to inactive", sanitizedLegacyZombie.isActive)
+
+        val activeSwap = TargetedColorConfig(
+            targetHue = 354f,
+            targetSat = 0.88f,
+            targetLum = 0.42f,
+            deltaHue = -74f,
+            isActive = true,
+            previewColorInt = 0xFFD90429.toInt()
+        )
+        val sanitizedRealSwap = sanitizeRestoredTargetedColor(jsonToTargetedColor(targetedColorToJson(activeSwap)))
+        assertTrue(sanitizedRealSwap.isActive)
+        assertEquals(-74f, sanitizedRealSwap.deltaHue, 0.5f)
+    }
+
+    @Test
+    fun selectPreferredDisplayMode_picksHighestMatchingResolutionHzAnd60HzFallback() {
+        val modes = listOf(
+            DisplayModeCandidate(modeId = 1, physicalWidth = 1080, physicalHeight = 2400, refreshRate = 60f),
+            DisplayModeCandidate(modeId = 2, physicalWidth = 1080, physicalHeight = 2400, refreshRate = 90f),
+            DisplayModeCandidate(modeId = 3, physicalWidth = 1080, physicalHeight = 2400, refreshRate = 120f),
+            // Higher Hz at different panel resolution must not override native 1080x2400 panel resolution
+            DisplayModeCandidate(modeId = 4, physicalWidth = 720, physicalHeight = 1600, refreshRate = 144f)
+        )
+
+        val highChosen = selectPreferredDisplayMode(
+            modes = modes,
+            currentWidth = 1080,
+            currentHeight = 2400,
+            highRefreshEnabled = true
+        )
+        assertNotNull(highChosen)
+        assertEquals(3, highChosen!!.modeId)
+        assertEquals(120f, highChosen.refreshRate, 0.01f)
+
+        val standardChosen = selectPreferredDisplayMode(
+            modes = modes,
+            currentWidth = 1080,
+            currentHeight = 2400,
+            highRefreshEnabled = false
+        )
+        assertNotNull(standardChosen)
+        assertEquals(1, standardChosen!!.modeId)
+        assertEquals(60f, standardChosen.refreshRate, 0.01f)
+
+        // When a panel only advertises 90Hz/120Hz and standard 60Hz toggle is off, picks lowest >=59Hz
+        val no60Modes = listOf(
+            DisplayModeCandidate(modeId = 10, physicalWidth = 1440, physicalHeight = 3200, refreshRate = 90f),
+            DisplayModeCandidate(modeId = 11, physicalWidth = 1440, physicalHeight = 3200, refreshRate = 120f)
+        )
+        val lowestFallback = selectPreferredDisplayMode(
+            modes = no60Modes,
+            currentWidth = 1440,
+            currentHeight = 3200,
+            highRefreshEnabled = false
+        )
+        assertEquals(10, lowestFallback?.modeId)
+
+        assertNull(selectPreferredDisplayMode(emptyList(), 1080, 2400, true))
+    }
 }
 
 

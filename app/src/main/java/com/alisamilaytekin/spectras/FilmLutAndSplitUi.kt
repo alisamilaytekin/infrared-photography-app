@@ -20,13 +20,13 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -169,6 +169,8 @@ internal fun LiveSplitWipeOverlay(
     var widthPx by remember { mutableFloatStateOf(1f) }
     val density = LocalDensity.current
     val clamped = splitPos.coerceIn(0.06f, 0.94f)
+    val latestSplitPos by rememberUpdatedState(clamped)
+    val latestOnSplitPosChange by rememberUpdatedState(onSplitPosChange)
 
     Box(
         modifier = modifier
@@ -249,13 +251,13 @@ internal fun LiveSplitWipeOverlay(
                 .offset { IntOffset(handleX, 0) }
                 .size(width = handleWidthDp, height = 56.dp)
                 .pointerInput(widthPx) {
-                    var curPos = clamped
+                    var curPos = latestSplitPos
                     detectHorizontalDragGestures(
-                        onDragStart = { curPos = splitPos.coerceIn(0.06f, 0.94f) },
+                        onDragStart = { curPos = latestSplitPos },
                         onHorizontalDrag = { change, dragAmount ->
                             change.consume()
                             curPos = (curPos + dragAmount / widthPx.coerceAtLeast(1f)).coerceIn(0.06f, 0.94f)
-                            onSplitPosChange(curPos)
+                            latestOnSplitPosChange(curPos)
                         }
                     )
                 },
@@ -680,9 +682,10 @@ internal fun ManualIsoShutterControls(
             }
 
             ExposureControlSubMode.MANUAL_SHUTTER -> {
-                val stopCount = validStops.size.coerceAtLeast(2)
-                val nearestIdx = validStops.indices.minByOrNull { idx ->
-                    abs(ln(validStops[idx].toDouble()) - ln(shutterNs.coerceAtLeast(1L).toDouble()))
+                val safeStops = if (validStops.isNotEmpty()) validStops else listOf(shutterNs.coerceAtLeast(1L))
+                val lastValidIdx = safeStops.lastIndex.coerceAtLeast(0)
+                val nearestIdx = safeStops.indices.minByOrNull { idx ->
+                    abs(ln(safeStops[idx].toDouble()) - ln(shutterNs.coerceAtLeast(1L).toDouble()))
                 } ?: 0
 
                 ProGradientSliderRow(
@@ -690,26 +693,26 @@ internal fun ManualIsoShutterControls(
                     valueBadge = formatShutterSpeed(shutterNs),
                     isModified = manualExposureActive,
                     value = nearestIdx.toFloat(),
-                    defaultValue = (validStops.indexOfFirst { it >= 8_000_000L }.takeIf { it >= 0 } ?: (stopCount / 2)).toFloat(),
+                    defaultValue = (safeStops.indexOfFirst { it >= 8_000_000L }.takeIf { it >= 0 } ?: (safeStops.size / 2)).toFloat(),
                     snapTolerance = 0.25f,
-                    valueRange = 0f..(stopCount - 1).toFloat(),
-                    enabled = enabled,
+                    valueRange = 0f..lastValidIdx.coerceAtLeast(1).toFloat(),
+                    enabled = enabled && safeStops.size > 1,
                     gradient = Brush.horizontalGradient(
                         listOf(Color(0xFF38BDF8), Color(0xFF94A3B8), Color(0xFFF97316))
                     ),
                     onDraggingChange = onDraggingChange,
                     onStepMinus = {
-                        val prev = (nearestIdx - 1).coerceIn(0, stopCount - 1)
-                        onUpdateShutterNs(validStops[prev])
+                        val prev = (nearestIdx - 1).coerceIn(0, lastValidIdx)
+                        onUpdateShutterNs(safeStops[prev])
                     },
                     onStepPlus = {
-                        val next = (nearestIdx + 1).coerceIn(0, stopCount - 1)
-                        onUpdateShutterNs(validStops[next])
+                        val next = (nearestIdx + 1).coerceIn(0, lastValidIdx)
+                        onUpdateShutterNs(safeStops[next])
                     },
                     onReset = { onSwitchToAutoEv(); onSubModeChange(ExposureControlSubMode.AUTO_EV) },
                     onValueChange = { fIdx ->
-                        val idx = fIdx.roundToInt().coerceIn(0, stopCount - 1)
-                        onUpdateShutterNs(validStops[idx])
+                        val idx = fIdx.roundToInt().coerceIn(0, lastValidIdx)
+                        onUpdateShutterNs(safeStops[idx])
                     }
                 )
             }

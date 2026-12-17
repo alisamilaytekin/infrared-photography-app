@@ -507,4 +507,13 @@
     <string name="a11y_video_mute">Ton stummschalten</string>
     <string name="a11y_video_unmute">Ton einschalten</string>
     <string name="color_swap_tap_cta">Farbe antippen</string>
+
+    <!-- Display Refresh Rate & Preset Share Localization -->
+    <string name="settings_high_refresh_rate">Hohe Bildwiederholrate (%1$d Hz)</string>
+    <string name="settings_high_refresh_rate_standard">Bildwiederholrate (%1$d Hz Standard)</string>
+    <string name="status_high_refresh_on">Hohe Bildwiederholrate aktiviert</string>
+    <string name="status_high_refresh_off">Standard-60-Hz-Modus aktiviert</string>
+    <string name="action_import_preset">Importieren</string>
+    <string name="status_import_preset_hint">Kopiere zuerst einen SPECTRAS1:- oder SPECTRAS2:-Code</string>
+    <string name="status_preset_copied_fmt">Preset kopiert: %1$s</string>
 </resources>

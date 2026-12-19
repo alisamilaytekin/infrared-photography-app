@@ -4,6 +4,12 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
+    inputs:
+      build_aab:
+        description: 'Play Store AAB (.aab) paketini de üret'
+        required: false
+        default: false
+        type: boolean
 
 permissions:
   contents: write
@@ -32,6 +38,8 @@ jobs:
           gradle-version: '8.11.1'
 
       - name: Compute Next Release Version
+        env:
+          INPUT_BUILD_AAB: ${{ inputs.build_aab }}
         run: |
           python3 - <<'PY'
           import os, re, subprocess
@@ -61,14 +69,19 @@ jobs:
           aab_name = f"SpectraS-{tag_str}-playstore.aab"
           commit_subj = subprocess.check_output(["git", "log", "-1", "--pretty=%s"], text=True).strip()
 
+          input_aab = os.environ.get("INPUT_BUILD_AAB", "").strip().lower() == "true"
+          commit_aab = bool(re.search(r"\[(build[\s_-]?aab|aab)\]", commit_subj, flags=re.IGNORECASE))
+          build_aab = input_aab or commit_aab
+
           with open(os.environ["GITHUB_ENV"], "a", encoding="utf-8") as f:
               f.write(f"APP_VERSION_NAME={ver_str}\n")
               f.write(f"RELEASE_TAG={tag_str}\n")
               f.write(f"APK_FILENAME={apk_name}\n")
               f.write(f"AAB_FILENAME={aab_name}\n")
               f.write(f"COMMIT_SUBJECT={commit_subj}\n")
+              f.write(f"BUILD_AAB={'true' if build_aab else 'false'}\n")
 
-          print(f"Computed next version: {tag_str} (highest existing: v{highest_existing[0]}.{highest_existing[1]})")
+          print(f"Computed next version: {tag_str} (highest existing: v{highest_existing[0]}.{highest_existing[1]}, build_aab={build_aab})")
           PY
 
       - name: Prepare Play Store Upload Keystore
@@ -107,16 +120,22 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 
-      - name: Build Release APK & Play Store AAB
+      - name: Build Release APK (and Optional Play Store AAB)
         env:
           PLAY_KEYSTORE_PASSWORD: ${{ secrets.PLAY_KEYSTORE_PASSWORD }}
           PLAY_KEY_ALIAS: ${{ secrets.PLAY_KEY_ALIAS }}
           PLAY_KEY_PASSWORD: ${{ secrets.PLAY_KEY_PASSWORD }}
         run: |
-          gradle assembleRelease bundleRelease --no-daemon
+          if [ "${BUILD_AAB}" = "true" ]; then
+            gradle assembleRelease bundleRelease --no-daemon
+          else
+            gradle assembleRelease --no-daemon
+          fi
           mkdir -p app/build/outputs/apk/release_named
           cp app/build/outputs/apk/release/app-release.apk "app/build/outputs/apk/release_named/${APK_FILENAME}"
-          cp app/build/outputs/bundle/release/app-release.aab "app/build/outputs/bundle/release/${AAB_FILENAME}"
+          if [ "${BUILD_AAB}" = "true" ]; then
+            cp app/build/outputs/bundle/release/app-release.aab "app/build/outputs/bundle/release/${AAB_FILENAME}"
+          fi
 
       - name: Upload Release APK Artifact
         uses: actions/upload-artifact@v4
@@ -126,6 +145,7 @@ jobs:
           retention-days: 30
 
       - name: Upload Play Store AAB Artifact
+        if: env.BUILD_AAB == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: SpectraS-PlayStore-AAB-${{ env.RELEASE_TAG }}
@@ -147,10 +167,21 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          RELEASE_NOTES=$(printf "SpectraS %s (targetSdk 36 / Android 16, Signed APK + Play Store AAB)\n\nLatest change: %s\n\nIncludes: Adobe Lightroom Android non-overlapping Photo & Video Studio, Halide monochrome matte Camera2 pipeline, Process Zero (P0), 2x/4x Optical Focus Loupe, 3 Shooting Modes (Color Swap, Filters, Pro & IR Lab), 26 Presets, 12-Band Color Mix, 360° Pick Color, Real-Time R↔B Channel Swap, RAW (DNG) + JPEG, and 13 Languages." "${RELEASE_TAG}" "${COMMIT_SUBJECT}")
+          if [ "${BUILD_AAB}" = "true" ]; then
+            PKG_LABEL="Signed APK + Play Store AAB"
+            RELEASE_FILES=(
+              "app/build/outputs/apk/release_named/${APK_FILENAME}"
+              "app/build/outputs/bundle/release/${AAB_FILENAME}"
+            )
+          else
+            PKG_LABEL="Signed APK"
+            RELEASE_FILES=(
+              "app/build/outputs/apk/release_named/${APK_FILENAME}"
+            )
+          fi
+          RELEASE_NOTES=$(printf "SpectraS %s (targetSdk 36 / Android 16, %s)\n\nLatest change: %s\n\nIncludes: Adobe Lightroom Android non-overlapping Photo & Video Studio, Halide monochrome matte Camera2 pipeline, Process Zero (P0), 2x/4x Optical Focus Loupe, 3 Shooting Modes (Color Swap, Filters, Pro & IR Lab), 26 Presets, 12-Band Color Mix, 360° Pick Color, Real-Time R↔B Channel Swap, RAW (DNG) + JPEG, and 13 Languages." "${RELEASE_TAG}" "${PKG_LABEL}" "${COMMIT_SUBJECT}")
           gh release create "${RELEASE_TAG}" \
-            "app/build/outputs/apk/release_named/${APK_FILENAME}" \
-            "app/build/outputs/bundle/release/${AAB_FILENAME}" \
+            "${RELEASE_FILES[@]}" \
             --latest \
             --title "SpectraS ${RELEASE_TAG}" \
             --notes "${RELEASE_NOTES}"

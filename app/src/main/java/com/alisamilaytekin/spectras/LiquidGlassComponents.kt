@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -540,6 +541,68 @@ internal fun LiquidGlassDialog(
                         dismissAction?.invoke()
                         confirmAction?.invoke()
                     }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+internal fun LiquidGlassBottomSheet(
+    onDismissRequest: () -> Unit,
+    modifier: Modifier = Modifier,
+    maxWidth: Dp = 480.dp,
+    contentPadding: PaddingValues = PaddingValues(start = 18.dp, end = 18.dp, top = 10.dp, bottom = 18.dp),
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Dialog(
+        onDismissRequest = onDismissRequest,
+        properties = DialogProperties(
+            usePlatformDefaultWidth = false,
+            decorFitsSystemWindows = false
+        )
+    ) {
+        CompositionLocalProvider(LocalLiveGlassBackdrop provides null) {
+            Box(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .background(Color.Black.copy(alpha = 0.42f))
+                    .clickable(
+                        interactionSource = remember { MutableInteractionSource() },
+                        indication = null,
+                        onClick = onDismissRequest
+                    ),
+                contentAlignment = Alignment.BottomCenter
+            ) {
+                Column(
+                    modifier = modifier
+                        .fillMaxWidth()
+                        .widthIn(max = maxWidth)
+                        .clickable(
+                            interactionSource = remember { MutableInteractionSource() },
+                            indication = null,
+                            onClick = {}
+                        )
+                        .liquidGlassPanel(
+                            cornerRadius = 28.dp,
+                            tintColor = Color(0xFF0E121B),
+                            tintAlpha = 0.92f,
+                            elevated = true,
+                            shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp)
+                        )
+                        .navigationBarsPadding()
+                        .padding(contentPadding),
+                    horizontalAlignment = Alignment.CenterHorizontally
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .padding(bottom = 12.dp)
+                            .width(38.dp)
+                            .height(4.dp)
+                            .clip(CircleShape)
+                            .background(Color.White.copy(alpha = 0.28f))
+                    )
+                    content()
                 }
             }
         }

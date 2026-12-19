@@ -47,6 +47,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.rotate
+import android.graphics.RenderEffect as AndroidRenderEffect
+import android.graphics.Shader as AndroidShader
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -56,6 +61,8 @@ import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.IntSize
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.edit
@@ -1001,11 +1008,16 @@ fun CameraScreen(
                 LocalLiveGlassBackdrop provides cameraBackdropState
             ) {
             Box(modifier = Modifier.fillMaxSize().background(LightroomTokens.CanvasBlack)) {
+            CameraAmbientBleedLayer(
+                backdropState = cameraBackdropState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .alpha(if (showExperienceWelcome || showColorSwapShowcase) 0f else 1f)
+            )
             Column(
                 modifier = Modifier
                     .fillMaxSize()
                     .alpha(if (showExperienceWelcome || showColorSwapShowcase) 0f else 1f)
-                    .background(LightroomTokens.CanvasBlack)
                     .statusBarsPadding()
                     .navigationBarsPadding()
             ) {
@@ -1320,3 +1332,102 @@ fun CameraScreen(
         }
     }
 }
+
+/**
+ * Full-screen real-time blurred ambient bleed of the live camera feed behind the sharp 4:3 viewfinder,
+ * top chrome bar, and bottom shutter dock so every Liquid Glass control refracts real scene color/light
+ * instead of sitting on dead black bars. Reads [LiveGlassBackdropState.frameVersion] only inside
+ * `drawBehind` for zero per-frame Compose recompositions.
+ */
+@Composable
+private fun CameraAmbientBleedLayer(
+    backdropState: LiveGlassBackdropState,
+    modifier: Modifier = Modifier
+) {
+    val previewEffectVersion = backdropState.previewEffectVersion
+    val ambientComposeEffect = remember(previewEffectVersion) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                val blur = AndroidRenderEffect.createBlurEffect(56f, 56f, AndroidShader.TileMode.CLAMP)
+                val previewFx = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    backdropState.previewRenderEffect
+                } else {
+                    null
+                }
+                val chained = if (previewFx != null) {
+                    AndroidRenderEffect.createChainEffect(blur, previewFx)
+                } else {
+                    blur
+                }
+                chained.asComposeRenderEffect()
+            } catch (_: Throwable) {
+                null
+            }
+        } else {
+            null
+        }
+    }
+
+    Box(
+        modifier = modifier
+            .onGloballyPositioned { backdropState.updateAmbientBounds(it) }
+            .clipToBounds()
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .graphicsLayer {
+                    if (ambientComposeEffect != null) {
+                        renderEffect = ambientComposeEffect
+                    }
+                    // Slight overscale prevents blur edge falloff at screen borders
+                    scaleX = 1.08f
+                    scaleY = 1.08f
+                }
+                .drawBehind {
+                    val tick = backdropState.frameVersion
+                    if (tick < 0 || size.width <= 1f || size.height <= 1f) return@drawBehind
+                    val bmp = backdropState.bitmap ?: return@drawBehind
+                    if (bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) return@drawBehind
+
+                    val bmpAspect = bmp.width.toFloat() / bmp.height.toFloat()
+                    val viewAspect = size.width / size.height
+                    val drawW: Float
+                    val drawH: Float
+                    val offsetX: Float
+                    val offsetY: Float
+                    if (bmpAspect > viewAspect) {
+                        drawH = size.height
+                        drawW = drawH * bmpAspect
+                        offsetX = (size.width - drawW) * 0.5f
+                        offsetY = 0f
+                    } else {
+                        drawW = size.width
+                        drawH = drawW / bmpAspect
+                        offsetX = 0f
+                        offsetY = (size.height - drawH) * 0.5f
+                    }
+                    drawImage(
+                        image = bmp.asImageBitmap(),
+                        dstOffset = IntOffset(offsetX.roundToInt(), offsetY.roundToInt()),
+                        dstSize = IntSize(drawW.roundToInt().coerceAtLeast(1), drawH.roundToInt().coerceAtLeast(1))
+                    )
+                }
+        )
+        // Optical darkroom scrim so ambient bleed glows richly while glass pills stay effortlessly legible
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(
+                    Brush.verticalGradient(
+                        0.00f to Color(0x8C06080F),
+                        0.16f to Color(0x5E06080F),
+                        0.50f to Color(0x4006080F),
+                        0.82f to Color(0x6806080F),
+                        1.00f to Color(0x9806080F)
+                    )
+                )
+        )
+    }
+}
+

@@ -81,74 +81,55 @@ import kotlin.math.pow
 import kotlin.math.roundToInt
 import kotlin.math.sin
 
-@Composable
-private fun OledTopIconButton(
-    active: Boolean,
-    contentDesc: String,
-    onClick: () -> Unit,
-    icon: @Composable (Color) -> Unit
-) {
-    Box(
-        modifier = Modifier
-            .minimumInteractiveComponentSize()
-            .size(36.dp)
-            .clip(CircleShape)
-            .background(if (active) Color(0x247CC4FF) else Color.Transparent)
-            .semantics {
-                contentDescription = contentDesc
-                role = Role.Button
-            }
-            .clickable(
-                role = Role.Button,
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        icon(if (active) LiquidGlassTokens.AccentCrystal else LiquidGlassTokens.TextPrimary)
-    }
-}
-
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 internal fun CameraSessionState.CameraTopChromeBar(strings: CameraUiStrings) {
     val haptic = LocalHapticFeedback.current
     with(strings) {
-        // Saf OLED Üst Çubuk (Halide / Leica Darkroom): Siyah zeminde kalın cam çerçevesiz, nefes alan minimal yerleşim
+        // 1) %100 BÜTÜNLEŞİK iOS 26 LIQUID GLASS ÜST ÇUBUK (Canlı Ambient Bleed üstünde gerçek kırılma!)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(LightroomTokens.CanvasBlack)
-                .padding(horizontal = 14.dp, vertical = 6.dp),
+                .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            // Sol: Sade mat OLED Stüdyo geçişi (siyah zeminde parlak cam kenarlığı yok)
+            // Sol: Canlı ışık kıran Liquid Glass Stüdyo kapsülü
+            val studioInteraction = rememberLiquidInteractionSource()
             Box(
                 modifier = Modifier
-                    .height(34.dp)
-                    .sizeIn(minWidth = 52.dp)
-                    .clip(RoundedCornerShape(50))
-                    .background(Color(0xFF15171C))
-                    .border(0.6.dp, Color.White.copy(alpha = 0.09f), RoundedCornerShape(50))
+                    .height(LiquidGlassSizes.TopBarHeight)
+                    .sizeIn(minWidth = 68.dp)
+                    .liquidGlassButton(
+                        cornerRadius = 50.dp,
+                        selected = false,
+                        tintColor = Color(0xFF0A0C10),
+                        tintAlpha = 0.16f,
+                        interactionSource = studioInteraction
+                    )
                     .semantics(mergeDescendants = true) {
                         role = Role.Button
                     }
-                    .clickable(role = Role.Button) { isStudioMode = true }
-                    .padding(horizontal = 14.dp),
+                    .clickable(
+                        interactionSource = studioInteraction,
+                        indication = null,
+                        role = Role.Button
+                    ) { isStudioMode = true }
+                    .padding(horizontal = 16.dp),
                 contentAlignment = Alignment.Center
             ) {
                 Text(
                     text = strModeStudio,
                     color = LiquidGlassTokens.TextPrimary,
                     fontSize = 12.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                     letterSpacing = 0.2.sp,
                     maxLines = 1,
                     softWrap = false
                 )
             }
 
-            // Orta: Yalnızca aktif edilmiş teknik durumlar sessiz mikro rozet olarak görünür (boşken %100 temiz!)
+            // Orta: Yalnızca aktif edilmiş teknik durumlar buzlu mikro cam kapsül olarak görünür
             val armedChips = buildList<String> {
                 if (experienceMode == ExperienceMode.PRO && isAutoMode) add(strModeAuto)
                 if (experienceMode == ExperienceMode.PRO && rawEnabled && supportsRaw) add(strRaw)
@@ -158,11 +139,19 @@ internal fun CameraSessionState.CameraTopChromeBar(strings: CameraUiStrings) {
             if (armedChips.isNotEmpty() && !showQuickToolsDrawer) {
                 Row(
                     modifier = Modifier
-                        .clip(RoundedCornerShape(50))
+                        .height(26.dp)
+                        .liquidGlassPanel(
+                            cornerRadius = 50.dp,
+                            tintColor = Color(0xFF0A0C10),
+                            tintAlpha = 0.18f,
+                            elevated = false,
+                            blurRadius = 2.5.dp,
+                            refractStrength = 20.dp
+                        )
                         .clickable { showQuickToolsDrawer = true }
-                        .padding(horizontal = 6.dp, vertical = 3.dp),
+                        .padding(horizontal = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     armedChips.forEach { badge ->
                         Text(
@@ -177,7 +166,7 @@ internal fun CameraSessionState.CameraTopChromeBar(strings: CameraUiStrings) {
                 }
             }
 
-            // Sağ: Çerçevesiz monokrom 3 temel ikon [⚡ Flaş · ⌃ Hızlı Araçlar · ⚙ Ayarlar]
+            // Sağ: Canlı ışık kıran 3 temel ikonluk Liquid Glass kapsülü [⚡ Flaş · ⌃ Hızlı Araçlar · ⚙ Ayarlar]
             val hasAnyQuickToolActive = (experienceMode == ExperienceMode.PRO && (rawEnabled || processZeroEnabled || isAutoMode)) ||
                 timerSeconds > 0 ||
                 showCameraHistogram ||
@@ -188,8 +177,19 @@ internal fun CameraSessionState.CameraTopChromeBar(strings: CameraUiStrings) {
                 label = "quickToolsChevronRot"
             )
             Row(
+                modifier = Modifier
+                    .height(LiquidGlassSizes.TopBarHeight)
+                    .liquidGlassPanel(
+                        cornerRadius = 50.dp,
+                        tintColor = Color(0xFF0A0C10),
+                        tintAlpha = 0.16f,
+                        elevated = true,
+                        blurRadius = 3.dp,
+                        refractStrength = 28.dp
+                    )
+                    .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                horizontalArrangement = Arrangement.spacedBy(2.dp)
             ) {
                 if (hasFlash) {
                     val flashModeText = when (flashMode) {
@@ -198,8 +198,9 @@ internal fun CameraSessionState.CameraTopChromeBar(strings: CameraUiStrings) {
                         FlashMode.ON -> stringResource(R.string.flash_on)
                         FlashMode.TORCH -> stringResource(R.string.flash_torch)
                     }
-                    OledTopIconButton(
+                    TopIconButton(
                         active = flashMode != FlashMode.OFF,
+                        accentColor = LightroomTokens.AccentBlue,
                         contentDesc = stringResource(R.string.cd_flash_mode_fmt, flashModeText),
                         onClick = {
                             flashMode = when (flashMode) {
@@ -218,13 +219,14 @@ internal fun CameraSessionState.CameraTopChromeBar(strings: CameraUiStrings) {
                             showStatus(resources.getString(R.string.status_flash_set, flashLabel))
                         }
                     ) { tint ->
-                        FlashIcon(mode = flashMode, tint = tint, modifier = Modifier.size(17.dp))
+                        FlashIcon(mode = flashMode, tint = tint, modifier = Modifier.size(16.dp))
                     }
                 }
 
                 Box(contentAlignment = Alignment.Center) {
-                    OledTopIconButton(
+                    TopIconButton(
                         active = showQuickToolsDrawer,
+                        accentColor = LightroomTokens.AccentBlue,
                         contentDesc = stringResource(R.string.cd_quick_tools),
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
@@ -234,7 +236,7 @@ internal fun CameraSessionState.CameraTopChromeBar(strings: CameraUiStrings) {
                         ChevronIcon(
                             tint = tint,
                             modifier = Modifier
-                                .size(15.dp)
+                                .size(14.dp)
                                 .graphicsLayer { rotationZ = toolsChevronRot }
                         )
                     }
@@ -242,7 +244,7 @@ internal fun CameraSessionState.CameraTopChromeBar(strings: CameraUiStrings) {
                         Box(
                             modifier = Modifier
                                 .align(Alignment.TopEnd)
-                                .padding(top = 6.dp, end = 6.dp)
+                                .padding(top = 5.dp, end = 5.dp)
                                 .size(4.5.dp)
                                 .clip(CircleShape)
                                 .background(LightroomTokens.ModifiedDot)
@@ -250,15 +252,16 @@ internal fun CameraSessionState.CameraTopChromeBar(strings: CameraUiStrings) {
                     }
                 }
 
-                OledTopIconButton(
+                TopIconButton(
                     active = showSettingsDialog,
+                    accentColor = LightroomTokens.AccentBlue,
                     contentDesc = strSettingsCd,
                     onClick = {
                         showQuickToolsDrawer = false
                         showSettingsDialog = true
                     }
                 ) { tint ->
-                    SettingsGearIcon(tint = tint, modifier = Modifier.size(17.dp))
+                    SettingsGearIcon(tint = tint, modifier = Modifier.size(16.dp))
                 }
             }
         }
@@ -277,12 +280,12 @@ internal fun CameraSessionState.CameraViewfinderArea(
     val haptic = LocalHapticFeedback.current
     with(strings) {
         BoxWithConstraints(
-            modifier = modifier.background(LightroomTokens.CanvasBlack),
-            contentAlignment = if (isExpandedLandscape) Alignment.Center else Alignment.TopCenter
+            modifier = modifier,
+            contentAlignment = Alignment.Center
         ) {
         val containerRatio = if (maxHeight > 0.dp) maxWidth / maxHeight else 0.75f
         val viewfinderModifier = if (!isExpandedLandscape) {
-        // Dikey telefon modunda görüntü genişliği her zaman ekrana tam oturur (sağ-sol siyah şerit yok!)
+        // Dikey telefon modunda görüntü genişliği her zaman ekrana tam oturur; 4:3 net kadraj ortada parlar!
         val desiredH = maxWidth / previewAspectRatio.coerceAtLeast(0.4f)
         if (desiredH <= maxHeight) {
             Modifier.fillMaxWidth().height(desiredH)
@@ -295,9 +298,11 @@ internal fun CameraSessionState.CameraViewfinderArea(
         Modifier.fillMaxWidth().aspectRatio(previewAspectRatio)
         }
 
+        val frameShape = RoundedCornerShape(20.dp)
         BoxWithConstraints(
         modifier = viewfinderModifier
-            .clip(RoundedCornerShape(14.dp))
+            .clip(frameShape)
+            .border(0.75.dp, Color.White.copy(alpha = 0.16f), frameShape)
             .clipToBounds(),
         contentAlignment = Alignment.Center
         ) {

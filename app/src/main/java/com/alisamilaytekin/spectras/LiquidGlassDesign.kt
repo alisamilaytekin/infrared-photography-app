@@ -117,6 +117,13 @@ internal class LiveGlassBackdropState {
     var rootSize: Size = Size.Zero
         private set
 
+    // Optional full-screen ambient bleed container bounds (used by CameraScreen so top & bottom Liquid Glass
+    // chrome refracts the live blurred ambient bleed behind it instead of falling back to flat gradients).
+    var ambientOrigin: Offset = Offset.Zero
+        private set
+    var ambientSize: Size = Size.Zero
+        private set
+
     // Read ONLY inside DrawScope so live frames redraw GPU layers with ZERO recompositions!
     var frameVersion by mutableIntStateOf(0)
         private set
@@ -150,6 +157,19 @@ internal class LiveGlassBackdropState {
                 recomputeDisplayedRect()
                 frameVersion++
             }
+        }
+    }
+
+    fun updateAmbientBounds(coords: LayoutCoordinates) {
+        if (!coords.isAttached) return
+        val pos = coords.positionInRoot()
+        val w = coords.size.width.toFloat()
+        val h = coords.size.height.toFloat()
+        if (w > 1f && h > 1f && (ambientOrigin != pos || ambientSize.width != w || ambientSize.height != h)) {
+            ambientOrigin = pos
+            ambientSize = Size(w, h)
+            boundsVersion++
+            frameVersion++
         }
     }
 
@@ -212,6 +232,41 @@ internal class LiveGlassBackdropState {
         val interH = minOf(bBottom, sBottom) - maxOf(bTop, sTop)
         if (interW <= 0f || interH <= 0f) return false
         return (interH / size.height) >= minCoverage && (interW / size.width) >= minCoverage
+    }
+
+    /**
+     * Resolves the backdrop bitmap display rectangle (origin, size, isAmbient) for a glass surface:
+     * 1. Inside the sharp 4:3 viewfinder -> exact 1:1 pixel-aligned viewfinder rect (`isAmbient = false`).
+     * 2. Outside the 4:3 viewfinder when a full-screen ambient bleed container is active ->
+     *    ContentScale.Crop rect of the live frame filling the ambient container (`isAmbient = true`).
+     */
+    fun resolveBackdropRect(origin: Offset, size: Size, minCoverage: Float = 0.50f): Triple<Offset, Size, Boolean>? {
+        if (overlapsRect(origin, size, minCoverage)) {
+            return Triple(rootOrigin, rootSize, false)
+        }
+        val bmp = bitmap
+        if (bmp == null || bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) return null
+        if (ambientSize.width <= 1f || ambientSize.height <= 1f || size.width <= 1f || size.height <= 1f) return null
+        val aLeft = ambientOrigin.x
+        val aTop = ambientOrigin.y
+        val aRight = aLeft + ambientSize.width
+        val aBottom = aTop + ambientSize.height
+        val interW = minOf(aRight, origin.x + size.width) - maxOf(aLeft, origin.x)
+        val interH = minOf(aBottom, origin.y + size.height) - maxOf(aTop, origin.y)
+        if (interW <= 0f || interH <= 0f) return null
+        if ((interH / size.height) < minCoverage || (interW / size.width) < minCoverage) return null
+
+        val bmpAspect = bmp.width.toFloat() / bmp.height.toFloat()
+        val boxAspect = ambientSize.width / ambientSize.height
+        return if (bmpAspect > boxAspect) {
+            val drawH = ambientSize.height
+            val drawW = drawH * bmpAspect
+            Triple(Offset(ambientOrigin.x + (ambientSize.width - drawW) * 0.5f, ambientOrigin.y), Size(drawW, drawH), true)
+        } else {
+            val drawW = ambientSize.width
+            val drawH = drawW / bmpAspect
+            Triple(Offset(ambientOrigin.x, ambientOrigin.y + (ambientSize.height - drawH) * 0.5f), Size(drawW, drawH), true)
+        }
     }
 }
 
@@ -924,14 +979,24 @@ internal fun Modifier.liquidGlassPanel(
             val outline = shape.createOutline(size, layoutDirection, this)
             val bmp = liveBackdrop?.bitmap
 
-            if (bmp != null && !bmp.isRecycled && bmp.width > 0 && bmp.height > 0 &&
-                (backdropGate == null || backdropGate.allows(liveBackdrop)) &&
-                liveBackdrop.overlapsRect(selfRootOrigin, size, minCoverage = 0.50f)
+            val resolvedRect = if (bmp != null && !bmp.isRecycled && bmp.width > 0 && bmp.height > 0 &&
+                (backdropGate == null || backdropGate.allows(liveBackdrop))
             ) {
+                liveBackdrop.resolveBackdropRect(selfRootOrigin, size, minCoverage = 0.50f)
+            } else {
+                null
+            }
+
+            if (bmp != null && resolvedRect != null) {
+                val (bgOrigin, bgSize, isAmbient) = resolvedRect
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    // Authentic iOS 26 Clear Glass: keep blur crisp & light (never foggy > 6dp!)
-                    val effBlurPx = blurRadius.toPx().coerceIn(0f, 6.dp.toPx())
-                    val padPx = ceil(effBlurPx * 2f).toInt().coerceIn(2, 24)
+                    // Authentic iOS 26 Clear Glass: crisp blur over sharp viewfinder, softer ambient blur over ambient bleed
+                    val effBlurPx = if (isAmbient) {
+                        maxOf(blurRadius.toPx(), 10.dp.toPx()).coerceAtMost(14.dp.toPx())
+                    } else {
+                        blurRadius.toPx().coerceIn(0f, 6.dp.toPx())
+                    }
+                    val padPx = ceil(effBlurPx * 2f).toInt().coerceIn(2, 28)
                     val recW = (ceil(size.width).toInt() + padPx * 2).coerceAtLeast(1)
                     val recH = (ceil(size.height).toInt() + padPx * 2).coerceAtLeast(1)
 
@@ -939,17 +1004,17 @@ internal fun Modifier.liquidGlassPanel(
                     val refractHeightPx = minOf(20.dp.toPx(), minDim * 0.40f)
                     val refractAmountPx = minOf(refractStrength.toPx().coerceAtLeast(18.dp.toPx()), minDim * 0.58f)
 
-                    val bmpLeft = liveBackdrop.rootOrigin.x - selfRootOrigin.x + padPx.toFloat()
-                    val bmpTop = liveBackdrop.rootOrigin.y - selfRootOrigin.y + padPx.toFloat()
-                    val bmpRight = bmpLeft + liveBackdrop.rootSize.width
-                    val bmpBottom = bmpTop + liveBackdrop.rootSize.height
+                    val bmpLeft = bgOrigin.x - selfRootOrigin.x + padPx.toFloat()
+                    val bmpTop = bgOrigin.y - selfRootOrigin.y + padPx.toFloat()
+                    val bmpRight = bmpLeft + bgSize.width
+                    val bmpBottom = bmpTop + bgSize.height
 
                     val bmpShader = gpuHolder.obtainLocalBitmapShader(bmp)
                     val m = gpuHolder.localMatrix
                     m.reset()
                     m.setScale(
-                        liveBackdrop.rootSize.width / bmp.width.toFloat(),
-                        liveBackdrop.rootSize.height / bmp.height.toFloat()
+                        bgSize.width / bmp.width.toFloat(),
+                        bgSize.height / bmp.height.toFloat()
                     )
                     m.postTranslate(bmpLeft, bmpTop)
                     bmpShader.setLocalMatrix(m)
@@ -984,8 +1049,12 @@ internal fun Modifier.liquidGlassPanel(
                         drawLayer(backdropLayer)
                     }
 
-                    // Crystal-clear dark optical tint (minimal alpha so background stays vivid & watery!)
-                    val crystalTintAlpha = tintAlpha.coerceIn(0.08f, 0.24f)
+                    // Crystal-clear dark optical tint (slightly richer over ambient bleed to match scrim harmony)
+                    val crystalTintAlpha = if (isAmbient) {
+                        (tintAlpha + 0.14f).coerceIn(0.22f, 0.38f)
+                    } else {
+                        tintAlpha.coerceIn(0.08f, 0.24f)
+                    }
                     drawRect(color = tintColor.copy(alpha = crystalTintAlpha * clampedVis))
                     // Subtle glossy water-droplet meniscus sheen (bright top lip, gentle bottom depth)
                     drawRect(
@@ -1009,8 +1078,8 @@ internal fun Modifier.liquidGlassPanel(
                 } else {
                     val slice = buildLegacyBackdropSlice(
                         bmp = bmp,
-                        backdropOrigin = liveBackdrop.rootOrigin,
-                        backdropSize = liveBackdrop.rootSize,
+                        backdropOrigin = bgOrigin,
+                        backdropSize = bgSize,
                         selfOrigin = selfRootOrigin,
                         selfSize = size
                     )
@@ -1024,7 +1093,7 @@ internal fun Modifier.liquidGlassPanel(
                             alpha = clampedVis
                         )
                     }
-                    drawRect(color = tintColor.copy(alpha = tintAlpha.coerceIn(0.16f, 0.30f) * clampedVis))
+                    drawRect(color = tintColor.copy(alpha = (if (isAmbient) 0.34f else tintAlpha.coerceIn(0.16f, 0.30f)) * clampedVis))
                     drawRect(
                         brush = Brush.verticalGradient(
                             0.0f to Color.White.copy(alpha = 0.10f * clampedVis),
@@ -1247,13 +1316,23 @@ internal fun Modifier.liquidGlassButton(
             val fingerX = if (lastPressPos == Offset.Unspecified) size.width * 0.5f else lastPressPos.x.coerceIn(0f, size.width)
             val fingerY = if (lastPressPos == Offset.Unspecified) size.height * 0.5f else lastPressPos.y.coerceIn(0f, size.height)
 
-            if (bmp != null && !bmp.isRecycled && bmp.width > 0 && bmp.height > 0 &&
-                (backdropGate == null || backdropGate.allows(liveBackdrop)) &&
-                liveBackdrop.overlapsRect(selfRootOrigin, size, minCoverage = 0.50f)
+            val resolvedRect = if (bmp != null && !bmp.isRecycled && bmp.width > 0 && bmp.height > 0 &&
+                (backdropGate == null || backdropGate.allows(liveBackdrop))
             ) {
+                liveBackdrop.resolveBackdropRect(selfRootOrigin, size, minCoverage = 0.50f)
+            } else {
+                null
+            }
+
+            if (bmp != null && resolvedRect != null) {
+                val (bgOrigin, bgSize, isAmbient) = resolvedRect
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    // Exact Apple iOS 26 Clear Liquid Button optics: crisp micro blur + vivid prism water lens!
-                    val effBlurPx = (if (selected) 2.2.dp else 1.8.dp).toPx()
+                    // Exact Apple iOS 26 Clear Liquid Button optics: crisp micro blur over viewfinder, softer blur over ambient bleed
+                    val effBlurPx = if (isAmbient) {
+                        (if (selected) 8.dp else 7.dp).toPx()
+                    } else {
+                        (if (selected) 2.2.dp else 1.8.dp).toPx()
+                    }
                     val padPx = ceil(effBlurPx * 2f).toInt().coerceIn(2, 24)
                     val recW = (ceil(size.width).toInt() + padPx * 2).coerceAtLeast(1)
                     val recH = (ceil(size.height).toInt() + padPx * 2).coerceAtLeast(1)
@@ -1261,17 +1340,17 @@ internal fun Modifier.liquidGlassButton(
                     val refractHeightPx = minOf(15.dp.toPx(), minDim * 0.44f)
                     val refractAmountPx = minOf(28.dp.toPx(), minDim * 0.68f)
 
-                    val bmpLeft = liveBackdrop.rootOrigin.x - selfRootOrigin.x + padPx.toFloat()
-                    val bmpTop = liveBackdrop.rootOrigin.y - selfRootOrigin.y + padPx.toFloat()
-                    val bmpRight = bmpLeft + liveBackdrop.rootSize.width
-                    val bmpBottom = bmpTop + liveBackdrop.rootSize.height
+                    val bmpLeft = bgOrigin.x - selfRootOrigin.x + padPx.toFloat()
+                    val bmpTop = bgOrigin.y - selfRootOrigin.y + padPx.toFloat()
+                    val bmpRight = bmpLeft + bgSize.width
+                    val bmpBottom = bmpTop + bgSize.height
 
                     val bmpShader = gpuHolder.obtainLocalBitmapShader(bmp)
                     val m = gpuHolder.localMatrix
                     m.reset()
                     m.setScale(
-                        liveBackdrop.rootSize.width / bmp.width.toFloat(),
-                        liveBackdrop.rootSize.height / bmp.height.toFloat()
+                        bgSize.width / bmp.width.toFloat(),
+                        bgSize.height / bmp.height.toFloat()
                     )
                     m.postTranslate(bmpLeft, bmpTop)
                     bmpShader.setLocalMatrix(m)
@@ -1313,10 +1392,15 @@ internal fun Modifier.liquidGlassButton(
                     } else if (selected) {
                         // True luminous crystal Liquid Glass (zero opaque blue paint — highlighted by vivid prism rainbow rim!)
                         drawRect(color = Color.White.copy(alpha = 0.14f * clampedVis), blendMode = BlendMode.Plus)
-                        drawRect(color = tintColor.copy(alpha = 0.08f * clampedVis))
+                        drawRect(color = tintColor.copy(alpha = (if (isAmbient) 0.20f else 0.08f) * clampedVis))
                     } else {
-                        // Ultra-clear water-droplet contrast tint (only ~12% so the live scene shines right through!)
-                        drawRect(color = tintColor.copy(alpha = tintAlpha.coerceIn(0.06f, 0.16f) * clampedVis))
+                        // Ultra-clear water-droplet contrast tint
+                        val clearAlpha = if (isAmbient) {
+                            (tintAlpha + 0.12f).coerceIn(0.20f, 0.34f)
+                        } else {
+                            tintAlpha.coerceIn(0.06f, 0.16f)
+                        }
+                        drawRect(color = tintColor.copy(alpha = clearAlpha * clampedVis))
                     }
 
                     // Glossy water-droplet top meniscus sheen
@@ -1330,8 +1414,8 @@ internal fun Modifier.liquidGlassButton(
                 } else {
                     val slice = buildLegacyBackdropSlice(
                         bmp = bmp,
-                        backdropOrigin = liveBackdrop.rootOrigin,
-                        backdropSize = liveBackdrop.rootSize,
+                        backdropOrigin = bgOrigin,
+                        backdropSize = bgSize,
                         selfOrigin = selfRootOrigin,
                         selfSize = size
                     )

@@ -185,15 +185,17 @@ internal fun CameraSessionState.applyCamera2Settings(
         builder.set(CaptureRequest.CONTROL_AE_LOCK, if (allowAeLock) holder.currentAeLock else false)
     } catch (_: Exception) {
     }
-    // Keep balanced optical ISP edge clarity & light noise reduction (avoids vendor HIGH_QUALITY watercolor smearing)
+    // Keep optical ISP edge clarity & noise reduction active on both preview & still capture
     try {
         builder.set(
             CaptureRequest.EDGE_MODE,
-            CaptureRequest.EDGE_MODE_FAST
+            if (isStillCapture) CaptureRequest.EDGE_MODE_HIGH_QUALITY
+            else CaptureRequest.EDGE_MODE_FAST
         )
         builder.set(
             CaptureRequest.NOISE_REDUCTION_MODE,
-            CaptureRequest.NOISE_REDUCTION_MODE_FAST
+            if (isStillCapture) CaptureRequest.NOISE_REDUCTION_MODE_HIGH_QUALITY
+            else CaptureRequest.NOISE_REDUCTION_MODE_FAST
         )
     } catch (_: Exception) {
     }
@@ -1159,9 +1161,17 @@ internal fun CameraSessionState.startCameraInternal(surfaceTexture: SurfaceTextu
                                 val started = submitRepeatingRequest(session, builder)
                                 mainHandler.post {
                                     cameraReady = started
+                                    pendingResumeTransformSync = true
                                     textureViewInstance?.let { tv ->
                                         tv.surfaceTexture?.setDefaultBufferSize(chosenPreview.width, chosenPreview.height)
                                         applyPreviewTransform(tv, chosenPreview, sensorOrientation, holder.displayRotationDeg)
+                                        tv.post {
+                                            if (textureViewInstance === tv && tv.isAvailable) {
+                                                tv.surfaceTexture?.setDefaultBufferSize(chosenPreview.width, chosenPreview.height)
+                                                applyPreviewTransform(tv, chosenPreview, sensorOrientation, holder.displayRotationDeg)
+                                                textureSizeNonce++
+                                            }
+                                        }
                                     }
                                 }
                             }

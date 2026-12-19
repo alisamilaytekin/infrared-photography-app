@@ -713,6 +713,8 @@ fun CameraScreen(
             val observer = LifecycleEventObserver { _, event ->
                 if (event == Lifecycle.Event.ON_RESUME) {
                     holder.previewFallbackLevel = 0
+                    pendingResumeTransformSync = true
+                    syncDisplayRotationTransform()
                     if (!currentIsStudioMode && experienceMode == ExperienceMode.COLOR_SWAP && !showBottomToolsDeck) {
                         colorSwapEntryPromptPending = true
                     }

@@ -481,6 +481,19 @@ internal fun CameraSessionState.CameraViewfinderArea(
                 factory = { ctx ->
                     TextureView(ctx).apply {
                         textureViewInstance = this
+                        addOnLayoutChangeListener { _, left, top, right, bottom, oldLeft, oldTop, oldRight, oldBottom ->
+                            val newW = right - left
+                            val newH = bottom - top
+                            val oldW = oldRight - oldLeft
+                            val oldH = oldBottom - oldTop
+                            if (newW > 0 && newH > 0 && (newW != oldW || newH != oldH)) {
+                                holder.activePreviewSize?.let { preview ->
+                                    surfaceTexture?.setDefaultBufferSize(preview.width, preview.height)
+                                }
+                                applyPreviewTransform(this@apply, holder.activePreviewSize, holder.activeSensorOrientation, holder.displayRotationDeg)
+                                textureSizeNonce++
+                            }
+                        }
                         surfaceTextureListener = object : TextureView.SurfaceTextureListener {
                             override fun onSurfaceTextureAvailable(st: SurfaceTexture, w: Int, h: Int) {
                                 holder.activePreviewSize?.let { preview ->
@@ -517,7 +530,16 @@ internal fun CameraSessionState.CameraViewfinderArea(
                                 }
                                 return true
                             }
-                            override fun onSurfaceTextureUpdated(st: SurfaceTexture) {}
+                            override fun onSurfaceTextureUpdated(st: SurfaceTexture) {
+                                if (pendingResumeTransformSync) {
+                                    pendingResumeTransformSync = false
+                                    holder.activePreviewSize?.let { preview ->
+                                        st.setDefaultBufferSize(preview.width, preview.height)
+                                    }
+                                    applyPreviewTransform(this@apply, holder.activePreviewSize, holder.activeSensorOrientation, holder.displayRotationDeg)
+                                    textureSizeNonce++
+                                }
+                            }
                         }
                     }
                 },

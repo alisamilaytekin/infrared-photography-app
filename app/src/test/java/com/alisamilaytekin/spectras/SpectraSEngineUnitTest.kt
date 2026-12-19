@@ -347,20 +347,20 @@ class SpectraSEngineUnitTest {
         )
 
         assertEquals(
-            ProcessZeroEngine.NR_OFF,
+            ProcessZeroEngine.NR_MINIMAL,
             ProcessZeroEngine.resolveNoiseReductionMode(
                 intArrayOf(ProcessZeroEngine.NR_OFF, ProcessZeroEngine.NR_FAST, ProcessZeroEngine.NR_MINIMAL)
             )
         )
         assertEquals(
-            ProcessZeroEngine.NR_MINIMAL,
+            ProcessZeroEngine.NR_FAST,
             ProcessZeroEngine.resolveNoiseReductionMode(
-                intArrayOf(ProcessZeroEngine.NR_FAST, ProcessZeroEngine.NR_MINIMAL)
+                intArrayOf(ProcessZeroEngine.NR_OFF, ProcessZeroEngine.NR_FAST)
             )
         )
         assertEquals(
-            ProcessZeroEngine.NR_FAST,
-            ProcessZeroEngine.resolveNoiseReductionMode(intArrayOf(ProcessZeroEngine.NR_FAST))
+            ProcessZeroEngine.NR_OFF,
+            ProcessZeroEngine.resolveNoiseReductionMode(intArrayOf(ProcessZeroEngine.NR_OFF))
         )
     }
 

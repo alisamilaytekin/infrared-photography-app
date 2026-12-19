@@ -602,12 +602,15 @@ internal class CameraSessionState(
         statusBannerNonce++
     }
 
+    var pendingResumeTransformSync: Boolean = false
+
     fun syncDisplayRotationTransform() {
         val nextRot = readDisplayRotationDeg()
         displayRotationDeg = nextRot
         holder.displayRotationDeg = nextRot
-        holder.activePreviewSize?.let { p ->
-            val targetBase = if (!holder.isVideoMode) (holder.selectedResolution ?: p) else p
+        val preview = holder.activePreviewSize
+        if (preview != null) {
+            val targetBase = if (!holder.isVideoMode) (holder.selectedResolution ?: preview) else preview
             previewAspectRatio = computeEffectivePreviewAspectRatio(
                 previewWidth = targetBase.width,
                 previewHeight = targetBase.height,
@@ -616,7 +619,20 @@ internal class CameraSessionState(
             )
         }
         textureViewInstance?.let { tv ->
-            applyPreviewTransform(tv, holder.activePreviewSize, holder.activeSensorOrientation, nextRot)
+            val applyNow = {
+                val activePreview = holder.activePreviewSize
+                if (activePreview != null) {
+                    tv.surfaceTexture?.setDefaultBufferSize(activePreview.width, activePreview.height)
+                }
+                applyPreviewTransform(tv, activePreview, holder.activeSensorOrientation, holder.displayRotationDeg)
+            }
+            applyNow()
+            tv.post {
+                if (textureViewInstance === tv && tv.isAvailable) {
+                    applyNow()
+                    textureSizeNonce++
+                }
+            }
         }
     }
 

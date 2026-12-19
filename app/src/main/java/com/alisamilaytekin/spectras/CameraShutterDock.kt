@@ -172,12 +172,43 @@ private fun CameraSessionState.CameraShutterButton() {
     }
 }
 
+@Composable
+private fun OledMicroSpecChip(
+    text: String,
+    selected: Boolean,
+    enabled: Boolean,
+    monospace: Boolean = true,
+    onClick: () -> Unit
+) {
+    Box(
+        modifier = Modifier
+            .clip(RoundedCornerShape(50))
+            .background(if (selected) Color(0x247CC4FF) else Color(0xFF14161B))
+            .border(
+                width = 0.6.dp,
+                color = if (selected) Color(0x667CC4FF) else Color.White.copy(alpha = 0.08f),
+                shape = RoundedCornerShape(50)
+            )
+            .clickable(enabled = enabled, role = Role.Button, onClick = onClick)
+            .padding(horizontal = 9.dp, vertical = 4.dp),
+        contentAlignment = Alignment.Center
+    ) {
+        Text(
+            text = text,
+            color = if (selected) LiquidGlassTokens.AccentCrystal else LiquidGlassTokens.TextSecondary,
+            fontSize = 9.5.sp,
+            fontFamily = if (monospace) FontFamily.Monospace else FontFamily.Default,
+            fontWeight = FontWeight.SemiBold,
+            maxLines = 1
+        )
+    }
+}
+
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CameraSessionState.CameraGalleryButton(strings: CameraUiStrings) {
     val haptic = LocalHapticFeedback.current
     val strGalleryCd = strings.strGalleryCd
-    val galleryInteraction = rememberLiquidInteractionSource()
     Box(
         modifier = Modifier
             .size(LiquidGlassSizes.ShutterOuterButtonSize)
@@ -185,18 +216,11 @@ private fun CameraSessionState.CameraGalleryButton(strings: CameraUiStrings) {
                 role = Role.Button
                 contentDescription = strGalleryCd
             }
-            .liquidGlassButton(
-                cornerRadius = 50.dp,
-                selected = false,
-                tintColor = Color(0xFF0A0C10),
-                tintAlpha = 0.16f,
-                interactionSource = galleryInteraction,
-                shape = CircleShape
-            )
+            .clip(CircleShape)
+            .background(Color(0xFF15171C))
+            .border(0.8.dp, Color.White.copy(alpha = 0.14f), CircleShape)
             .combinedClickable(
                 enabled = !isRecordingVideo && !isFinalizingVideo,
-                interactionSource = galleryInteraction,
-                indication = null,
                 role = Role.Button,
                 onClick = {
                     if (lastCapturedIsVideo && lastCapturedUri != null) {
@@ -242,7 +266,7 @@ private fun CameraSessionState.CameraGalleryButton(strings: CameraUiStrings) {
                 }
             }
         } else {
-            GalleryIcon(tint = LightroomTokens.TextSecondary, modifier = Modifier.size(18.dp))
+            GalleryIcon(tint = LiquidGlassTokens.TextPrimary, modifier = Modifier.size(18.dp))
         }
     }
 }
@@ -252,7 +276,6 @@ private fun CameraSessionState.CameraGalleryButton(strings: CameraUiStrings) {
 private fun CameraSessionState.CameraUndoButton() {
     val haptic = LocalHapticFeedback.current
     val strUndoCd = stringResource(R.string.action_undo)
-    val undoInteraction = rememberLiquidInteractionSource()
     Box(
         modifier = Modifier
             .minimumInteractiveComponentSize()
@@ -261,19 +284,10 @@ private fun CameraSessionState.CameraUndoButton() {
                 role = Role.Button
                 contentDescription = strUndoCd
             }
-            .alpha(if (cameraCanUndo) 1f else 0.36f)
-            .liquidGlassButton(
-                cornerRadius = 50.dp,
-                selected = false,
-                tintColor = Color(0xFF0A0C10),
-                tintAlpha = if (cameraCanUndo) 0.22f else 0.12f,
-                interactionSource = undoInteraction,
-                shape = CircleShape
-            )
+            .alpha(if (cameraCanUndo) 0.94f else 0.30f)
+            .clip(CircleShape)
             .combinedClickable(
                 enabled = cameraCanUndo || cameraCanRedo,
-                interactionSource = undoInteraction,
-                indication = null,
                 role = Role.Button,
                 onClick = {
                     if (cameraHistoryIdx > 0) {
@@ -298,7 +312,7 @@ private fun CameraSessionState.CameraUndoButton() {
             ),
         contentAlignment = Alignment.Center
     ) {
-        LrUndoIcon(tint = Color.White, modifier = Modifier.size(16.dp))
+        LrUndoIcon(tint = Color.White, modifier = Modifier.size(18.dp))
     }
 }
 
@@ -307,7 +321,6 @@ private fun CameraSessionState.CameraUndoButton() {
 private fun CameraSessionState.CameraResetButton(strings: CameraUiStrings) {
     val haptic = LocalHapticFeedback.current
     val strResetAllCd = strings.strResetAllCd
-    val resetInteraction = rememberLiquidInteractionSource()
     Box(
         modifier = Modifier
             .minimumInteractiveComponentSize()
@@ -316,20 +329,11 @@ private fun CameraSessionState.CameraResetButton(strings: CameraUiStrings) {
                 role = Role.Button
                 contentDescription = strResetAllCd
             }
-            .alpha(if (cameraCanResetNow) 1f else 0.36f)
-            .liquidGlassButton(
-                cornerRadius = 50.dp,
-                selected = cameraCanResetNow,
-                accentColor = LightroomTokens.Destructive,
-                tintColor = Color(0xFF0A0C10),
-                tintAlpha = if (cameraCanResetNow) 0.42f else 0.12f,
-                interactionSource = resetInteraction,
-                shape = CircleShape
-            )
+            .alpha(if (cameraCanResetNow) 1f else 0.30f)
+            .clip(CircleShape)
+            .background(if (cameraCanResetNow) Color(0x26E5484D) else Color.Transparent)
             .clickable(
                 enabled = cameraCanResetNow,
-                interactionSource = resetInteraction,
-                indication = null,
                 role = Role.Button
             ) {
                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -338,8 +342,8 @@ private fun CameraSessionState.CameraResetButton(strings: CameraUiStrings) {
         contentAlignment = Alignment.Center
     ) {
         ResetIcon(
-            tint = if (cameraCanResetNow) Color.White else LightroomTokens.TextPrimary,
-            modifier = Modifier.size(15.dp)
+            tint = if (cameraCanResetNow) Color(0xFFFF8085) else LiquidGlassTokens.TextPrimary,
+            modifier = Modifier.size(17.dp)
         )
     }
 }
@@ -349,28 +353,23 @@ private fun CameraSessionState.CameraResetButton(strings: CameraUiStrings) {
 private fun CameraSessionState.CameraFlipCameraButton(strings: CameraUiStrings) {
     val strFlipCameraCd = strings.strFlipCameraCd
     if (hasFrontCamera) {
-        val flipInteraction = rememberLiquidInteractionSource()
         Box(
             modifier = Modifier
                 .minimumInteractiveComponentSize()
-                .size(44.dp)
+                .size(LiquidGlassSizes.ShutterOuterButtonSize)
                 .semantics(mergeDescendants = true) {
                     role = Role.Button
                     contentDescription = strFlipCameraCd
                 }
-                .liquidGlassButton(
-                    cornerRadius = 50.dp,
-                    selected = useFrontCamera,
-                    accentColor = LightroomTokens.AccentBlue,
-                    tintColor = Color(0xFF0A0C10),
-                    tintAlpha = if (useFrontCamera) 0.65f else 0.16f,
-                    interactionSource = flipInteraction,
+                .clip(CircleShape)
+                .background(if (useFrontCamera) Color(0x267CC4FF) else Color(0xFF15171C))
+                .border(
+                    width = 0.8.dp,
+                    color = if (useFrontCamera) Color(0x667CC4FF) else Color.White.copy(alpha = 0.14f),
                     shape = CircleShape
                 )
                 .clickable(
                     enabled = cameraReady && !isRecordingVideo && !isFinalizingVideo,
-                    interactionSource = flipInteraction,
-                    indication = null,
                     role = Role.Button
                 ) {
                     useFrontCamera = !useFrontCamera
@@ -405,43 +404,45 @@ private fun CameraSessionState.CameraFlipCameraButton(strings: CameraUiStrings) 
             contentAlignment = Alignment.Center
         ) {
             FlipCameraIcon(
-                tint = Color.White,
+                tint = if (useFrontCamera) LiquidGlassTokens.AccentCrystal else Color.White,
                 modifier = Modifier.size(19.dp)
             )
         }
     } else {
-        Spacer(modifier = Modifier.size(44.dp))
+        Spacer(modifier = Modifier.size(LiquidGlassSizes.ShutterOuterButtonSize))
     }
 }
 
 @OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun CameraSessionState.CameraVideoToggleChip() {
-    val videoBtnInteraction = rememberLiquidInteractionSource()
+    val bgColor by animateColorAsState(
+        targetValue = if (isVideoMode) Color(0x2EE5484D) else Color.Transparent,
+        animationSpec = tween(160),
+        label = "videoChipBg"
+    )
+    val borderColor by animateColorAsState(
+        targetValue = if (isVideoMode) Color(0x70E5484D) else Color.Transparent,
+        animationSpec = tween(160),
+        label = "videoChipBorder"
+    )
     Row(
         modifier = Modifier
-            .height(LiquidGlassSizes.CompactPillHeight)
-            .liquidGlassButton(
-                cornerRadius = 50.dp,
-                selected = isVideoMode,
-                accentColor = LightroomTokens.Destructive,
-                tintColor = Color(0xFF141B28),
-                tintAlpha = if (isVideoMode) 0.72f else 0.24f,
-                interactionSource = videoBtnInteraction
-            )
+            .height(30.dp)
+            .clip(RoundedCornerShape(50))
+            .background(bgColor)
+            .border(0.6.dp, borderColor, RoundedCornerShape(50))
             .semantics(mergeDescendants = true) {
                 role = Role.Button
                 selected = isVideoMode
             }
             .clickable(
                 enabled = !isRecordingVideo && !isFinalizingVideo,
-                interactionSource = videoBtnInteraction,
-                indication = null,
                 role = Role.Button
             ) {
                 switchCaptureMode(wantVideo = !isVideoMode)
             }
-            .padding(horizontal = 12.dp),
+            .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(5.dp)
     ) {
@@ -453,10 +454,10 @@ private fun CameraSessionState.CameraVideoToggleChip() {
         )
         Text(
             text = stringResource(R.string.capture_mode_video).uppercase(appLocale),
-            color = if (isVideoMode) Color.White else LightroomTokens.TextSecondary,
-            fontSize = 9.5.sp,
-            fontWeight = FontWeight.SemiBold,
-            letterSpacing = 0.4.sp,
+            color = if (isVideoMode) Color.White else Color(0xFF9096A5),
+            fontSize = 10.5.sp,
+            fontWeight = if (isVideoMode) FontWeight.Bold else FontWeight.Medium,
+            letterSpacing = 0.6.sp,
             maxLines = 1
         )
     }
@@ -467,27 +468,28 @@ private fun CameraSessionState.CameraVideoToggleChip() {
 private fun CameraSessionState.CameraModeItem(mode: ExperienceMode, label: String) {
     val haptic = LocalHapticFeedback.current
     val isSel = experienceMode == mode
-    val modeInteraction = rememberLiquidInteractionSource()
-    Box(
-        contentAlignment = Alignment.Center,
+    val labelColor by animateColorAsState(
+        targetValue = if (isSel) Color.White else Color(0xFF8C92A1),
+        animationSpec = tween(160),
+        label = "modeLabelColor"
+    )
+    val indicatorWidth by animateDpAsState(
+        targetValue = if (isSel) 16.dp else 0.dp,
+        animationSpec = tween(180),
+        label = "modeIndicatorW"
+    )
+    Column(
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.Center,
         modifier = Modifier
-            .height(LiquidGlassSizes.CompactPillHeight)
-            .liquidGlassButton(
-                cornerRadius = 50.dp,
-                selected = isSel,
-                accentColor = LightroomTokens.AccentBlue,
-                tintColor = Color(0xFF141B28),
-                tintAlpha = if (isSel) 0.62f else 0.22f,
-                interactionSource = modeInteraction
-            )
+            .height(34.dp)
+            .clip(RoundedCornerShape(10.dp))
             .semantics(mergeDescendants = true) {
                 role = Role.Tab
                 selected = isSel
             }
             .clickable(
                 enabled = !isRecordingVideo && !isFinalizingVideo,
-                interactionSource = modeInteraction,
-                indication = null,
                 role = Role.Tab
             ) {
                 if (experienceMode != mode) {
@@ -510,12 +512,20 @@ private fun CameraSessionState.CameraModeItem(mode: ExperienceMode, label: Strin
     ) {
         Text(
             text = label.uppercase(appLocale),
-            color = if (isSel) Color.White else LightroomTokens.TextSecondary,
-            fontSize = 9.5.sp,
-            fontWeight = if (isSel) FontWeight.Bold else FontWeight.SemiBold,
-            letterSpacing = 0.4.sp,
+            color = labelColor,
+            fontSize = 10.5.sp,
+            fontWeight = if (isSel) FontWeight.Bold else FontWeight.Medium,
+            letterSpacing = 0.6.sp,
             maxLines = 1,
             overflow = TextOverflow.Ellipsis
+        )
+        Spacer(modifier = Modifier.height(3.dp))
+        Box(
+            modifier = Modifier
+                .width(indicatorWidth)
+                .height(2.dp)
+                .clip(RoundedCornerShape(1.dp))
+                .background(LiquidGlassTokens.AccentCrystal)
         )
     }
 }
@@ -544,57 +554,19 @@ internal fun CameraSessionState.CameraShutterSideRail(strings: CameraUiStrings) 
                     CameraVideoToggleChip()
                 }
                 if (isVideoMode) {
-                    val resInteraction = rememberLiquidInteractionSource()
-                    Box(
-                        modifier = Modifier
-                            .liquidGlassButton(
-                                cornerRadius = 50.dp,
-                                selected = is4kActive,
-                                accentColor = LightroomTokens.AccentBlue,
-                                tintAlpha = if (is4kActive) 0.62f else 0.24f,
-                                interactionSource = resInteraction
-                            )
-                            .clickable(
-                                enabled = supports4kVideo && !isRecordingVideo && !isFinalizingVideo,
-                                interactionSource = resInteraction,
-                                indication = null
-                            ) { toggleVideoQuality() }
-                            .padding(horizontal = 9.dp, vertical = 3.5.dp)
-                    ) {
-                        Text(
-                            text = if (is4kActive) "4K" else "1080p",
-                            color = Color.White,
-                            fontSize = 9.5.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    OledMicroSpecChip(
+                        text = if (is4kActive) "4K" else "1080p",
+                        selected = is4kActive,
+                        enabled = supports4kVideo && !isRecordingVideo && !isFinalizingVideo,
+                        onClick = { toggleVideoQuality() }
+                    )
                     if (supportsHevcVideo) {
-                        val codecInteraction = rememberLiquidInteractionSource()
-                        Box(
-                            modifier = Modifier
-                                .liquidGlassButton(
-                                    cornerRadius = 50.dp,
-                                    selected = isHevcActive,
-                                    accentColor = LightroomTokens.AccentBlue,
-                                    tintAlpha = if (isHevcActive) 0.62f else 0.24f,
-                                    interactionSource = codecInteraction
-                                )
-                                .clickable(
-                                    enabled = !isRecordingVideo && !isFinalizingVideo,
-                                    interactionSource = codecInteraction,
-                                    indication = null
-                                ) { toggleVideoCodec() }
-                                .padding(horizontal = 9.dp, vertical = 3.5.dp)
-                        ) {
-                            Text(
-                                text = if (isHevcActive) "HEVC" else "H.264",
-                                color = if (isHevcActive) Color.White else LightroomTokens.TextSecondary,
-                                fontSize = 9.5.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
+                        OledMicroSpecChip(
+                            text = if (isHevcActive) "HEVC" else "H.264",
+                            selected = isHevcActive,
+                            enabled = !isRecordingVideo && !isFinalizingVideo,
+                            onClick = { toggleVideoCodec() }
+                        )
                     }
                 }
             }
@@ -624,9 +596,9 @@ internal fun CameraSessionState.CameraShutterBottomDock(strings: CameraUiStrings
             modifier = Modifier
                 .fillMaxWidth()
                 .background(LightroomTokens.CanvasBlack)
-                .padding(top = 2.dp, bottom = 4.dp),
+                .padding(top = 6.dp, bottom = 8.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(4.dp)
+            verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
             // Video teknik micro-şeridi: YALNIZCA Video modundayken yumuşak animasyonla açılır (Foto modunda 0dp!)
             AnimatedVisibility(
@@ -644,136 +616,56 @@ internal fun CameraSessionState.CameraShutterBottomDock(strings: CameraUiStrings
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(horizontal = 14.dp),
-                    horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    val resInteraction = rememberLiquidInteractionSource()
-                    Box(
-                        modifier = Modifier
-                            .liquidGlassButton(
-                                cornerRadius = 50.dp,
-                                selected = is4kActive,
-                                accentColor = LightroomTokens.AccentBlue,
-                                tintAlpha = if (is4kActive) 0.62f else 0.24f,
-                                interactionSource = resInteraction
-                            )
-                            .clickable(
-                                enabled = supports4kVideo && !isRecordingVideo && !isFinalizingVideo,
-                                interactionSource = resInteraction,
-                                indication = null
-                            ) {
-                                toggleVideoQuality()
-                            }
-                            .padding(horizontal = 9.dp, vertical = 3.5.dp)
-                    ) {
-                        Text(
-                            text = if (is4kActive) "4K" else "1080p",
-                            color = Color.White,
-                            fontSize = 9.5.sp,
-                            fontFamily = FontFamily.Monospace,
-                            fontWeight = FontWeight.SemiBold
-                        )
-                    }
+                    OledMicroSpecChip(
+                        text = if (is4kActive) "4K" else "1080p",
+                        selected = is4kActive,
+                        enabled = supports4kVideo && !isRecordingVideo && !isFinalizingVideo,
+                        onClick = { toggleVideoQuality() }
+                    )
                     if (supportsHevcVideo) {
-                        val codecInteraction = rememberLiquidInteractionSource()
-                        Box(
-                            modifier = Modifier
-                                .liquidGlassButton(
-                                    cornerRadius = 50.dp,
-                                    selected = isHevcActive,
-                                    accentColor = LightroomTokens.AccentBlue,
-                                    tintAlpha = if (isHevcActive) 0.62f else 0.24f,
-                                    interactionSource = codecInteraction
-                                )
-                                .clickable(
-                                    enabled = !isRecordingVideo && !isFinalizingVideo,
-                                    interactionSource = codecInteraction,
-                                    indication = null
-                                ) {
-                                    toggleVideoCodec()
-                                }
-                                .padding(horizontal = 9.dp, vertical = 3.5.dp)
-                        ) {
-                            Text(
-                                text = if (isHevcActive) "HEVC" else "H.264",
-                                color = if (isHevcActive) Color.White else LightroomTokens.TextSecondary,
-                                fontSize = 9.5.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
+                        OledMicroSpecChip(
+                            text = if (isHevcActive) "HEVC" else "H.264",
+                            selected = isHevcActive,
+                            enabled = !isRecordingVideo && !isFinalizingVideo,
+                            onClick = { toggleVideoCodec() }
+                        )
                     }
                     if (supportedVideoFpsOptions.size > 1) {
                         val isNonDefaultFps = videoFps != VideoFpsOption.FPS_30
-                        val fpsInteraction = rememberLiquidInteractionSource()
-                        Box(
-                            modifier = Modifier
-                                .liquidGlassButton(
-                                    cornerRadius = 50.dp,
-                                    selected = isNonDefaultFps,
-                                    accentColor = LightroomTokens.AccentBlue,
-                                    tintAlpha = if (isNonDefaultFps) 0.62f else 0.24f,
-                                    interactionSource = fpsInteraction
-                                )
-                                .clickable(
-                                    enabled = !isRecordingVideo && !isFinalizingVideo,
-                                    interactionSource = fpsInteraction,
-                                    indication = null
-                                ) {
-                                    toggleVideoFps()
-                                }
-                                .padding(horizontal = 9.dp, vertical = 3.5.dp)
-                        ) {
-                            Text(
-                                text = videoFps.label,
-                                color = if (isNonDefaultFps) Color.White else LightroomTokens.TextSecondary,
-                                fontSize = 9.5.sp,
-                                fontFamily = FontFamily.Monospace,
-                                fontWeight = FontWeight.SemiBold
-                            )
-                        }
-                    }
-                    val micInteraction = rememberLiquidInteractionSource()
-                    Box(
-                        modifier = Modifier
-                            .liquidGlassButton(
-                                cornerRadius = 50.dp,
-                                selected = videoMicEnabled,
-                                accentColor = LightroomTokens.AccentBlue,
-                                tintAlpha = if (videoMicEnabled) 0.62f else 0.24f,
-                                interactionSource = micInteraction
-                            )
-                            .clickable(
-                                enabled = !isRecordingVideo && !isFinalizingVideo,
-                                interactionSource = micInteraction,
-                                indication = null
-                            ) {
-                                videoMicEnabled = !videoMicEnabled
-                                showStatus(
-                                    resources.getString(
-                                        if (videoMicEnabled) R.string.status_video_mic_on else R.string.status_video_mic_off
-                                    )
-                                )
-                            }
-                            .padding(horizontal = 9.dp, vertical = 3.5.dp)
-                    ) {
-                        Text(
-                            text = stringResource(if (videoMicEnabled) R.string.video_mic_on else R.string.video_mic_off),
-                            color = if (videoMicEnabled) Color.White else LightroomTokens.TextSecondary,
-                            fontSize = 9.5.sp,
-                            fontWeight = FontWeight.Medium
+                        OledMicroSpecChip(
+                            text = videoFps.label,
+                            selected = isNonDefaultFps,
+                            enabled = !isRecordingVideo && !isFinalizingVideo,
+                            onClick = { toggleVideoFps() }
                         )
                     }
+                    OledMicroSpecChip(
+                        text = stringResource(if (videoMicEnabled) R.string.video_mic_on else R.string.video_mic_off),
+                        selected = videoMicEnabled,
+                        enabled = !isRecordingVideo && !isFinalizingVideo,
+                        monospace = false,
+                        onClick = {
+                            videoMicEnabled = !videoMicEnabled
+                            showStatus(
+                                resources.getString(
+                                    if (videoMicEnabled) R.string.status_video_mic_on else R.string.status_video_mic_off
+                                )
+                            )
+                        }
+                    )
                 }
             }
 
-            // TEK SATIRLI KOMPAKT LIQUID GLASS MOD + FOTO/VİDEO ŞERİDİ
+            // Çerçevesiz Leica / Halide tipografik mod şeridi + sade Foto/Video geçişi
             if (!isRecordingVideo && !isFinalizingVideo) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 8.dp),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.CenterHorizontally),
+                        .padding(horizontal = 12.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     CameraModeItem(ExperienceMode.COLOR_SWAP, stringResource(R.string.mode_color_swap_short))
@@ -783,25 +675,25 @@ internal fun CameraSessionState.CameraShutterBottomDock(strings: CameraUiStrings
                     // İnce dikey ayırıcı
                     Box(
                         modifier = Modifier
+                            .padding(horizontal = 4.dp)
                             .width(0.8.dp)
-                            .height(14.dp)
-                            .background(LightroomTokens.Hairline)
+                            .height(12.dp)
+                            .background(Color.White.copy(alpha = 0.14f))
                     )
 
-                    // Kompakt iOS 26 Liquid Glass tek tuş Video / Foto geçişi
                     CameraVideoToggleChip()
                 }
             }
 
-            // DEKLANŞÖR SATIRI: Sol [ (🖼 Galeri) · (↶ Geri Al) ] · Orta (( ● Deklanşör )) · Sağ [ (↺ Sıfırla) · (🔄 Kamera) ]
+            // DEKLANŞÖR SATIRI: Sol [ (🖼 Galeri) · ↶ Geri Al ] · Orta (( ● Deklanşör )) · Sağ [ ↺ Sıfırla · (🔄 Kamera) ]
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp),
+                    .padding(horizontal = 22.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                // Sol bölge: Dışta 44dp Galeri/Stüdyo + Deklanşörün hemen solunda 38dp Liquid Glass Geri Al (↶)
+                // Sol bölge: Dışta 44dp mat Galeri/Stüdyo + Deklanşörün solunda çerçevesiz Geri Al (↶)
                 Row(
                     modifier = Modifier
                         .weight(1f)
@@ -821,10 +713,10 @@ internal fun CameraSessionState.CameraShutterBottomDock(strings: CameraUiStrings
                     }
                 }
 
-                // Orta: Profesyonel çift halkalı deklanşör / Kırmızı Video Kayıt düğmesi (62dp)
+                // Orta: Profesyonel çift halkalı deklanşör / Kırmızı Video Kayıt düğmesi (64dp)
                 CameraShutterButton()
 
-                // Sağ bölge: Deklanşörün hemen sağında 38dp Liquid Glass Sıfırla (↺) + Dışta 44dp Ön/Arka Kamera
+                // Sağ bölge: Deklanşörün sağında çerçevesiz Sıfırla (↺) + Dışta 44dp mat Ön/Arka Kamera
                 Row(
                     modifier = Modifier
                         .weight(1f)

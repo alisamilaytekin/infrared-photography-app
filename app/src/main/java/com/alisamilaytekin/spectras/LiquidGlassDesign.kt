@@ -220,41 +220,47 @@ internal val LocalLiveGlassBackdrop = compositionLocalOf<LiveGlassBackdropState?
 @Composable
 internal fun rememberLiveGlassBackdropState(): LiveGlassBackdropState = remember { LiveGlassBackdropState() }
 
+@Stable
+internal class GlassBackdropGate(val minCoverage: Float = 0.50f) {
+    var origin: Offset by mutableStateOf(Offset.Zero)
+    var size: Size by mutableStateOf(Size.Zero)
+
+    fun allows(backdrop: LiveGlassBackdropState): Boolean {
+        if (size.width <= 1f || size.height <= 1f) return true
+        return backdrop.overlapsRect(origin, size, minCoverage)
+    }
+}
+
+internal val LocalGlassBackdropGate = compositionLocalOf<GlassBackdropGate?> { null }
+
 /**
  * Ensures a composite Liquid Glass container (such as a bottom deck) and all nested child glass
  * buttons stay visually consistent: if the container extends significantly outside the live camera
  * preview (e.g. in 4:3 mode where the bottom half sits on pure black chrome), both the container
  * and its child buttons render clean Apple Dark Liquid Glass with zero edge-clamped smearing.
+ *
+ * Evaluated strictly in the Draw phase (via [LocalGlassBackdropGate]) after [onGloballyPositioned]
+ * runs in Layout, so opening panels render true Liquid Glass from the very first frame with zero
+ * Composition-phase pop-in or shader recompilation.
  */
 @Composable
 internal fun LiquidGlassBackdropScope(
     modifier: Modifier = Modifier,
-    minCoverage: Float = 0.80f,
+    minCoverage: Float = 0.50f,
     content: @Composable () -> Unit
 ) {
-    val parentBackdrop = LocalLiveGlassBackdrop.current
-    var selfOrigin by remember { mutableStateOf(Offset.Zero) }
-    var selfSize by remember { mutableStateOf(Size.Zero) }
-    val boundsVersion = parentBackdrop?.boundsVersion ?: 0
-    val allowLiveBackdrop = remember(parentBackdrop, selfOrigin, selfSize, boundsVersion, minCoverage) {
-        parentBackdrop != null &&
-            selfSize.width > 1f &&
-            selfSize.height > 1f &&
-            parentBackdrop.overlapsRect(selfOrigin, selfSize, minCoverage)
-    }
+    val gate = remember(minCoverage) { GlassBackdropGate(minCoverage) }
     Box(
         modifier = modifier.onGloballyPositioned { coords ->
             if (coords.isAttached) {
                 val pos = coords.positionInRoot()
                 val sz = Size(coords.size.width.toFloat(), coords.size.height.toFloat())
-                if (pos != selfOrigin) selfOrigin = pos
-                if (sz != selfSize) selfSize = sz
+                if (pos != gate.origin) gate.origin = pos
+                if (sz != gate.size) gate.size = sz
             }
         }
     ) {
-        CompositionLocalProvider(
-            LocalLiveGlassBackdrop provides if (allowLiveBackdrop) parentBackdrop else null
-        ) {
+        CompositionLocalProvider(LocalGlassBackdropGate provides gate) {
             content()
         }
     }
@@ -851,6 +857,7 @@ internal fun Modifier.liquidGlassPanel(
 ): Modifier = composed {
     val clampedVis = visibility.coerceIn(0f, 1f)
     val liveBackdrop = LocalLiveGlassBackdrop.current
+    val backdropGate = LocalGlassBackdropGate.current
     var selfRootOrigin by remember { mutableStateOf(Offset.Zero) }
 
     val backdropLayer = rememberGraphicsLayer()
@@ -918,7 +925,8 @@ internal fun Modifier.liquidGlassPanel(
             val bmp = liveBackdrop?.bitmap
 
             if (bmp != null && !bmp.isRecycled && bmp.width > 0 && bmp.height > 0 &&
-                liveBackdrop.overlapsRect(selfRootOrigin, size)
+                (backdropGate == null || backdropGate.allows(liveBackdrop)) &&
+                liveBackdrop.overlapsRect(selfRootOrigin, size, minCoverage = 0.50f)
             ) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     // Authentic iOS 26 Clear Glass: keep blur crisp & light (never foggy > 6dp!)
@@ -1142,6 +1150,7 @@ internal fun Modifier.liquidGlassButton(
 ): Modifier = composed {
     val clampedVis = visibility.coerceIn(0f, 1f)
     val liveBackdrop = LocalLiveGlassBackdrop.current
+    val backdropGate = LocalGlassBackdropGate.current
     var selfRootOrigin by remember { mutableStateOf(Offset.Zero) }
     var lastPressPos by remember { mutableStateOf(Offset.Unspecified) }
 
@@ -1239,7 +1248,8 @@ internal fun Modifier.liquidGlassButton(
             val fingerY = if (lastPressPos == Offset.Unspecified) size.height * 0.5f else lastPressPos.y.coerceIn(0f, size.height)
 
             if (bmp != null && !bmp.isRecycled && bmp.width > 0 && bmp.height > 0 &&
-                liveBackdrop.overlapsRect(selfRootOrigin, size, minCoverage = 0.55f)
+                (backdropGate == null || backdropGate.allows(liveBackdrop)) &&
+                liveBackdrop.overlapsRect(selfRootOrigin, size, minCoverage = 0.50f)
             ) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     // Exact Apple iOS 26 Clear Liquid Button optics: crisp micro blur + vivid prism water lens!

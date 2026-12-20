@@ -151,6 +151,7 @@ internal fun LightroomSlider(
     enabled: Boolean = true,
     isModified: Boolean = abs(value - defaultValue) > 0.01f,
     snapTolerance: Float = 0f,
+    showHeader: Boolean = true,
     onDraggingChange: (Boolean) -> Unit = {},
     onReset: () -> Unit,
     onValueChange: (Float) -> Unit,
@@ -211,72 +212,74 @@ internal fun LightroomSlider(
             .graphicsLayer { alpha = (if (enabled) 1f else 0.42f) * siblingAlpha },
         verticalArrangement = Arrangement.spacedBy(2.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
+        if (showHeader) {
             Row(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(8.dp))
-                    .clickable(enabled = enabled && isModified && !isAnotherSliderScrubbing) {
-                        onReset()
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    }
-                    .padding(vertical = 1.dp),
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Text(
-                    text = label,
-                    color = LiquidGlassTokens.TextPrimary,
-                    fontSize = 12.sp,
-                    fontWeight = if (isModified || isThisDragging) FontWeight.SemiBold else FontWeight.Medium,
-                    style = TextStyle(shadow = textShadow),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                if (isModified) {
-                    Box(
-                        modifier = Modifier
-                            .size(4.5.dp)
-                            .clip(CircleShape)
-                            .background(LiquidGlassTokens.IndicatorWarm)
+                Row(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(8.dp))
+                        .clickable(enabled = enabled && isModified && !isAnotherSliderScrubbing) {
+                            onReset()
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                        .padding(vertical = 1.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Text(
+                        text = label,
+                        color = LiquidGlassTokens.TextPrimary,
+                        fontSize = 12.sp,
+                        fontWeight = if (isModified || isThisDragging) FontWeight.SemiBold else FontWeight.Medium,
+                        style = TextStyle(shadow = textShadow),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    if (isModified) {
+                        Box(
+                            modifier = Modifier
+                                .size(4.5.dp)
+                                .clip(CircleShape)
+                                .background(LiquidGlassTokens.IndicatorWarm)
+                        )
+                    }
+                }
+
+                Box(
+                    modifier = Modifier
+                        .clip(RoundedCornerShape(50))
+                        .background(
+                            if (isModified || isThisDragging) LiquidGlassTokens.AccentCrystalSoft
+                            else Color(0xFF0A0E16).copy(alpha = 0.36f)
+                        )
+                        .border(
+                            width = 0.6.dp,
+                            color = if (isModified || isThisDragging) {
+                                LiquidGlassTokens.AccentCrystal.copy(alpha = 0.52f)
+                            } else {
+                                Color.White.copy(alpha = 0.18f)
+                            },
+                            shape = RoundedCornerShape(50)
+                        )
+                        .clickable(enabled = enabled && isModified && !isAnotherSliderScrubbing) {
+                            onReset()
+                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                        }
+                        .padding(horizontal = 7.dp, vertical = 2.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        text = valueText,
+                        color = if (isModified || isThisDragging) Color.White else Color.White.copy(alpha = 0.90f),
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                        fontFamily = FontFamily.Monospace,
+                        style = TextStyle(shadow = textShadow)
                     )
                 }
-            }
-
-            Box(
-                modifier = Modifier
-                    .clip(RoundedCornerShape(50))
-                    .background(
-                        if (isModified || isThisDragging) LiquidGlassTokens.AccentCrystalSoft
-                        else Color(0xFF0A0E16).copy(alpha = 0.36f)
-                    )
-                    .border(
-                        width = 0.6.dp,
-                        color = if (isModified || isThisDragging) {
-                            LiquidGlassTokens.AccentCrystal.copy(alpha = 0.52f)
-                        } else {
-                            Color.White.copy(alpha = 0.18f)
-                        },
-                        shape = RoundedCornerShape(50)
-                    )
-                    .clickable(enabled = enabled && isModified && !isAnotherSliderScrubbing) {
-                        onReset()
-                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                    }
-                    .padding(horizontal = 7.dp, vertical = 2.dp),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = valueText,
-                    color = if (isModified || isThisDragging) Color.White else Color.White.copy(alpha = 0.90f),
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    fontFamily = FontFamily.Monospace,
-                    style = TextStyle(shadow = textShadow)
-                )
             }
         }
 
@@ -631,7 +634,7 @@ internal fun <T> LightroomUnderlineTabBar(
             haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
         },
         labelProvider = { it.second },
-        badgeProvider = { (key, _, isModified) -> isModified && key != selected },
+        badgeProvider = { (_, _, isModified) -> isModified },
         enabledProvider = { enabled },
         compact = true,
         modifier = modifier.fillMaxWidth()

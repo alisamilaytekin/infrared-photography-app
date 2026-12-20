@@ -87,7 +87,7 @@ private val ShutterBorderReady = Brush.linearGradient(
 )
 
 private val CameraSessionState.showShutterAdjustButtons: Boolean
-    get() = (showBottomToolsDeck || cameraCanUndo || cameraCanResetNow) && !isRecordingVideo && !isFinalizingVideo
+    get() = (cameraCanUndo || cameraCanResetNow) && !isRecordingVideo && !isFinalizingVideo
 
 private val CameraSessionState.is4kActive: Boolean
     get() = videoQuality == VideoQualityOption.UHD_4K && supports4kVideo

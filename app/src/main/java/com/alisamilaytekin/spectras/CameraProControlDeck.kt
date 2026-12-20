@@ -218,21 +218,46 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                             }
                             add(AestheticSubSlider.FILM_FX to if (activeLookGrade.hasFilmFx || activeLut != null) "Film·LUT •" else "Film·LUT")
                         }
-                        if (aesOptions.size > 1) {
+                        val effectiveAesTab = if (aestheticSubSlider == AestheticSubSlider.STRENGTH && !hasActiveFilter && hasAeRange) {
+                            AestheticSubSlider.BRIGHTNESS
+                        } else {
+                            aestheticSubSlider
+                        }
+                        val showAesTabBar = aesOptions.size > 1
+                        if (showAesTabBar) {
                             LightroomUnderlineTabBar(
                                 items = aesOptions.map { (k, lbl) ->
-                                    Triple(
-                                        k,
-                                        lbl.removeSuffix(" •"),
-                                        k == AestheticSubSlider.FILM_FX && (activeLookGrade.hasFilmFx || activeLut != null)
-                                    )
+                                    val tabMod = when (k) {
+                                        AestheticSubSlider.STRENGTH -> aestheticFilterStrength < 0.98f
+                                        AestheticSubSlider.BRIGHTNESS -> exposureEvIndex != 0
+                                        AestheticSubSlider.FILM_FX -> activeLookGrade.hasFilmFx || activeLut != null
+                                    }
+                                    Triple(k, lbl.removeSuffix(" •"), tabMod)
                                 },
-                                selected = if (aestheticSubSlider == AestheticSubSlider.STRENGTH && !hasActiveFilter && hasAeRange) AestheticSubSlider.BRIGHTNESS else aestheticSubSlider,
+                                selected = effectiveAesTab,
                                 enabled = cameraReady,
-                                onSelect = { aestheticSubSlider = it }
+                                onSelect = { picked ->
+                                    if (picked == effectiveAesTab) {
+                                        // Re-tapping an active modified tab resets it cleanly without needing a duplicate header row
+                                        when (picked) {
+                                            AestheticSubSlider.STRENGTH -> if (hasActiveFilter && aestheticFilterStrength < 0.98f) {
+                                                applyAestheticPreset(selectedAestheticPreset, 1.0f)
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            }
+                                            AestheticSubSlider.BRIGHTNESS -> if (exposureEvIndex != 0) {
+                                                exposureEvIndex = 0
+                                                updatePreviewSettings()
+                                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                            }
+                                            AestheticSubSlider.FILM_FX -> {}
+                                        }
+                                    } else {
+                                        aestheticSubSlider = picked
+                                    }
+                                }
                             )
                         }
-                        when (aestheticSubSlider) {
+                        when (effectiveAesTab) {
                             AestheticSubSlider.FILM_FX -> {
                                 FilmFxAndLutDeckSection(
                                     lookGrade = activeLookGrade,
@@ -287,6 +312,7 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                         enabled = cameraReady,
                                         isModified = aestheticFilterStrength < 0.98f,
                                         snapTolerance = 0.04f,
+                                        showHeader = !showAesTabBar,
                                         onDraggingChange = { isAnySliderDragging = it },
                                         onReset = { applyAestheticPreset(selectedAestheticPreset, 1.0f) },
                                         onValueChange = { applyAestheticPreset(selectedAestheticPreset, it) }
@@ -301,6 +327,7 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                         enabled = cameraReady,
                                         isModified = exposureEvIndex != 0,
                                         snapTolerance = 0.45f,
+                                        showHeader = !showAesTabBar,
                                         onDraggingChange = { isAnySliderDragging = it },
                                         onReset = {
                                             exposureEvIndex = 0
@@ -325,6 +352,7 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                         enabled = cameraReady,
                                         isModified = exposureEvIndex != 0,
                                         snapTolerance = 0.45f,
+                                        showHeader = !showAesTabBar,
                                         onDraggingChange = { isAnySliderDragging = it },
                                         onReset = {
                                             exposureEvIndex = 0
@@ -354,7 +382,7 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                             .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                             .drawWithContent {
                                 drawContent()
-                                val fadePx = 20.dp.toPx().coerceAtMost(size.width * 0.25f)
+                                val fadePx = 38.dp.toPx().coerceAtMost(size.width * 0.30f)
                                 if (fadePx > 1f) {
                                     drawRect(
                                         brush = Brush.horizontalGradient(
@@ -370,7 +398,7 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                     )
                                 }
                             },
-                        contentPadding = PaddingValues(end = 14.dp),
+                        contentPadding = PaddingValues(end = 26.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -378,17 +406,26 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                             val isSel = selectedAestheticPreset.name == preset.name
                             val accent = Color(preset.accentHex)
                             val chipInteraction = rememberLiquidInteractionSource()
-                            Row(
-                                modifier = Modifier
-                                    .height(34.dp)
+                            val chipMod = if (isSel) {
+                                Modifier
+                                    .height(32.dp)
                                     .liquidGlassButton(
                                         cornerRadius = 50.dp,
-                                        selected = isSel,
-                                        accentColor = LightroomTokens.AccentBlue,
+                                        selected = true,
+                                        accentColor = LiquidGlassTokens.AccentCrystal,
                                         tintColor = Color(0xFF141B28),
-                                        tintAlpha = if (isSel) 0.56f else 0.28f,
+                                        tintAlpha = 0.44f,
                                         interactionSource = chipInteraction
                                     )
+                            } else {
+                                Modifier
+                                    .height(32.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .border(0.6.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                            }
+                            Row(
+                                modifier = chipMod
                                     .clickable(
                                         enabled = cameraReady,
                                         interactionSource = chipInteraction,
@@ -399,13 +436,13 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                         applyAestheticPreset(preset, nextStr)
                                         haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                     }
-                                    .padding(horizontal = 12.dp),
+                                    .padding(horizontal = 11.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(6.dp)
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .size(8.dp)
+                                        .size(7.5.dp)
                                         .clip(CircleShape)
                                         .background(accent)
                                 )
@@ -428,13 +465,12 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                     val aesToggleInteraction = rememberLiquidInteractionSource()
                     Box(
                         modifier = Modifier
-                            .size(34.dp)
+                            .size(32.dp)
                             .liquidGlassButton(
                                 cornerRadius = 50.dp,
-                                selected = !isDeckCollapsed,
-                                accentColor = LightroomTokens.AccentBlue,
+                                selected = false,
                                 tintColor = Color(0xFF141B28),
-                                tintAlpha = if (!isDeckCollapsed) 0.54f else 0.28f,
+                                tintAlpha = 0.22f,
                                 interactionSource = aesToggleInteraction,
                                 shape = CircleShape
                             )

@@ -1532,7 +1532,7 @@ internal fun CameraSessionState.CameraViewfinderArea(
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
             .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = idleBottomPad),
-        verticalArrangement = Arrangement.spacedBy(6.dp)
+        verticalArrangement = Arrangement.spacedBy(8.dp)
         ) {
         // Alt HUD satırı: [Karşılaştır (yalnızca değişiklik varken)] · [0.6x | 1x | 2x] · [Tek Araç Damlası]
         if (cameraReady) {

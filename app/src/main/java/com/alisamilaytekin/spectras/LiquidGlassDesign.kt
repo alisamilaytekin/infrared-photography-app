@@ -291,7 +291,7 @@ internal class GlassBackdropGate(val minCoverage: Float = 0.50f) {
 
     fun allows(backdrop: LiveGlassBackdropState): Boolean {
         if (size.width <= 1f || size.height <= 1f) return true
-        return backdrop.overlapsRect(origin, size, minCoverage)
+        return backdrop.resolveBackdropRect(origin, size, minCoverage) != null
     }
 }
 
@@ -992,10 +992,17 @@ internal fun Modifier.liquidGlassPanel(
             if (bmp != null && resolvedRect != null) {
                 val (bgOrigin, bgSize, isAmbient) = resolvedRect
                 val ambientRect = liveBackdrop.ambientDrawRect()
+                val vfOrigin = liveBackdrop.rootOrigin
+                val vfSize = liveBackdrop.rootSize
+                val hasViewfinderOverlap = vfSize.width > 1f && vfSize.height > 1f &&
+                    selfRootOrigin.x < vfOrigin.x + vfSize.width &&
+                    selfRootOrigin.x + size.width > vfOrigin.x &&
+                    selfRootOrigin.y < vfOrigin.y + vfSize.height &&
+                    selfRootOrigin.y + size.height > vfOrigin.y
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    // Authentic iOS 26 Clear Glass: crisp blur over sharp viewfinder, softer blur over ambient bleed
+                    // Authentic iOS 26 Clear Glass: crisp blur over sharp viewfinder, cohesive smooth blur over ambient or straddling
                     val effBlurPx = if (isAmbient) {
-                        maxOf(blurRadius.toPx(), 10.dp.toPx()).coerceAtMost(14.dp.toPx())
+                        maxOf(blurRadius.toPx(), 9.dp.toPx()).coerceAtMost(13.dp.toPx())
                     } else {
                         blurRadius.toPx().coerceIn(3.5.dp.toPx(), 8.dp.toPx())
                     }
@@ -1006,11 +1013,6 @@ internal fun Modifier.liquidGlassPanel(
                     // Refined optical bevel (never fish-eye smears text across wide capsules)
                     val refractHeightPx = minOf(12.dp.toPx(), minDim * 0.28f)
                     val refractAmountPx = minOf(refractStrength.toPx().coerceIn(9.dp.toPx(), 16.dp.toPx()), minDim * 0.34f)
-
-                    val bmpLeft = bgOrigin.x - selfRootOrigin.x + padPx.toFloat()
-                    val bmpTop = bgOrigin.y - selfRootOrigin.y + padPx.toFloat()
-                    val bmpRight = bmpLeft + bgSize.width
-                    val bmpBottom = bmpTop + bgSize.height
 
                     val bmpShader = gpuHolder.obtainLocalBitmapShader(bmp)
                     val m = gpuHolder.localMatrix
@@ -1032,8 +1034,8 @@ internal fun Modifier.liquidGlassPanel(
                     )
                     backdropLayer.record(size = IntSize(recW, recH)) {
                         val nativeCanvas = drawContext.canvas.nativeCanvas
-                        if (ambientRect != null && !isAmbient) {
-                            // Composite full-screen Ambient Bleed first so any part extending outside 4:3 NEVER paints black!
+                        if (ambientRect != null) {
+                            // Always lay down live Ambient Bleed first so panels straddling 4:3 NEVER show black bands!
                             val (ambOrigin, ambSize) = ambientRect
                             val ambL = ambOrigin.x - selfRootOrigin.x + padPx.toFloat()
                             val ambT = ambOrigin.y - selfRootOrigin.y + padPx.toFloat()
@@ -1043,35 +1045,41 @@ internal fun Modifier.liquidGlassPanel(
                             bmpShader.setLocalMatrix(m)
                             gpuHolder.localPaint.shader = bmpShader
                             nativeCanvas.drawRect(0f, 0f, recW.toFloat(), recH.toFloat(), gpuHolder.localPaint)
-                            nativeCanvas.drawColor(0x5206080F)
-                        } else if (isAmbient) {
-                            nativeCanvas.drawColor(0xFF0A0D14.toInt())
                         } else {
                             nativeCanvas.drawColor(0xFF0A0D14.toInt())
                         }
 
-                        m.reset()
-                        m.setScale(bgSize.width / bmp.width.toFloat(), bgSize.height / bmp.height.toFloat())
-                        m.postTranslate(bmpLeft, bmpTop)
-                        bmpShader.setLocalMatrix(m)
-                        gpuHolder.localPaint.shader = bmpShader
-                        val drawL = bmpLeft.coerceIn(0f, recW.toFloat())
-                        val drawT = bmpTop.coerceIn(0f, recH.toFloat())
-                        val drawR = bmpRight.coerceIn(0f, recW.toFloat())
-                        val drawB = bmpBottom.coerceIn(0f, recH.toFloat())
-                        if (drawR > drawL && drawB > drawT) {
-                            nativeCanvas.drawRect(drawL, drawT, drawR, drawB, gpuHolder.localPaint)
+                        // Overlay pixel-aligned sharp viewfinder wherever the surface intersects the 4:3 frame
+                        if (hasViewfinderOverlap || ambientRect == null) {
+                            val drawOrigin = if (hasViewfinderOverlap) vfOrigin else bgOrigin
+                            val drawSize = if (hasViewfinderOverlap) vfSize else bgSize
+                            val vfL = drawOrigin.x - selfRootOrigin.x + padPx.toFloat()
+                            val vfT = drawOrigin.y - selfRootOrigin.y + padPx.toFloat()
+                            val vfR = vfL + drawSize.width
+                            val vfB = vfT + drawSize.height
+                            m.reset()
+                            m.setScale(drawSize.width / bmp.width.toFloat(), drawSize.height / bmp.height.toFloat())
+                            m.postTranslate(vfL, vfT)
+                            bmpShader.setLocalMatrix(m)
+                            gpuHolder.localPaint.shader = bmpShader
+                            val drawL = vfL.coerceIn(0f, recW.toFloat())
+                            val drawT = vfT.coerceIn(0f, recH.toFloat())
+                            val drawR = vfR.coerceIn(0f, recW.toFloat())
+                            val drawB = vfB.coerceIn(0f, recH.toFloat())
+                            if (drawR > drawL && drawB > drawT) {
+                                nativeCanvas.drawRect(drawL, drawT, drawR, drawB, gpuHolder.localPaint)
+                            }
                         }
                     }
                     translate(-padPx.toFloat(), -padPx.toFloat()) {
                         drawLayer(backdropLayer)
                     }
 
-                    // Balanced smoked optical crystal tint so text & icons stay crisp even in bright sunlight
+                    // Airy yet high-contrast Apple smoked crystal tint matching top & bottom Liquid Glass chrome
                     val crystalTintAlpha = if (isAmbient) {
-                        (tintAlpha + 0.14f).coerceIn(0.28f, 0.44f)
+                        (tintAlpha + 0.10f).coerceIn(0.26f, 0.38f)
                     } else {
-                        (tintAlpha + 0.14f).coerceIn(0.30f, 0.46f)
+                        (tintAlpha + 0.12f).coerceIn(0.28f, 0.42f)
                     }
                     drawRect(color = tintColor.copy(alpha = crystalTintAlpha * clampedVis))
                     // Subtle glossy glass meniscus sheen
@@ -1080,7 +1088,7 @@ internal fun Modifier.liquidGlassPanel(
                             0.00f to Color.White.copy(alpha = 0.08f * clampedVis),
                             0.28f to Color.White.copy(alpha = 0.02f * clampedVis),
                             0.72f to Color.Transparent,
-                            1.00f to Color.Black.copy(alpha = 0.10f * clampedVis)
+                            1.00f to Color.Black.copy(alpha = 0.09f * clampedVis)
                         )
                     )
                     drawIos26SpecularRim(
@@ -1111,12 +1119,12 @@ internal fun Modifier.liquidGlassPanel(
                             alpha = clampedVis
                         )
                     }
-                    drawRect(color = tintColor.copy(alpha = (if (isAmbient) 0.38f else (tintAlpha + 0.14f).coerceIn(0.32f, 0.46f)) * clampedVis))
+                    drawRect(color = tintColor.copy(alpha = (if (isAmbient) 0.34f else (tintAlpha + 0.12f).coerceIn(0.28f, 0.42f)) * clampedVis))
                     drawRect(
                         brush = Brush.verticalGradient(
                             0.0f to Color.White.copy(alpha = 0.08f * clampedVis),
                             0.4f to Color.Transparent,
-                            1.0f to Color.Black.copy(alpha = 0.10f * clampedVis)
+                            1.0f to Color.Black.copy(alpha = 0.09f * clampedVis)
                         )
                     )
                     drawFallbackSpecularRim(outline, clampedVis, selected = false, pressProgress = 0f)
@@ -1176,8 +1184,8 @@ internal fun Modifier.liquidGlassWell(
     translucent: Boolean = true
 ): Modifier {
     val clampedVis = visibility.coerceIn(0f, 1f)
-    val topAlpha = if (translucent) 0.42f else 0.72f
-    val bottomAlpha = if (translucent) 0.34f else 0.66f
+    val topAlpha = if (translucent) 0.28f else 0.70f
+    val bottomAlpha = if (translucent) 0.22f else 0.64f
     return this
         .clip(shape)
         .drawBehind {
@@ -1345,6 +1353,13 @@ internal fun Modifier.liquidGlassButton(
             if (bmp != null && resolvedRect != null) {
                 val (bgOrigin, bgSize, isAmbient) = resolvedRect
                 val ambientRect = liveBackdrop.ambientDrawRect()
+                val vfOrigin = liveBackdrop.rootOrigin
+                val vfSize = liveBackdrop.rootSize
+                val hasViewfinderOverlap = vfSize.width > 1f && vfSize.height > 1f &&
+                    selfRootOrigin.x < vfOrigin.x + vfSize.width &&
+                    selfRootOrigin.x + size.width > vfOrigin.x &&
+                    selfRootOrigin.y < vfOrigin.y + vfSize.height &&
+                    selfRootOrigin.y + size.height > vfOrigin.y
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
                     val effBlurPx = if (isAmbient) {
                         (if (selected) 8.dp else 7.dp).toPx()
@@ -1358,11 +1373,6 @@ internal fun Modifier.liquidGlassButton(
                     // Refined optical bevel so wide pills (Pick Color / telemetry) stay sharp and undistorted
                     val refractHeightPx = minOf(10.dp.toPx(), minDim * 0.28f)
                     val refractAmountPx = minOf(14.dp.toPx(), minDim * 0.34f)
-
-                    val bmpLeft = bgOrigin.x - selfRootOrigin.x + padPx.toFloat()
-                    val bmpTop = bgOrigin.y - selfRootOrigin.y + padPx.toFloat()
-                    val bmpRight = bmpLeft + bgSize.width
-                    val bmpBottom = bmpTop + bgSize.height
 
                     val bmpShader = gpuHolder.obtainLocalBitmapShader(bmp)
                     val m = gpuHolder.localMatrix
@@ -1384,7 +1394,7 @@ internal fun Modifier.liquidGlassButton(
                     )
                     backdropLayer.record(size = IntSize(recW, recH)) {
                         val nativeCanvas = drawContext.canvas.nativeCanvas
-                        if (ambientRect != null && !isAmbient) {
+                        if (ambientRect != null) {
                             val (ambOrigin, ambSize) = ambientRect
                             val ambL = ambOrigin.x - selfRootOrigin.x + padPx.toFloat()
                             val ambT = ambOrigin.y - selfRootOrigin.y + padPx.toFloat()
@@ -1394,21 +1404,28 @@ internal fun Modifier.liquidGlassButton(
                             bmpShader.setLocalMatrix(m)
                             gpuHolder.localPaint.shader = bmpShader
                             nativeCanvas.drawRect(0f, 0f, recW.toFloat(), recH.toFloat(), gpuHolder.localPaint)
-                            nativeCanvas.drawColor(0x5206080F)
                         } else {
                             nativeCanvas.drawColor(0xFF0A0D14.toInt())
                         }
-                        m.reset()
-                        m.setScale(bgSize.width / bmp.width.toFloat(), bgSize.height / bmp.height.toFloat())
-                        m.postTranslate(bmpLeft, bmpTop)
-                        bmpShader.setLocalMatrix(m)
-                        gpuHolder.localPaint.shader = bmpShader
-                        val drawL = bmpLeft.coerceIn(0f, recW.toFloat())
-                        val drawT = bmpTop.coerceIn(0f, recH.toFloat())
-                        val drawR = bmpRight.coerceIn(0f, recW.toFloat())
-                        val drawB = bmpBottom.coerceIn(0f, recH.toFloat())
-                        if (drawR > drawL && drawB > drawT) {
-                            nativeCanvas.drawRect(drawL, drawT, drawR, drawB, gpuHolder.localPaint)
+                        if (hasViewfinderOverlap || ambientRect == null) {
+                            val drawOrigin = if (hasViewfinderOverlap) vfOrigin else bgOrigin
+                            val drawSize = if (hasViewfinderOverlap) vfSize else bgSize
+                            val vfL = drawOrigin.x - selfRootOrigin.x + padPx.toFloat()
+                            val vfT = drawOrigin.y - selfRootOrigin.y + padPx.toFloat()
+                            val vfR = vfL + drawSize.width
+                            val vfB = vfT + drawSize.height
+                            m.reset()
+                            m.setScale(drawSize.width / bmp.width.toFloat(), drawSize.height / bmp.height.toFloat())
+                            m.postTranslate(vfL, vfT)
+                            bmpShader.setLocalMatrix(m)
+                            gpuHolder.localPaint.shader = bmpShader
+                            val drawL = vfL.coerceIn(0f, recW.toFloat())
+                            val drawT = vfT.coerceIn(0f, recH.toFloat())
+                            val drawR = vfR.coerceIn(0f, recW.toFloat())
+                            val drawB = vfB.coerceIn(0f, recH.toFloat())
+                            if (drawR > drawL && drawB > drawT) {
+                                nativeCanvas.drawRect(drawL, drawT, drawR, drawB, gpuHolder.localPaint)
+                            }
                         }
                     }
                     translate(-padPx.toFloat(), -padPx.toFloat()) {
@@ -1416,18 +1433,18 @@ internal fun Modifier.liquidGlassButton(
                     }
 
                     if (isDestructiveAccent) {
-                        drawRect(color = Color(0xFF280B10).copy(alpha = 0.44f * clampedVis))
+                        drawRect(color = Color(0xFF280B10).copy(alpha = 0.42f * clampedVis))
                         drawRect(color = accentColor.copy(alpha = 0.34f * clampedVis))
                     } else if (selected) {
                         // Crisp smoked crystal backing + delicate Apple sky glow so white text stays legible in direct sunlight
-                        drawRect(color = Color(0xFF0D1420).copy(alpha = 0.44f * clampedVis))
+                        drawRect(color = Color(0xFF0D1420).copy(alpha = 0.38f * clampedVis))
                         drawRect(color = LiquidGlassTokens.AccentCrystal.copy(alpha = 0.18f * clampedVis))
                     } else {
                         // Balanced smoked optical crystal tint so icons/text never vanish on white clothes or bright sky
                         val clearAlpha = if (isAmbient) {
-                            (tintAlpha + 0.14f).coerceIn(0.28f, 0.42f)
+                            (tintAlpha + 0.10f).coerceIn(0.24f, 0.38f)
                         } else {
-                            (tintAlpha + 0.16f).coerceIn(0.30f, 0.44f)
+                            (tintAlpha + 0.14f).coerceIn(0.28f, 0.42f)
                         }
                         drawRect(color = tintColor.copy(alpha = clearAlpha * clampedVis))
                     }
@@ -1437,7 +1454,7 @@ internal fun Modifier.liquidGlassButton(
                         brush = Brush.verticalGradient(
                             0.00f to Color.White.copy(alpha = (if (selected) 0.18f else 0.11f) * clampedVis),
                             0.35f to Color.Transparent,
-                            1.00f to Color.Black.copy(alpha = 0.12f * clampedVis)
+                            1.00f to Color.Black.copy(alpha = 0.10f * clampedVis)
                         )
                     )
                 } else {

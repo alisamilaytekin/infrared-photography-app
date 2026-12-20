@@ -68,7 +68,8 @@ import kotlin.math.sin
 internal fun LiveHistogramOverlay(
     data: ProHistogramData,
     mode: HistogramDisplayMode = HistogramDisplayMode.RGB_NORMAL,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier,
+    onClose: (() -> Unit)? = null
 ) {
     val isExpanded = mode == HistogramDisplayMode.RGB_EXPANDED || mode == HistogramDisplayMode.SPECTRUM_EXPANDED
     val isSpectrum = mode == HistogramDisplayMode.SPECTRUM_NORMAL || mode == HistogramDisplayMode.SPECTRUM_EXPANDED
@@ -80,7 +81,7 @@ internal fun LiveHistogramOverlay(
     val targetWidth by animateDpAsState(
         targetValue = when (mode) {
             HistogramDisplayMode.RGB_NORMAL, HistogramDisplayMode.SPECTRUM_NORMAL -> 114.dp
-            HistogramDisplayMode.RGB_EXPANDED, HistogramDisplayMode.SPECTRUM_EXPANDED -> 168.dp
+            HistogramDisplayMode.RGB_EXPANDED, HistogramDisplayMode.SPECTRUM_EXPANDED -> 174.dp
             HistogramDisplayMode.ICON -> 36.dp
         },
         animationSpec = tween(180),
@@ -120,8 +121,10 @@ internal fun LiveHistogramOverlay(
             .liquidGlassPanel(
                 cornerRadius = 14.dp,
                 tintColor = Color(0xFF090C12),
-                tintAlpha = 0.68f,
-                elevated = true
+                tintAlpha = 0.34f,
+                elevated = true,
+                blurRadius = 3.dp,
+                refractStrength = 10.dp
             )
             .then(
                 if (data.highlightClip || data.shadowClip) {
@@ -176,20 +179,37 @@ internal fun LiveHistogramOverlay(
                         ) {
                             Text(
                                 text = "λ 360–700nm",
-                                color = Color.White.copy(alpha = 0.72f),
+                                color = Color.White.copy(alpha = 0.78f),
                                 fontSize = 7.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 style = microStyle,
                                 maxLines = 1
                             )
-                            Text(
-                                text = "Peak ${data.peakWavelengthNm}nm",
-                                color = peakColor,
-                                fontSize = 7.5.sp,
-                                fontWeight = FontWeight.Bold,
-                                style = microStyle,
-                                maxLines = 1
-                            )
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
+                                Text(
+                                    text = "${data.peakWavelengthNm}nm",
+                                    color = peakColor,
+                                    fontSize = 7.5.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    style = microStyle,
+                                    maxLines = 1
+                                )
+                                if (onClose != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(14.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.16f))
+                                            .clickable(onClick = onClose),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        LrCloseXIcon(tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(7.dp))
+                                    }
+                                }
+                            }
                         }
                     } else {
                         Row(
@@ -199,16 +219,31 @@ internal fun LiveHistogramOverlay(
                         ) {
                             Text(
                                 text = "RGB · Luma",
-                                color = Color.White.copy(alpha = 0.75f),
+                                color = Color.White.copy(alpha = 0.80f),
                                 fontSize = 7.5.sp,
                                 fontWeight = FontWeight.SemiBold,
                                 style = microStyle,
                                 maxLines = 1
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                            ) {
                                 Text("R", color = Color(0xFFFF5A4F), fontSize = 7.5.sp, fontWeight = FontWeight.Bold, style = microStyle)
                                 Text("G", color = Color(0xFF30D158), fontSize = 7.5.sp, fontWeight = FontWeight.Bold, style = microStyle)
                                 Text("B", color = Color(0xFF38BDF8), fontSize = 7.5.sp, fontWeight = FontWeight.Bold, style = microStyle)
+                                if (onClose != null) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(14.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.White.copy(alpha = 0.16f))
+                                            .clickable(onClick = onClose),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        LrCloseXIcon(tint = Color.White.copy(alpha = 0.92f), modifier = Modifier.size(7.dp))
+                                    }
+                                }
                             }
                         }
                     }

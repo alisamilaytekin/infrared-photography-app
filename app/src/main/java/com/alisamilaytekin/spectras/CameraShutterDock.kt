@@ -648,8 +648,8 @@ internal fun CameraSessionState.CameraShutterSideRail(strings: CameraUiStrings) 
                 CameraShutterButton()
                 if (showShutterAdjustButtons) {
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        CameraUndoButton()
-                        CameraResetButton(strings)
+                        if (cameraCanUndo) CameraUndoButton()
+                        if (cameraCanResetNow) CameraResetButton(strings)
                     }
                 }
                 CameraGalleryButton(strings)
@@ -768,6 +768,7 @@ internal fun CameraSessionState.CameraShutterBottomDock(strings: CameraUiStrings
             }
 
             // %100 LIQUID GLASS DEKLANŞÖR SATIRI: Sol [ (🖼 Galeri) · (↶ Geri Al) ] · Orta (( ● Deklanşör )) · Sağ [ (↺ Sıfırla) · (🔄 Kamera) ]
+            val allowAdjustNow = !isRecordingVideo && !isFinalizingVideo
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -786,7 +787,7 @@ internal fun CameraSessionState.CameraShutterBottomDock(strings: CameraUiStrings
                     Spacer(modifier = Modifier.weight(1f))
 
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = showShutterAdjustButtons,
+                        visible = allowAdjustNow && cameraCanUndo,
                         enter = fadeIn(tween(150)),
                         exit = fadeOut(tween(120))
                     ) {
@@ -803,7 +804,7 @@ internal fun CameraSessionState.CameraShutterBottomDock(strings: CameraUiStrings
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     androidx.compose.animation.AnimatedVisibility(
-                        visible = showShutterAdjustButtons,
+                        visible = allowAdjustNow && cameraCanResetNow,
                         enter = fadeIn(tween(150)),
                         exit = fadeOut(tween(120))
                     ) {

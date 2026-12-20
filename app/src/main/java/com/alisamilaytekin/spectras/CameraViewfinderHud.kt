@@ -1188,34 +1188,24 @@ internal fun CameraSessionState.CameraViewfinderArea(
                     }
 
                     if (showLiveHistogramNow) {
-                        Column(
-                            horizontalAlignment = Alignment.End,
-                            verticalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            LiveHistogramOverlay(
-                                data = liveHistogram,
-                                mode = histogramDisplayMode,
-                                modifier = Modifier.combinedClickable(
-                                    enabled = cameraReady,
-                                    onClick = {
-                                        val nextMode = histogramDisplayMode.next()
-                                        histogramDisplayMode = nextMode
-                                        sharedPrefs.edit { putString("histogram_display_mode", nextMode.prefKey) }
-                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                    },
-                                    onLongClick = {
-                                        showCameraHistogram = false
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    }
-                                )
+                        LiveHistogramOverlay(
+                            data = liveHistogram,
+                            mode = histogramDisplayMode,
+                            onClose = { showCameraHistogram = false },
+                            modifier = Modifier.combinedClickable(
+                                enabled = cameraReady,
+                                onClick = {
+                                    val nextMode = histogramDisplayMode.next()
+                                    histogramDisplayMode = nextMode
+                                    sharedPrefs.edit { putString("histogram_display_mode", nextMode.prefKey) }
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                },
+                                onLongClick = {
+                                    showCameraHistogram = false
+                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                }
                             )
-                            LiquidGlassIconButton(
-                                onClick = { showCameraHistogram = false },
-                                size = 24.dp
-                            ) {
-                                LrCloseXIcon(tint = LiquidGlassTokens.TextPrimary, modifier = Modifier.size(10.dp))
-                            }
-                        }
+                        )
                     }
                 }
             }

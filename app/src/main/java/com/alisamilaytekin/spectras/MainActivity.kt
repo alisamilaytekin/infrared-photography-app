@@ -47,6 +47,7 @@ import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import androidx.core.content.getSystemService
 import androidx.core.graphics.get
+import androidx.core.view.WindowInsetsControllerCompat
 import kotlinx.coroutines.launch
 import java.util.Locale
 import kotlin.math.abs
@@ -196,9 +197,17 @@ class MainActivity : ComponentActivity() {
         InAppReviewHelper.maybePromptPendingReview(this)
     }
 
+    private fun enforceLightSystemBarIcons() {
+        WindowInsetsControllerCompat(window, window.decorView).apply {
+            isAppearanceLightStatusBars = false
+            isAppearanceLightNavigationBars = false
+        }
+    }
+
     override fun onWindowFocusChanged(hasFocus: Boolean) {
         super.onWindowFocusChanged(hasFocus)
         if (hasFocus) {
+            enforceLightSystemBarIcons()
             displayCapabilities = DisplayRefreshRateController.applyToActivity(this, highRefreshRateEnabled)
         }
     }
@@ -212,6 +221,7 @@ class MainActivity : ComponentActivity() {
             statusBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT),
             navigationBarStyle = SystemBarStyle.dark(AndroidColor.TRANSPARENT)
         )
+        enforceLightSystemBarIcons()
         extractImageUriFromIntent(intent)?.let { uri ->
             incomingEditUri = uri
             incomingEditNonce++

@@ -46,8 +46,12 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
@@ -153,12 +157,12 @@ internal fun LightroomStudioBottomSheet(
     onMaskPreviewChange: (Boolean) -> Unit,
     onDraggingChange: (Boolean) -> Unit,
     onStatusMessage: (String) -> Unit,
-    canUndo: Boolean = false,
-    canRedo: Boolean = false,
-    canReset: Boolean = false,
-    onUndo: () -> Unit = {},
-    onRedo: () -> Unit = {},
-    onResetAll: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") canUndo: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") canRedo: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") canReset: Boolean = false,
+    @Suppress("UNUSED_PARAMETER") onUndo: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onRedo: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onResetAll: () -> Unit = {},
     isSidePane: Boolean = false
 ) {
     val context = LocalContext.current
@@ -466,9 +470,28 @@ internal fun LightroomStudioBottomSheet(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(max = 210.dp)
+                                        .heightIn(max = 228.dp)
+                                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                        .drawWithContent {
+                                            drawContent()
+                                            val fadePx = 18.dp.toPx().coerceAtMost(size.height * 0.14f)
+                                            if (fadePx > 1f) {
+                                                drawRect(
+                                                    brush = Brush.verticalGradient(
+                                                        colorStops = arrayOf(
+                                                            0f to Color.Black,
+                                                            ((size.height - fadePx) / size.height).coerceIn(0f, 1f) to Color.Black,
+                                                            1f to Color.Transparent
+                                                        ),
+                                                        startY = 0f,
+                                                        endY = size.height
+                                                    ),
+                                                    blendMode = BlendMode.DstIn
+                                                )
+                                            }
+                                        }
                                         .verticalScroll(rememberScrollState())
-                                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                                        .padding(start = 14.dp, end = 14.dp, top = 7.dp, bottom = 16.dp),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
                                     Row(
@@ -565,9 +588,28 @@ internal fun LightroomStudioBottomSheet(
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .heightIn(max = 210.dp)
+                                        .heightIn(max = 228.dp)
+                                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                                        .drawWithContent {
+                                            drawContent()
+                                            val fadePx = 18.dp.toPx().coerceAtMost(size.height * 0.14f)
+                                            if (fadePx > 1f) {
+                                                drawRect(
+                                                    brush = Brush.verticalGradient(
+                                                        colorStops = arrayOf(
+                                                            0f to Color.Black,
+                                                            ((size.height - fadePx) / size.height).coerceIn(0f, 1f) to Color.Black,
+                                                            1f to Color.Transparent
+                                                        ),
+                                                        startY = 0f,
+                                                        endY = size.height
+                                                    ),
+                                                    blendMode = BlendMode.DstIn
+                                                )
+                                            }
+                                        }
                                         .verticalScroll(rememberScrollState())
-                                        .padding(horizontal = 14.dp, vertical = 7.dp),
+                                        .padding(start = 14.dp, end = 14.dp, top = 7.dp, bottom = 16.dp),
                                     verticalArrangement = Arrangement.spacedBy(5.dp)
                                 ) {
                                     // Top action row: [B&W] [Grading] [Color Mix]
@@ -610,10 +652,10 @@ internal fun LightroomStudioBottomSheet(
                                         horizontalArrangement = Arrangement.SpaceBetween
                                     ) {
                                         Text(
-                                            text = stringResource(R.string.chip_wb),
-                                            color = LightroomTokens.TextSecondary,
+                                            text = stringResource(R.string.label_wb_short),
+                                            color = Color.White.copy(alpha = 0.88f),
                                             fontSize = 12.sp,
-                                            fontWeight = FontWeight.Medium
+                                            fontWeight = FontWeight.SemiBold
                                         )
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -845,52 +887,19 @@ internal fun LightroomStudioBottomSheet(
         }
         }
 
-        // SABİT ALT GERİ AL / SIFIRLA ŞERİDİ (Ayarlama yapılan tüm Stüdyo sekmelerinde en altta başparmak hizasında sabit!)
-        AnimatedVisibility(
-            visible = sheetRoute != StudioSheetRoute.NONE,
-            enter = expandVertically(
-                expandFrom = Alignment.Bottom,
-                animationSpec = SpectraMotion.panelSizeSpring()
-            ) + fadeIn(tween(SpectraMotion.PanelFadeInMs)),
-            exit = shrinkVertically(
-                shrinkTowards = Alignment.Bottom,
-                animationSpec = SpectraMotion.fastEaseTween(140)
-            ) + fadeOut(tween(SpectraMotion.PanelFadeOutMs))
-        ) {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(0.5.dp)
-                        .background(LightroomTokens.Hairline.copy(alpha = 0.25f * ghostChromeAlpha))
-                )
-                PinnedAdjustActionBar(
-                    canUndo = canUndo,
-                    canRedo = canRedo,
-                    canReset = canReset,
-                    onUndo = onUndo,
-                    onRedo = onRedo,
-                    onReset = onResetAll,
-                    useGlassCapsule = false,
-                    visibility = ghostChromeAlpha
-                )
-            }
-        }
-
-        // PRIMARY BOTTOM ICON BAR (Matches 230423 when closed, 230430 compact blue tile when Edit open!)
+        // PRIMARY BOTTOM NAVIGATION BAR (Unified Liquid Glass — Undo/Redo/Reset live in top bar without duplication)
         if (!isFullFocusedSheet) {
-            val compactPrimaryBar = primaryMode == StudioPrimaryMode.EDIT
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(0.5.dp)
-                    .background(LightroomTokens.Hairline.copy(alpha = 0.12f * ghostChromeAlpha))
+                    .background(LightroomTokens.Hairline.copy(alpha = 0.16f * ghostChromeAlpha))
             )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .alpha(ghostChromeAlpha)
-                    .padding(horizontal = 10.dp, vertical = if (compactPrimaryBar) 5.dp else 7.dp),
+                    .padding(horizontal = 10.dp, vertical = 6.dp),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly
             ) {
@@ -899,9 +908,9 @@ internal fun LightroomStudioBottomSheet(
                 val strEditTab = stringResource(R.string.lr_nav_edit)
                 val strColorSwapTab = stringResource(R.string.mode_color_swap_short)
                 LightroomBottomNavItem(
-                    label = if (compactPrimaryBar) null else strLooksTab,
+                    label = strLooksTab,
                     selected = primaryMode == StudioPrimaryMode.PRESETS,
-                    useBlueTileWhenSelected = compactPrimaryBar,
+                    useBlueTileWhenSelected = true,
                     modifier = Modifier.weight(1f),
                     contentDescription = strLooksTab,
                     icon = { tint -> LrPresetsIcon(tint = tint) },
@@ -914,7 +923,7 @@ internal fun LightroomStudioBottomSheet(
                 )
                 if (!isVideoMedia) {
                     LightroomBottomNavItem(
-                        label = if (compactPrimaryBar) null else strCropTab,
+                        label = strCropTab,
                         selected = false,
                         hasIndicatorDot = cropModified,
                         modifier = Modifier.weight(1f),
@@ -924,7 +933,7 @@ internal fun LightroomStudioBottomSheet(
                     )
                 }
                 LightroomBottomNavItem(
-                    label = if (compactPrimaryBar) null else strEditTab,
+                    label = strEditTab,
                     selected = primaryMode == StudioPrimaryMode.EDIT,
                     hasIndicatorDot = editConfig.isWbModified || editConfig.isExposureModified || editConfig.colorBands.hasBandModification || editConfig.lookGrade.isActive || activeLut != null,
                     useBlueTileWhenSelected = true,
@@ -940,7 +949,7 @@ internal fun LightroomStudioBottomSheet(
                     }
                 )
                 LightroomBottomNavItem(
-                    label = if (compactPrimaryBar) null else strColorSwapTab,
+                    label = strColorSwapTab,
                     selected = false,
                     hasIndicatorDot = editConfig.targetedColor.hasEffect || editConfig.colorBands.colorZones.isModified,
                     modifier = Modifier.weight(1f),

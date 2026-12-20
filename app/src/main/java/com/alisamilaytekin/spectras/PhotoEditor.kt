@@ -1316,10 +1316,20 @@ internal fun PhotoEditorScreen(
         LocalSliderScrubController provides studioScrubController,
         LocalLiveGlassBackdrop provides studioBackdropState
     ) {
-    Column(
+    Box(
         modifier = Modifier
             .fillMaxSize()
             .background(LightroomTokens.CanvasBlack)
+    ) {
+        if (hasMedia && !isVideoMedia) {
+            CameraAmbientBleedLayer(
+                backdropState = studioBackdropState,
+                modifier = Modifier.fillMaxSize()
+            )
+        }
+    Column(
+        modifier = Modifier
+            .fillMaxSize()
             .statusBarsPadding()
             .navigationBarsPadding()
     ) {
@@ -1690,6 +1700,7 @@ internal fun PhotoEditorScreen(
                 }
             }
         }
+    }
     }
 
 

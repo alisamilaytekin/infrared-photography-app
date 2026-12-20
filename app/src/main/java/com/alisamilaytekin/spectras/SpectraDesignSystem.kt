@@ -817,7 +817,7 @@ internal fun LightroomBottomNavItem(
     val interactionSource = rememberLiquidInteractionSource()
     val fg = when {
         selected -> LiquidGlassTokens.TextPrimary
-        else -> LiquidGlassTokens.TextSecondary
+        else -> Color.White.copy(alpha = 0.82f)
     }
     val showGlass = selected && (useBlueTileWhenSelected || label != null)
     val resolvedDesc = contentDescription ?: label
@@ -825,11 +825,11 @@ internal fun LightroomBottomNavItem(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .liquidGlassButton(
-                cornerRadius = 18.dp,
+                cornerRadius = 14.dp,
                 selected = selected,
                 accentColor = LiquidGlassTokens.AccentCrystal,
                 tintColor = Color(0xFF141822),
-                tintAlpha = if (selected) 0.56f else 0f,
+                tintAlpha = if (selected) 0.42f else 0f,
                 visibility = if (showGlass) 1f else 0f,
                 interactionSource = interactionSource
             )
@@ -849,7 +849,7 @@ internal fun LightroomBottomNavItem(
                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                 onClick()
             }
-            .padding(horizontal = 8.dp, vertical = if (label == null) 8.dp else 6.dp),
+            .padding(horizontal = 8.dp, vertical = if (label == null) 7.dp else 5.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {

@@ -455,6 +455,7 @@ internal fun ProGradientSliderRow(
     enabled: Boolean,
     gradient: Brush,
     trailingHeaderContent: (@Composable () -> Unit)? = null,
+    showHeader: Boolean = true,
     onDraggingChange: (Boolean) -> Unit = {},
     @Suppress("UNUSED_PARAMETER") onStepMinus: () -> Unit = {},
     @Suppress("UNUSED_PARAMETER") onStepPlus: () -> Unit = {},
@@ -518,64 +519,66 @@ internal fun ProGradientSliderRow(
         modifier = Modifier.alpha(siblingAlpha),
         verticalArrangement = Arrangement.spacedBy(1.dp)
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Text(
-                text = label,
-                color = if (isDragging) Color.White else Color.White.copy(alpha = 0.94f),
-                fontSize = 11.5.sp,
-                fontWeight = FontWeight.SemiBold,
-                style = TextStyle(shadow = textShadow),
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.weight(1f)
-            )
-
+        if (showHeader) {
             Row(
+                modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+                horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                trailingHeaderContent?.let { content ->
-                    Box(modifier = Modifier.alpha(stepAlpha)) { content() }
-                }
+                Text(
+                    text = label,
+                    color = if (isDragging) Color.White else Color.White.copy(alpha = 0.94f),
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    style = TextStyle(shadow = textShadow),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.weight(1f)
+                )
+
                 Row(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(50))
-                        .background(
-                            if (isDragging) Color.Black.copy(alpha = 0.50f)
-                            else if (isModified) LiquidGlassTokens.AccentCrystalSoft
-                            else Color(0xFF0A0E16).copy(alpha = 0.36f)
-                        )
-                        .border(
-                            width = 0.6.dp,
-                            color = if (isModified && !isDragging) {
-                                LiquidGlassTokens.AccentCrystal.copy(alpha = 0.55f)
-                            } else {
-                                Color.White.copy(alpha = 0.18f)
-                            },
-                            shape = RoundedCornerShape(50)
-                        )
-                        .clickable(enabled = enabled && !isAnotherScrubbing, onClick = onReset)
-                        .padding(horizontal = 8.dp, vertical = 2.dp),
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
-                    Text(
-                        text = valueBadge,
-                        color = if (isDragging || isModified) Color.White else Color.White.copy(alpha = 0.90f),
-                        fontSize = 11.sp,
-                        fontFamily = FontFamily.Monospace,
-                        fontWeight = FontWeight.Bold,
-                        style = TextStyle(shadow = textShadow)
-                    )
-                    if (isModified && !isDragging) {
-                        ResetIcon(
-                            tint = LiquidGlassTokens.AccentCrystal.copy(alpha = 0.92f),
-                            modifier = Modifier.size(10.dp)
+                    trailingHeaderContent?.let { content ->
+                        Box(modifier = Modifier.alpha(stepAlpha)) { content() }
+                    }
+                    Row(
+                        modifier = Modifier
+                            .clip(RoundedCornerShape(50))
+                            .background(
+                                if (isDragging) Color.Black.copy(alpha = 0.50f)
+                                else if (isModified) LiquidGlassTokens.AccentCrystalSoft
+                                else Color(0xFF0A0E16).copy(alpha = 0.36f)
+                            )
+                            .border(
+                                width = 0.6.dp,
+                                color = if (isModified && !isDragging) {
+                                    LiquidGlassTokens.AccentCrystal.copy(alpha = 0.55f)
+                                } else {
+                                    Color.White.copy(alpha = 0.18f)
+                                },
+                                shape = RoundedCornerShape(50)
+                            )
+                            .clickable(enabled = enabled && !isAnotherScrubbing, onClick = onReset)
+                            .padding(horizontal = 8.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
+                        Text(
+                            text = valueBadge,
+                            color = if (isDragging || isModified) Color.White else Color.White.copy(alpha = 0.90f),
+                            fontSize = 11.sp,
+                            fontFamily = FontFamily.Monospace,
+                            fontWeight = FontWeight.Bold,
+                            style = TextStyle(shadow = textShadow)
                         )
+                        if (isModified && !isDragging) {
+                            ResetIcon(
+                                tint = LiquidGlassTokens.AccentCrystal.copy(alpha = 0.92f),
+                                modifier = Modifier.size(10.dp)
+                            )
+                        }
                     }
                 }
             }

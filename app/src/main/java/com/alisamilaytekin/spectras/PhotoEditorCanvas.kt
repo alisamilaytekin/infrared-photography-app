@@ -141,7 +141,6 @@ internal fun StudioTopActionBar(
         modifier = Modifier
             .fillMaxWidth()
             .height(52.dp)
-            .background(LiquidGlassTokens.ObsidianVoid)
             .padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween
@@ -155,7 +154,7 @@ internal fun StudioTopActionBar(
             LrBackIcon(tint = LiquidGlassTokens.TextPrimary, modifier = Modifier.size(19.dp))
         }
 
-        // Sağ: Liquid Glass aksiyon kapsülleri (Geri Al · İleri Al · Karşılaştır · Paylaş · Kaydet · ⋮)
+        // Sağ: Liquid Glass aksiyon kapsülleri (Geri Al · İleri Al · [Sıfırla] · Karşılaştır · Paylaş · Kaydet · ⋮)
         Row(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(5.dp)
@@ -186,6 +185,18 @@ internal fun StudioTopActionBar(
                         tint = if (topCanRedo) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextMuted,
                         modifier = Modifier.size(18.dp)
                     )
+                }
+                if (canResetStudio) {
+                    LiquidGlassIconButton(
+                        onClick = onResetAll,
+                        size = 36.dp,
+                        contentDescription = stringResource(R.string.action_reset)
+                    ) {
+                        ResetIcon(
+                            tint = Color(0xFFFF7A80),
+                            modifier = Modifier.size(16.dp)
+                        )
+                    }
                 }
                 // Basılı tutarak Önce/Sonra karşılaştırma
                 Box(
@@ -498,8 +509,7 @@ internal fun StudioCanvasArea(
         Box(
             modifier = Modifier
                 .weight(1f)
-                .fillMaxWidth()
-                .background(LightroomTokens.CanvasBlack),
+                .fillMaxWidth(),
             contentAlignment = Alignment.Center
         ) {
             if (!hasMedia && !isLoadingPhoto) {

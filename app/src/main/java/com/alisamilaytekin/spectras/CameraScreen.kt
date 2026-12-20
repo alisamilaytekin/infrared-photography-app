@@ -832,12 +832,23 @@ fun CameraScreen(
             meteringMode,
             exposureBoxNorm,
             exposureBoxSizeNorm,
+            showBottomToolsDeck,
+            isDeckCollapsed,
+            activeTab,
+            isColorSubPanelOpen,
+            colorPanelMode,
             surfaceGeneration
         ) {
             val pollMs = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU) 750L else 450L
             while (cameraReady && !isStudioMode) {
+                val colorMixerHistogramVisible = showBottomToolsDeck && !isDeckCollapsed && (
+                    (experienceMode == ExperienceMode.PRO && activeTab == ControlTab.RENK && isColorSubPanelOpen &&
+                        (colorPanelMode == ColorPanelMode.BANTLAR || colorPanelMode == ColorPanelMode.PIPET)) ||
+                        experienceMode == ExperienceMode.COLOR_SWAP
+                    )
                 val needTelemetryReadback =
                     (showCameraHistogram && histogramDisplayMode != HistogramDisplayMode.ICON) ||
+                        colorMixerHistogramVisible ||
                         (experienceMode == ExperienceMode.PRO && (showZebra || meteringMode == ExposureMeteringMode.BOX_SPOT))
                 if (needTelemetryReadback && !holder.isTakingPhoto && !isAnySliderDragging) {
                     measureAndApplyExposureMetering(applyEvAdjust = false)
@@ -1340,7 +1351,7 @@ fun CameraScreen(
  * `drawBehind` for zero per-frame Compose recompositions.
  */
 @Composable
-private fun CameraAmbientBleedLayer(
+internal fun CameraAmbientBleedLayer(
     backdropState: LiveGlassBackdropState,
     modifier: Modifier = Modifier
 ) {

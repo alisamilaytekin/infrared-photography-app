@@ -382,7 +382,7 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                             .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
                             .drawWithContent {
                                 drawContent()
-                                val fadePx = 38.dp.toPx().coerceAtMost(size.width * 0.30f)
+                                val fadePx = 44.dp.toPx().coerceAtMost(size.width * 0.34f)
                                 if (fadePx > 1f) {
                                     drawRect(
                                         brush = Brush.horizontalGradient(
@@ -398,7 +398,7 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                     )
                                 }
                             },
-                        contentPadding = PaddingValues(end = 26.dp),
+                        contentPadding = PaddingValues(end = 28.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -1000,7 +1000,21 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                         selected = activeColorSubSlider,
                                         enabled = cameraReady,
                                         modifier = Modifier.alpha(ghostChromeAlpha),
-                                        onSelect = { activeColorSubSlider = it }
+                                        onSelect = { picked ->
+                                            if (picked == activeColorSubSlider) {
+                                                if (picked == ColorSubSlider.DOYGUNLUK && abs(saturationValue - DEFAULT_SATURATION) > 0.02f) {
+                                                    saturationValue = DEFAULT_SATURATION
+                                                    updatePreviewSettings()
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                } else if (picked == ColorSubSlider.KONTRAST && abs(contrastValue - DEFAULT_CONTRAST) > 0.02f) {
+                                                    contrastValue = DEFAULT_CONTRAST
+                                                    updatePreviewSettings()
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                }
+                                            } else {
+                                                activeColorSubSlider = picked
+                                            }
+                                        }
                                     )
 
                                     if (activeColorSubSlider == ColorSubSlider.DOYGUNLUK) {
@@ -1013,6 +1027,7 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                             snapTolerance = 0.04f,
                                             valueRange = 0.50f..2.00f,
                                             enabled = cameraReady,
+                                            showHeader = false,
                                             gradient = Brush.horizontalGradient(
                                                 colors = listOf(
                                                     Color(0xFF64748B),
@@ -1023,14 +1038,6 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                                 )
                                             ),
                                             onDraggingChange = { isAnySliderDragging = it },
-                                            onStepMinus = {
-                                                saturationValue = (saturationValue - 0.05f).coerceIn(0.50f, 2.00f)
-                                                updatePreviewSettings()
-                                            },
-                                            onStepPlus = {
-                                                saturationValue = (saturationValue + 0.05f).coerceIn(0.50f, 2.00f)
-                                                updatePreviewSettings()
-                                            },
                                             onReset = {
                                                 saturationValue = DEFAULT_SATURATION
                                                 updatePreviewSettings()
@@ -1051,6 +1058,7 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                             snapTolerance = 0.04f,
                                             valueRange = 0.60f..1.80f,
                                             enabled = cameraReady,
+                                            showHeader = false,
                                             gradient = Brush.horizontalGradient(
                                                 colors = listOf(Color(0xFF475569), Color(0xFFCBD5E1), Color.White)
                                             ),
@@ -1375,7 +1383,26 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                         selected = activeBandSubSlider,
                                         enabled = cameraReady,
                                         modifier = Modifier.alpha(ghostChromeAlpha),
-                                        onSelect = { activeBandSubSlider = it }
+                                        onSelect = { picked ->
+                                            if (picked == activeBandSubSlider) {
+                                                when (picked) {
+                                                    PointColorSubSlider.TON -> if (orderedSelected.any { abs(colorBandsConfig.get(it).deltaHue) > 0.5f }) {
+                                                        colorBandsConfig = colorBandsConfig.updateAll(activeBands) { it.copy(deltaHue = 0f) }
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    }
+                                                    PointColorSubSlider.DOYGUNLUK -> if (orderedSelected.any { abs(colorBandsConfig.get(it).deltaSat) > 0.02f }) {
+                                                        colorBandsConfig = colorBandsConfig.updateAll(activeBands) { it.copy(deltaSat = 0f) }
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    }
+                                                    PointColorSubSlider.PARLAKLIK -> if (orderedSelected.any { abs(colorBandsConfig.get(it).deltaLum) > 0.02f }) {
+                                                        colorBandsConfig = colorBandsConfig.updateAll(activeBands) { it.copy(deltaLum = 0f) }
+                                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    }
+                                                }
+                                            } else {
+                                                activeBandSubSlider = picked
+                                            }
+                                        }
                                     )
 
                                     when (activeBandSubSlider) {
@@ -1397,18 +1424,9 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                                 snapTolerance = 5f,
                                                 valueRange = -180f..180f,
                                                 enabled = cameraReady,
+                                                showHeader = false,
                                                 gradient = Brush.horizontalGradient(bandSpectrum),
                                                 onDraggingChange = { isAnySliderDragging = it },
-                                                onStepMinus = {
-                                                    colorBandsConfig = colorBandsConfig.updateAll(activeBands) {
-                                                        it.copy(deltaHue = (it.deltaHue - 10f).coerceIn(-180f, 180f))
-                                                    }
-                                                },
-                                                onStepPlus = {
-                                                    colorBandsConfig = colorBandsConfig.updateAll(activeBands) {
-                                                        it.copy(deltaHue = (it.deltaHue + 10f).coerceIn(-180f, 180f))
-                                                    }
-                                                },
                                                 onReset = {
                                                     colorBandsConfig = colorBandsConfig.updateAll(activeBands) { it.copy(deltaHue = 0f) }
                                                     haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1436,18 +1454,9 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                             snapTolerance = 0.05f,
                                             valueRange = -1.0f..1.0f,
                                             enabled = cameraReady,
+                                            showHeader = false,
                                             gradient = Brush.horizontalGradient(satGradColors),
                                             onDraggingChange = { isAnySliderDragging = it },
-                                            onStepMinus = {
-                                                colorBandsConfig = colorBandsConfig.updateAll(activeBands) {
-                                                    it.copy(deltaSat = (it.deltaSat - 0.05f).coerceIn(-1.0f, 1.0f))
-                                                }
-                                            },
-                                            onStepPlus = {
-                                                colorBandsConfig = colorBandsConfig.updateAll(activeBands) {
-                                                    it.copy(deltaSat = (it.deltaSat + 0.05f).coerceIn(-1.0f, 1.0f))
-                                                }
-                                            },
                                             onReset = {
                                                 colorBandsConfig = colorBandsConfig.updateAll(activeBands) { it.copy(deltaSat = 0f) }
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)
@@ -1474,18 +1483,9 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                             snapTolerance = 0.05f,
                                             valueRange = -1.0f..1.0f,
                                             enabled = cameraReady,
+                                            showHeader = false,
                                             gradient = Brush.horizontalGradient(lumGradColors),
                                             onDraggingChange = { isAnySliderDragging = it },
-                                            onStepMinus = {
-                                                colorBandsConfig = colorBandsConfig.updateAll(activeBands) {
-                                                    it.copy(deltaLum = (it.deltaLum - 0.05f).coerceIn(-1.0f, 1.0f))
-                                                }
-                                            },
-                                            onStepPlus = {
-                                                colorBandsConfig = colorBandsConfig.updateAll(activeBands) {
-                                                    it.copy(deltaLum = (it.deltaLum + 0.05f).coerceIn(-1.0f, 1.0f))
-                                                }
-                                            },
                                             onReset = {
                                                 colorBandsConfig = colorBandsConfig.updateAll(activeBands) { it.copy(deltaLum = 0f) }
                                                 haptic.performHapticFeedback(HapticFeedbackType.LongPress)

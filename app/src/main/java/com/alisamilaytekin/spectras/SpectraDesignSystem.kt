@@ -825,7 +825,7 @@ internal fun LightroomBottomNavItem(
         modifier = modifier
             .minimumInteractiveComponentSize()
             .liquidGlassButton(
-                cornerRadius = 14.dp,
+                cornerRadius = 18.dp,
                 selected = selected,
                 accentColor = LiquidGlassTokens.AccentCrystal,
                 tintColor = Color(0xFF141822),

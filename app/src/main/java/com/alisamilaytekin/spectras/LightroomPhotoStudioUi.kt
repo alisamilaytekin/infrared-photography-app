@@ -189,6 +189,7 @@ internal fun LightroomStudioBottomSheet(
     } else {
         Modifier
             .fillMaxWidth()
+            .padding(start = 10.dp, end = 10.dp, bottom = 6.dp)
             .liquidGlassPanel(
                 cornerRadius = 26.dp,
                 tintColor = Color(0xFF0A0C10),
@@ -197,7 +198,7 @@ internal fun LightroomStudioBottomSheet(
                 elevated = true,
                 blurRadius = 3.5.dp,
                 refractStrength = 14.dp,
-                shape = RoundedCornerShape(topStart = 26.dp, topEnd = 26.dp)
+                shape = RoundedCornerShape(26.dp)
             )
             .animateContentSize(animationSpec = SpectraMotion.panelSizeSpring())
     }
@@ -368,7 +369,27 @@ internal fun LightroomStudioBottomSheet(
                     LazyRow(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(vertical = 8.dp)
+                            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                            .drawWithContent {
+                                drawContent()
+                                val fadePx = 38.dp.toPx().coerceAtMost(size.width * 0.25f)
+                                if (fadePx > 1f) {
+                                    drawRect(
+                                        brush = Brush.horizontalGradient(
+                                            colorStops = arrayOf(
+                                                0f to Color.Black,
+                                                ((size.width - fadePx) / size.width).coerceIn(0f, 1f) to Color.Black,
+                                                1f to Color.Transparent
+                                            ),
+                                            startX = 0f,
+                                            endX = size.width
+                                        ),
+                                        blendMode = BlendMode.DstIn
+                                    )
+                                }
+                            },
+                        contentPadding = PaddingValues(start = 12.dp, end = 28.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -393,17 +414,26 @@ internal fun LightroomStudioBottomSheet(
                                 editConfig.colorBands == preset.colorBands
                             val dotC = Color(preset.accentHex)
                             val presetInteraction = rememberLiquidInteractionSource()
-                            Row(
-                                modifier = Modifier
+                            val chipMod = if (isSel) {
+                                Modifier
                                     .height(32.dp)
                                     .liquidGlassButton(
                                         cornerRadius = 50.dp,
-                                        selected = isSel,
+                                        selected = true,
                                         accentColor = LiquidGlassTokens.AccentCrystal,
                                         tintColor = Color(0xFF141B28),
-                                        tintAlpha = if (isSel) 0.62f else 0.24f,
+                                        tintAlpha = 0.44f,
                                         interactionSource = presetInteraction
                                     )
+                            } else {
+                                Modifier
+                                    .height(32.dp)
+                                    .clip(CircleShape)
+                                    .background(Color.White.copy(alpha = 0.08f))
+                                    .border(0.6.dp, Color.White.copy(alpha = 0.14f), CircleShape)
+                            }
+                            Row(
+                                modifier = chipMod
                                     .clickable(
                                         interactionSource = presetInteraction,
                                         indication = null
@@ -420,9 +450,9 @@ internal fun LightroomStudioBottomSheet(
                                 )
                                 Text(
                                     text = preset.name,
-                                    color = LightroomTokens.TextPrimary,
+                                    color = if (isSel) Color.White else Color.White.copy(alpha = 0.88f),
                                     fontSize = 11.5.sp,
-                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
                                     maxLines = 1
                                 )
                                 if (preset.channelSwap) {

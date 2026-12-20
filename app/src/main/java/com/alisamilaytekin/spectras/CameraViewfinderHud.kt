@@ -86,11 +86,11 @@ import kotlin.math.sin
 internal fun CameraSessionState.CameraTopChromeBar(strings: CameraUiStrings) {
     val haptic = LocalHapticFeedback.current
     with(strings) {
-        // 1) %100 BÜTÜNLEŞİK iOS 26 LIQUID GLASS ÜST ÇUBUK (Canlı Ambient Bleed üstünde gerçek kırılma!)
+        // 1) %100 BÜTÜNLEŞİK iOS 26 LIQUID GLASS ÜST ÇUBUK (Apple 16dp kenar ritmi + Canlı Ambient Bleed)
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(horizontal = 12.dp, vertical = 6.dp),
+                .padding(horizontal = 16.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
@@ -99,7 +99,7 @@ internal fun CameraSessionState.CameraTopChromeBar(strings: CameraUiStrings) {
             Box(
                 modifier = Modifier
                     .height(LiquidGlassSizes.TopBarHeight)
-                    .sizeIn(minWidth = 68.dp)
+                    .sizeIn(minWidth = 72.dp)
                     .liquidGlassButton(
                         cornerRadius = 50.dp,
                         selected = false,
@@ -121,9 +121,9 @@ internal fun CameraSessionState.CameraTopChromeBar(strings: CameraUiStrings) {
                 Text(
                     text = strModeStudio,
                     color = LiquidGlassTokens.TextPrimary,
-                    fontSize = 12.sp,
+                    fontSize = 13.sp,
                     fontWeight = FontWeight.SemiBold,
-                    letterSpacing = 0.2.sp,
+                    letterSpacing = (-0.2).sp,
                     maxLines = 1,
                     softWrap = false
                 )
@@ -787,7 +787,7 @@ internal fun CameraSessionState.CameraViewfinderArea(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            // A) iOS 26 YÜZER HIZLI ÇEKİM ARAÇLARI ÇEKMECESİ (⌃ ile açılır/kapanır — HİÇBİR ÖZELLİK SİLİNMEDİ!)
+            // A) APPLE iOS 26 CONTROL CENTER LIQUID GLASS HIZLI ARAÇLAR IZGARASI (⌃ ile açılır/kapanır)
             AnimatedVisibility(
                 visible = showQuickToolsDrawer,
                 enter = expandVertically(
@@ -799,220 +799,287 @@ internal fun CameraSessionState.CameraViewfinderArea(
                     animationSpec = SpectraMotion.fastEaseTween(140)
                 ) + fadeOut(tween(SpectraMotion.PanelFadeOutMs))
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .liquidGlassPanel(
-                            cornerRadius = 24.dp,
-                            tintColor = Color(0xFF0A0C10),
-                            tintAlpha = 0.18f,
-                            elevated = true,
-                            blurRadius = 3.dp,
-                            refractStrength = 28.dp
-                        )
-                        .horizontalScroll(rememberScrollState())
-                        .padding(horizontal = 6.dp, vertical = 4.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(4.dp)
-                ) {
+                val strHistLabel = stringResource(R.string.lr_menu_histogram)
+                val strShowcaseLabel = stringResource(R.string.cd_color_showcase)
+                val strPresetsLabel = stringResource(R.string.action_presets)
+                val strP0Badge = stringResource(R.string.badge_process_zero)
+                val strGridLabel = stringResource(R.string.settings_grid)
+
+                val quickTiles = buildList<@Composable RowScope.() -> Unit> {
                     if (experienceMode == ExperienceMode.PRO) {
-                        // Auto / Pro geçişi (Pro mod içi tam korundu)
-                        TopBadgeButton(
-                            text = if (isAutoMode) strModeAuto else strModePro,
-                            active = !isAutoMode,
-                            accentColor = LightroomTokens.AccentBlue,
-                            enabled = cameraReady,
-                            onClick = {
-                                if (!isAutoMode) {
-                                    isPickerActive = false
-                                    isColorPipetteActive = false
-                                    isExposureBoxPicking = false
-                                    pendingProAutoSeed = false
-                                    activeLookGrade = LookGradeParams()
-                                    isAutoMode = true
-                                    isDeckCollapsed = true
-                                    isColorSubPanelOpen = false
-                                    showBottomToolsDeck = false
-                                    updatePreviewSettings()
-                                } else {
-                                    isPickerActive = false
-                                    isColorPipetteActive = false
-                                    isExposureBoxPicking = false
-                                    pendingProAutoSeed = false
-                                    kelvinValue = liveAutoKelvin.coerceIn(KELVIN_MIN, KELVIN_MAX)
-                                    tintValue = liveAutoTint.coerceIn(-100f, 100f)
-                                    isAutoMode = false
-                                    updatePreviewSettings()
-                                }
-                            }
-                        )
-
-                        val activeRes = selectedResolution
-                        val resLabel = if (activeRes != null) formatMegapixels(activeRes) else strResFallback
-                        TopBadgeButton(
-                            text = resLabel,
-                            active = false,
-                            accentColor = LightroomTokens.AccentBlue,
-                            enabled = availableResolutions.isNotEmpty(),
-                            onClick = {
-                                showQuickToolsDrawer = false
-                                showResolutionDialog = true
-                            }
-                        )
-
-                        if (supportsRaw) {
-                            TopBadgeButton(
-                                text = strRaw,
-                                active = rawEnabled,
-                                accentColor = LightroomTokens.AccentBlue,
+                        add {
+                            LiquidGlassQuickTile(
+                                label = if (isAutoMode) strModeAuto else strModePro,
+                                valueText = if (isAutoMode) strModeAuto else strModePro,
+                                active = !isAutoMode,
                                 enabled = cameraReady,
+                                modifier = Modifier.weight(1f),
                                 onClick = {
-                                    rawEnabled = !rawEnabled
-                                    holder.rawCaptureEnabled = rawEnabled
-                                    showStatus(if (rawEnabled) strRawOn else strRawOff)
-                                    cameraHandler.post { closeCameraInternal(releaseReader = true) }
-                                    surfaceGeneration += 1
+                                    if (!isAutoMode) {
+                                        isPickerActive = false
+                                        isColorPipetteActive = false
+                                        isExposureBoxPicking = false
+                                        pendingProAutoSeed = false
+                                        activeLookGrade = LookGradeParams()
+                                        isAutoMode = true
+                                        isDeckCollapsed = true
+                                        isColorSubPanelOpen = false
+                                        showBottomToolsDeck = false
+                                        updatePreviewSettings()
+                                    } else {
+                                        isPickerActive = false
+                                        isColorPipetteActive = false
+                                        isExposureBoxPicking = false
+                                        pendingProAutoSeed = false
+                                        kelvinValue = liveAutoKelvin.coerceIn(KELVIN_MIN, KELVIN_MAX)
+                                        tintValue = liveAutoTint.coerceIn(-100f, 100f)
+                                        isAutoMode = false
+                                        updatePreviewSettings()
+                                    }
                                 }
-                            )
-                        }
-
-                        TopBadgeButton(
-                            text = stringResource(R.string.badge_process_zero),
-                            active = processZeroEnabled,
-                            accentColor = LightroomTokens.AccentBlue,
-                            enabled = cameraReady,
-                            onClick = {
-                                processZeroEnabled = !processZeroEnabled
-                                sharedPrefs.edit { putBoolean("process_zero_enabled", processZeroEnabled) }
-                                updatePreviewSettings()
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                showStatus(
-                                    resources.getString(
-                                        if (processZeroEnabled) R.string.status_process_zero_on
-                                        else R.string.status_process_zero_off
-                                    )
+                            ) { tint ->
+                                Text(
+                                    text = if (isAutoMode) "A" else "M",
+                                    color = tint,
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
                                 )
                             }
-                        )
+                        }
+
+                        add {
+                            val activeRes = selectedResolution
+                            val resLabel = if (activeRes != null) formatMegapixels(activeRes) else strResFallback
+                            LiquidGlassQuickTile(
+                                label = strResFallback,
+                                valueText = resLabel,
+                                active = false,
+                                enabled = availableResolutions.isNotEmpty(),
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    showQuickToolsDrawer = false
+                                    showResolutionDialog = true
+                                }
+                            ) { tint ->
+                                Text(
+                                    text = "MP",
+                                    color = tint,
+                                    fontSize = 12.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
+
+                        if (supportsRaw) {
+                            add {
+                                LiquidGlassQuickTile(
+                                    label = strRaw,
+                                    valueText = strRaw,
+                                    active = rawEnabled,
+                                    enabled = cameraReady,
+                                    modifier = Modifier.weight(1f),
+                                    onClick = {
+                                        rawEnabled = !rawEnabled
+                                        holder.rawCaptureEnabled = rawEnabled
+                                        showStatus(if (rawEnabled) strRawOn else strRawOff)
+                                        cameraHandler.post { closeCameraInternal(releaseReader = true) }
+                                        surfaceGeneration += 1
+                                    }
+                                ) { tint ->
+                                    Text(
+                                        text = "DNG",
+                                        color = tint,
+                                        fontSize = 11.5.sp,
+                                        fontWeight = FontWeight.Bold,
+                                        fontFamily = FontFamily.Monospace
+                                    )
+                                }
+                            }
+                        }
+
+                        add {
+                            LiquidGlassQuickTile(
+                                label = strP0Badge,
+                                valueText = strP0Badge,
+                                active = processZeroEnabled,
+                                enabled = cameraReady,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    processZeroEnabled = !processZeroEnabled
+                                    sharedPrefs.edit { putBoolean("process_zero_enabled", processZeroEnabled) }
+                                    updatePreviewSettings()
+                                    haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                    showStatus(
+                                        resources.getString(
+                                            if (processZeroEnabled) R.string.status_process_zero_on
+                                            else R.string.status_process_zero_off
+                                        )
+                                    )
+                                }
+                            ) { tint ->
+                                Text(
+                                    text = "P0",
+                                    color = tint,
+                                    fontSize = 13.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                        }
                     }
 
                     // Zamanlayıcı (tüm modlarda)
-                    TopIconButton(
-                        active = timerSeconds > 0,
-                        accentColor = LightroomTokens.AccentBlue,
-                        contentDesc = strTimerCd,
-                        onClick = {
-                            timerSeconds = when (timerSeconds) {
-                                0 -> 3
-                                3 -> 10
-                                else -> 0
+                    add {
+                        LiquidGlassQuickTile(
+                            label = strTimerCd,
+                            valueText = if (timerSeconds > 0) "${timerSeconds}s" else null,
+                            active = timerSeconds > 0,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                timerSeconds = when (timerSeconds) {
+                                    0 -> 3
+                                    3 -> 10
+                                    else -> 0
+                                }
+                                val lbl = when (timerSeconds) {
+                                    3 -> strTimer3s
+                                    10 -> strTimer10s
+                                    else -> strTimerOff
+                                }
+                                showStatus(resources.getString(R.string.status_timer_set, lbl))
                             }
-                            val lbl = when (timerSeconds) {
-                                3 -> strTimer3s
-                                10 -> strTimer10s
-                                else -> strTimerOff
-                            }
-                            showStatus(resources.getString(R.string.status_timer_set, lbl))
-                        }
-                    ) { tint ->
-                        if (timerSeconds > 0) {
-                            Text(
-                                text = "${timerSeconds}s",
-                                color = tint,
-                                fontSize = 10.5.sp,
-                                fontWeight = FontWeight.SemiBold,
-                                fontFamily = FontFamily.Monospace
-                            )
-                        } else {
-                            TimerIcon(tint = tint, modifier = Modifier.size(15.dp))
+                        ) { tint ->
+                            TimerIcon(tint = tint, modifier = Modifier.size(16.dp))
                         }
                     }
 
                     // Izgara (tüm modlarda)
-                    TopIconButton(
-                        active = gridGuideMode != GridGuideMode.OFF,
-                        accentColor = LightroomTokens.AccentBlue,
-                        contentDesc = strGridCd,
-                        onClick = {
-                            val next = gridGuideMode.next()
-                            gridGuideMode = next
-                            sharedPrefs.edit { putString("grid_guide_mode", next.prefKey) }
-                            showStatus("${resources.getString(R.string.settings_grid)}: ${next.badgeLabel}")
+                    add {
+                        LiquidGlassQuickTile(
+                            label = strGridLabel,
+                            valueText = if (gridGuideMode != GridGuideMode.OFF) gridGuideMode.badgeLabel else null,
+                            active = gridGuideMode != GridGuideMode.OFF,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                val next = gridGuideMode.next()
+                                gridGuideMode = next
+                                sharedPrefs.edit { putString("grid_guide_mode", next.prefKey) }
+                                showStatus("${resources.getString(R.string.settings_grid)}: ${next.badgeLabel}")
+                            }
+                        ) { tint ->
+                            GridIcon(tint = tint, modifier = Modifier.size(16.dp))
                         }
-                    ) { tint ->
-                        GridIcon(tint = tint, modifier = Modifier.size(15.dp))
                     }
 
                     // Canlı RGB Histogram (tüm modlarda)
-                    TopIconButton(
-                        active = showCameraHistogram,
-                        accentColor = LightroomTokens.AccentBlue,
-                        contentDesc = stringResource(R.string.lr_menu_histogram),
-                        onClick = {
-                            showCameraHistogram = !showCameraHistogram
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                        }
-                    ) { tint ->
-                        Canvas(modifier = Modifier.size(14.dp)) {
-                            val w = size.width
-                            val h = size.height
-                            val barW = w / 5f
-                            val heights = floatArrayOf(0.45f, 0.85f, 0.65f, 1.0f)
-                            heights.forEachIndexed { idx, frac ->
-                                val x = idx * (barW * 1.25f)
-                                val bh = h * frac
-                                drawRoundRect(
-                                    color = tint,
-                                    topLeft = Offset(x, h - bh),
-                                    size = androidx.compose.ui.geometry.Size(barW * 0.9f, bh),
-                                    cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
-                                )
+                    add {
+                        LiquidGlassQuickTile(
+                            label = strHistLabel,
+                            active = showCameraHistogram,
+                            modifier = Modifier.weight(1f),
+                            onClick = {
+                                showCameraHistogram = !showCameraHistogram
+                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        ) { tint ->
+                            Canvas(modifier = Modifier.size(15.dp)) {
+                                val w = size.width
+                                val h = size.height
+                                val barW = w / 5f
+                                val heights = floatArrayOf(0.45f, 0.85f, 0.65f, 1.0f)
+                                heights.forEachIndexed { idx, frac ->
+                                    val x = idx * (barW * 1.25f)
+                                    val bh = h * frac
+                                    drawRoundRect(
+                                        color = tint,
+                                        topLeft = Offset(x, h - bh),
+                                        size = androidx.compose.ui.geometry.Size(barW * 0.9f, bh),
+                                        cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+                                    )
+                                }
                             }
                         }
                     }
 
-                    // Renk Değiştir İnteraktif Demo (Color Swap modunda korundu)
+                    // Renk Değiştir İnteraktif Demo
                     if (experienceMode == ExperienceMode.COLOR_SWAP) {
-                        TopIconButton(
-                            active = showColorSwapShowcase,
-                            accentColor = LightroomTokens.AccentBlue,
-                            contentDesc = stringResource(R.string.cd_color_showcase),
-                            onClick = {
-                                showQuickToolsDrawer = false
-                                showColorSwapShowcase = true
+                        add {
+                            LiquidGlassQuickTile(
+                                label = strShowcaseLabel,
+                                active = showColorSwapShowcase,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    showQuickToolsDrawer = false
+                                    showColorSwapShowcase = true
+                                }
+                            ) { tint ->
+                                SparkleAutoIcon(tint = tint, modifier = Modifier.size(16.dp))
                             }
-                        ) { tint ->
-                            SparkleAutoIcon(tint = tint, modifier = Modifier.size(16.dp))
                         }
                     }
 
-                    // Filtreler & Ön Ayarlar (Pro & Color Swap için 1 dokunuş)
+                    // Filtreler & Ön Ayarlar (Pro & Color Swap)
                     if (experienceMode != ExperienceMode.AESTHETIC) {
-                        TopIconButton(
-                            active = showPresetsListDialog,
-                            accentColor = LightroomTokens.AccentBlue,
-                            contentDesc = stringResource(R.string.action_presets),
-                            onClick = {
-                                showQuickToolsDrawer = false
-                                showPresetsListDialog = true
+                        add {
+                            LiquidGlassQuickTile(
+                                label = strPresetsLabel,
+                                active = showPresetsListDialog,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    showQuickToolsDrawer = false
+                                    showPresetsListDialog = true
+                                }
+                            ) { tint ->
+                                PresetStarIcon(tint = tint, modifier = Modifier.size(16.dp))
                             }
-                        ) { tint ->
-                            PresetStarIcon(tint = tint, modifier = Modifier.size(15.dp))
                         }
                     }
 
-                    // Tüm Ayarları Sıfırla (aktif değişiklik varsa vurgulu)
+                    // Tüm Ayarları Sıfırla (aktif değişiklik varsa)
                     if (!isAutoMode || hasAnyManualChange || (experienceMode == ExperienceMode.COLOR_SWAP && targetedColorConfig.isActive)) {
-                        TopIconButton(
-                            active = hasAnyManualChange,
-                            accentColor = LightroomTokens.AccentBlue,
-                            contentDesc = strResetAllCd,
-                            onClick = {
-                                showQuickToolsDrawer = false
-                                showResetAllDialog = true
+                        add {
+                            LiquidGlassQuickTile(
+                                label = strResetAllCd,
+                                active = hasAnyManualChange,
+                                destructive = true,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    showQuickToolsDrawer = false
+                                    showResetAllDialog = true
+                                }
+                            ) { tint ->
+                                ResetIcon(tint = tint, modifier = Modifier.size(16.dp))
                             }
-                        ) { tint ->
-                            ResetIcon(tint = tint, modifier = Modifier.size(15.dp))
+                        }
+                    }
+                }
+
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .liquidGlassPanel(
+                            cornerRadius = 22.dp,
+                            tintColor = Color(0xFF0B0E16),
+                            tintAlpha = 0.24f,
+                            elevated = true,
+                            blurRadius = 3.5.dp,
+                            refractStrength = 30.dp
+                        )
+                        .padding(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    quickTiles.chunked(3).forEach { rowTiles ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            rowTiles.forEach { tile -> tile() }
+                            repeat(3 - rowTiles.size) {
+                                Spacer(modifier = Modifier.weight(1f))
+                            }
                         }
                     }
                 }

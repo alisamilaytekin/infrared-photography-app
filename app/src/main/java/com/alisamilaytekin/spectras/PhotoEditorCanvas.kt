@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.foundation.gestures.detectTransformGestures
 import androidx.compose.ui.graphics.Color
@@ -273,6 +274,77 @@ internal fun StudioTopActionBar(
                     onDismissRequest = { onShowMoreMenuChange(false) },
                     yOffsetDp = 42.dp
                 ) {
+                    if (hasMedia) {
+                        // Apple iOS 26 Hibrit Popover Üst Satırı: Anlık aç/kapa 3'lü cam karo (Böl · R↔B · Histogram)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(horizontal = 4.dp, vertical = 4.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            LiquidGlassQuickTile(
+                                label = stringResource(R.string.split_wipe_btn),
+                                active = splitWipeActive,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    onShowMoreMenuChange(false)
+                                    onSplitWipeToggle()
+                                }
+                            ) { tint ->
+                                LiquidGlassSplitHandleIcon(
+                                    color = tint,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                            }
+                            LiquidGlassQuickTile(
+                                label = strBadgeSwap,
+                                active = editConfig.channelSwap,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    onShowMoreMenuChange(false)
+                                    onToggleChannelSwap()
+                                }
+                            ) { tint ->
+                                Text(
+                                    text = "R↔B",
+                                    color = tint,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace
+                                )
+                            }
+                            LiquidGlassQuickTile(
+                                label = stringResource(R.string.lr_menu_histogram),
+                                active = showStudioHistogram,
+                                modifier = Modifier.weight(1f),
+                                onClick = {
+                                    onShowMoreMenuChange(false)
+                                    onToggleHistogram()
+                                }
+                            ) { tint ->
+                                Canvas(modifier = Modifier.size(15.dp)) {
+                                    val w = size.width
+                                    val h = size.height
+                                    val barW = w / 5f
+                                    val heights = floatArrayOf(0.45f, 0.85f, 0.65f, 1.0f)
+                                    heights.forEachIndexed { idx, frac ->
+                                        val x = idx * (barW * 1.25f)
+                                        val bh = h * frac
+                                        drawRoundRect(
+                                            color = tint,
+                                            topLeft = Offset(x, h - bh),
+                                            size = androidx.compose.ui.geometry.Size(barW * 0.9f, bh),
+                                            cornerRadius = CornerRadius(1.dp.toPx(), 1.dp.toPx())
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                        LiquidGlassMenuDivider()
+                    }
+
+                    // Grup 1: Medya & Galeri
                     LiquidGlassDropdownItem(
                         text = stringResource(R.string.editor_choose_gallery),
                         onClick = {
@@ -289,14 +361,16 @@ internal fun StudioTopActionBar(
                     )
                     if (hasMedia) {
                         LiquidGlassDropdownItem(
-                            text = stringResource(R.string.split_wipe_btn),
-                            selected = splitWipeActive,
+                            text = stringResource(R.string.editor_open_sys_gallery),
                             onClick = {
                                 onShowMoreMenuChange(false)
-                                onSplitWipeToggle()
+                                onOpenGalleryClick()
                             }
                         )
+
+                        // Grup 2: Dışa Aktarma & Üretim (Fotoğraf modunda)
                         if (!isVideoMedia) {
+                            LiquidGlassMenuDivider()
                             LiquidGlassDropdownItem(
                                 text = stringResource(R.string.export_style_btn),
                                 selected = exportStyle != ExportLayoutStyle.ORIGINAL,
@@ -320,30 +394,10 @@ internal fun StudioTopActionBar(
                                 }
                             )
                         }
-                        LiquidGlassDropdownItem(
-                            text = strBadgeSwap,
-                            selected = editConfig.channelSwap,
-                            onClick = {
-                                onShowMoreMenuChange(false)
-                                onToggleChannelSwap()
-                            }
-                        )
-                        LiquidGlassDropdownItem(
-                            text = stringResource(R.string.lr_menu_histogram),
-                            selected = showStudioHistogram,
-                            onClick = {
-                                onShowMoreMenuChange(false)
-                                onToggleHistogram()
-                            }
-                        )
-                        LiquidGlassDropdownItem(
-                            text = stringResource(R.string.editor_open_sys_gallery),
-                            onClick = {
-                                onShowMoreMenuChange(false)
-                                onOpenGalleryClick()
-                            }
-                        )
+
+                        // Grup 3: Yıkıcı Aksiyon (Sıfırla)
                         if (canResetStudio) {
+                            LiquidGlassMenuDivider()
                             LiquidGlassDropdownItem(
                                 text = stringResource(R.string.action_reset_all),
                                 destructive = true,

@@ -64,8 +64,12 @@ import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.heading
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
@@ -718,6 +722,148 @@ internal fun LiquidGlassDropdownItem(
                 color = LiquidGlassTokens.AccentCrystal
             )
         }
+    }
+}
+
+/**
+ * Apple iOS 26 Inset Grouped Liquid Glass section header (11.5sp SemiBold, subtle uppercase tracking).
+ */
+@Composable
+internal fun LiquidGlassGroupHeader(
+    text: String,
+    modifier: Modifier = Modifier
+) {
+    Text(
+        text = text.uppercase(),
+        color = LiquidGlassTokens.TextSecondary.copy(alpha = 0.80f),
+        fontSize = 11.sp,
+        fontWeight = FontWeight.SemiBold,
+        letterSpacing = 0.55.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+        modifier = modifier
+            .padding(start = 14.dp, end = 14.dp, top = 4.dp, bottom = 4.dp)
+            .semantics { heading() }
+    )
+}
+
+/**
+ * Apple iOS 26 Inset Grouped Liquid Glass container (`18.dp` radius) so related rows live inside
+ * one calm glass surface separated by `0.5.dp` inset hairlines rather than stacked bordered boxes.
+ */
+@Composable
+internal fun LiquidGlassInsetGroup(
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    Column(
+        modifier = modifier
+            .fillMaxWidth()
+            .liquidGlassPanel(
+                cornerRadius = 18.dp,
+                tintColor = Color(0xFF141822),
+                tintAlpha = 0.42f,
+                elevated = false,
+                blurRadius = 3.dp,
+                refractStrength = 20.dp
+            ),
+        content = content
+    )
+}
+
+/**
+ * Apple `0.5.dp` inset row separator aligned to leading content gutter (`16.dp`).
+ */
+@Composable
+internal fun LiquidGlassInsetDivider(
+    modifier: Modifier = Modifier,
+    startIndent: Dp = 16.dp
+) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(start = startIndent)
+            .height(0.5.dp)
+            .background(Color.White.copy(alpha = 0.10f))
+    )
+}
+
+/**
+ * Apple Popover Menu section divider (`0.5.dp` subtle glass hairline).
+ */
+@Composable
+internal fun LiquidGlassMenuDivider(modifier: Modifier = Modifier) {
+    Box(
+        modifier = modifier
+            .fillMaxWidth()
+            .padding(horizontal = 10.dp, vertical = 4.dp)
+            .height(0.5.dp)
+            .background(Color.White.copy(alpha = 0.12f))
+    )
+}
+
+/**
+ * Apple iOS 26 Control Center / Hybrid Popover Quick Toggle Tile in unified Liquid Glass.
+ */
+@Composable
+internal fun LiquidGlassQuickTile(
+    label: String,
+    active: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    valueText: String? = null,
+    enabled: Boolean = true,
+    destructive: Boolean = false,
+    icon: @Composable (Color) -> Unit
+) {
+    val interactionSource = rememberLiquidInteractionSource()
+    val accent = if (destructive) LiquidGlassTokens.DestructiveRuby else LiquidGlassTokens.AccentCrystal
+    val iconColor = when {
+        !enabled -> LiquidGlassTokens.TextMuted
+        destructive -> LiquidGlassTokens.DestructiveRuby
+        active -> LiquidGlassTokens.AccentCrystal
+        else -> LiquidGlassTokens.TextPrimary
+    }
+    Column(
+        modifier = modifier
+            .height(58.dp)
+            .alpha(if (enabled) 1f else 0.42f)
+            .liquidGlassButton(
+                cornerRadius = 14.dp,
+                selected = active,
+                accentColor = accent,
+                tintColor = Color(0xFF121620),
+                tintAlpha = if (active) 0.56f else 0.18f,
+                interactionSource = interactionSource
+            )
+            .semantics(mergeDescendants = true) {
+                role = Role.Button
+                selected = active
+                contentDescription = if (valueText != null) "$label $valueText" else label
+            }
+            .clickable(
+                enabled = enabled,
+                interactionSource = interactionSource,
+                indication = null,
+                role = Role.Button,
+                onClick = onClick
+            )
+            .padding(horizontal = 8.dp, vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp, Alignment.CenterVertically)
+    ) {
+        icon(iconColor)
+        Text(
+            text = valueText ?: label,
+            color = if (active) Color.White else LiquidGlassTokens.TextSecondary,
+            fontSize = 10.sp,
+            fontFamily = if (valueText != null) FontFamily.Monospace else FontFamily.Default,
+            fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
+            letterSpacing = (-0.1).sp,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+            textAlign = TextAlign.Center
+        )
     }
 }
 

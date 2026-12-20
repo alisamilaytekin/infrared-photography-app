@@ -374,7 +374,7 @@ internal fun TabChip(
     onClick: () -> Unit
 ) {
     val interactionSource = rememberLiquidInteractionSource()
-    val contentColor = if (selected) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary
+    val contentColor = if (selected) LiquidGlassTokens.TextPrimary else Color.White.copy(alpha = 0.86f)
 
     Box(
         modifier = modifier
@@ -384,7 +384,7 @@ internal fun TabChip(
                 selected = selected,
                 accentColor = LiquidGlassTokens.AccentCrystal,
                 tintColor = Color(0xFF141822),
-                tintAlpha = if (selected) 0.58f else 0f,
+                tintAlpha = if (selected) 0.54f else 0f,
                 visibility = if (selected) 1f else 0f,
                 interactionSource = interactionSource
             )
@@ -408,28 +408,31 @@ internal fun TabChip(
                     it(if (selected) LiquidGlassTokens.TextPrimary else contentColor)
                 }
             }
-            Text(
-                text = title,
-                color = contentColor,
-                fontSize = 10.sp,
-                lineHeight = 11.sp,
-                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-                textAlign = TextAlign.Center,
-                maxLines = 1,
-                softWrap = false,
-                overflow = TextOverflow.Ellipsis,
-                style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
-            )
-        }
-        if (hasActiveIndicator) {
-            Box(
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(top = 4.dp, end = 5.dp)
-                    .size(4.5.dp)
-                    .clip(CircleShape)
-                    .background(LiquidGlassTokens.IndicatorWarm)
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(3.dp)
+            ) {
+                Text(
+                    text = title,
+                    color = contentColor,
+                    fontSize = 10.sp,
+                    lineHeight = 11.sp,
+                    fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium,
+                    textAlign = TextAlign.Center,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                    style = TextStyle(platformStyle = PlatformTextStyle(includeFontPadding = false))
+                )
+                if (hasActiveIndicator) {
+                    Box(
+                        modifier = Modifier
+                            .size(4.5.dp)
+                            .clip(CircleShape)
+                            .background(LiquidGlassTokens.IndicatorWarm)
+                    )
+                }
+            }
         }
     }
 }
@@ -453,8 +456,8 @@ internal fun ProGradientSliderRow(
     gradient: Brush,
     trailingHeaderContent: (@Composable () -> Unit)? = null,
     onDraggingChange: (Boolean) -> Unit = {},
-    onStepMinus: () -> Unit,
-    onStepPlus: () -> Unit,
+    @Suppress("UNUSED_PARAMETER") onStepMinus: () -> Unit = {},
+    @Suppress("UNUSED_PARAMETER") onStepPlus: () -> Unit = {},
     onReset: () -> Unit,
     onValueChange: (Float) -> Unit
 ) {
@@ -495,9 +498,9 @@ internal fun ProGradientSliderRow(
         label = "proSliderStepAlpha"
     )
     val textShadow = if (isDragging) {
-        Shadow(color = Color.Black.copy(alpha = 0.90f), offset = Offset(0f, 1.5f), blurRadius = 7f)
+        Shadow(color = Color.Black.copy(alpha = 0.92f), offset = Offset(0f, 1.5f), blurRadius = 7f)
     } else {
-        Shadow.None
+        Shadow(color = Color.Black.copy(alpha = 0.65f), offset = Offset(0f, 1f), blurRadius = 4f)
     }
 
     val thumbWidthDp by animateDpAsState(
@@ -520,33 +523,38 @@ internal fun ProGradientSliderRow(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.SpaceBetween
         ) {
+            Text(
+                text = label,
+                color = if (isDragging) Color.White else Color.White.copy(alpha = 0.94f),
+                fontSize = 11.5.sp,
+                fontWeight = FontWeight.SemiBold,
+                style = TextStyle(shadow = textShadow),
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+
             Row(
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
             ) {
-                Text(
-                    text = label,
-                    color = if (isDragging) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
-                    fontSize = 11.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    style = TextStyle(shadow = textShadow),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
+                trailingHeaderContent?.let { content ->
+                    Box(modifier = Modifier.alpha(stepAlpha)) { content() }
+                }
                 Row(
                     modifier = Modifier
                         .clip(RoundedCornerShape(50))
                         .background(
-                            if (isDragging) Color.Black.copy(alpha = 0.42f)
+                            if (isDragging) Color.Black.copy(alpha = 0.50f)
                             else if (isModified) LiquidGlassTokens.AccentCrystalSoft
-                            else Color.White.copy(alpha = 0.08f)
+                            else Color(0xFF0A0E16).copy(alpha = 0.36f)
                         )
                         .border(
                             width = 0.6.dp,
                             color = if (isModified && !isDragging) {
-                                LiquidGlassTokens.AccentCrystal.copy(alpha = 0.50f)
+                                LiquidGlassTokens.AccentCrystal.copy(alpha = 0.55f)
                             } else {
-                                Color.White.copy(alpha = 0.14f)
+                                Color.White.copy(alpha = 0.18f)
                             },
                             shape = RoundedCornerShape(50)
                         )
@@ -557,7 +565,7 @@ internal fun ProGradientSliderRow(
                 ) {
                     Text(
                         text = valueBadge,
-                        color = if (isDragging || isModified) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
+                        color = if (isDragging || isModified) Color.White else Color.White.copy(alpha = 0.90f),
                         fontSize = 11.sp,
                         fontFamily = FontFamily.Monospace,
                         fontWeight = FontWeight.Bold,
@@ -565,21 +573,11 @@ internal fun ProGradientSliderRow(
                     )
                     if (isModified && !isDragging) {
                         ResetIcon(
-                            tint = LiquidGlassTokens.AccentCrystal.copy(alpha = 0.90f),
+                            tint = LiquidGlassTokens.AccentCrystal.copy(alpha = 0.92f),
                             modifier = Modifier.size(10.dp)
                         )
                     }
                 }
-            }
-
-            Row(
-                modifier = Modifier.alpha(stepAlpha),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                trailingHeaderContent?.invoke()
-                StepButton(symbol = "−", enabled = enabled, onClick = onStepMinus)
-                StepButton(symbol = "+", enabled = enabled, onClick = onStepPlus)
             }
         }
 
@@ -762,38 +760,6 @@ internal fun ProGradientSliderRow(
                 }
             }
         }
-    }
-}
-
-@Composable
-internal fun StepButton(symbol: String, enabled: Boolean, onClick: () -> Unit) {
-    val interactionSource = rememberLiquidInteractionSource()
-    Box(
-        modifier = Modifier
-            .size(width = 28.dp, height = 24.dp)
-            .alpha(if (enabled) 1f else 0.42f)
-            .liquidGlassButton(
-                cornerRadius = 8.dp,
-                selected = false,
-                tintColor = Color(0xFF141822),
-                tintAlpha = 0.26f,
-                interactionSource = if (enabled) interactionSource else null
-            )
-            .clickable(
-                enabled = enabled,
-                role = Role.Button,
-                interactionSource = interactionSource,
-                indication = null,
-                onClick = onClick
-            ),
-        contentAlignment = Alignment.Center
-    ) {
-        Text(
-            text = symbol,
-            color = LiquidGlassTokens.TextPrimary,
-            fontSize = 12.5.sp,
-            fontWeight = FontWeight.Bold
-        )
     }
 }
 

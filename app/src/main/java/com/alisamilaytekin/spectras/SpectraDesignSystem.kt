@@ -196,9 +196,9 @@ internal fun LightroomSlider(
         label = "sliderThumbHeight"
     )
     val textShadow = if (isThisDragging) {
-        Shadow(color = Color.Black.copy(alpha = 0.90f), offset = Offset(0f, 1.5f), blurRadius = 7f)
+        Shadow(color = Color.Black.copy(alpha = 0.92f), offset = Offset(0f, 1.5f), blurRadius = 7f)
     } else {
-        Shadow.None
+        Shadow(color = Color.Black.copy(alpha = 0.62f), offset = Offset(0f, 1f), blurRadius = 4f)
     }
 
     val span = (valueRange.endInclusive - valueRange.start).coerceAtLeast(0.0001f)
@@ -231,7 +231,7 @@ internal fun LightroomSlider(
                     text = label,
                     color = LiquidGlassTokens.TextPrimary,
                     fontSize = 12.sp,
-                    fontWeight = if (isModified || isThisDragging) FontWeight.SemiBold else FontWeight.Normal,
+                    fontWeight = if (isModified || isThisDragging) FontWeight.SemiBold else FontWeight.Medium,
                     style = TextStyle(shadow = textShadow),
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
@@ -251,14 +251,14 @@ internal fun LightroomSlider(
                     .clip(RoundedCornerShape(50))
                     .background(
                         if (isModified || isThisDragging) LiquidGlassTokens.AccentCrystalSoft
-                        else Color.White.copy(alpha = 0.06f)
+                        else Color(0xFF0A0E16).copy(alpha = 0.36f)
                     )
                     .border(
                         width = 0.6.dp,
                         color = if (isModified || isThisDragging) {
-                            LiquidGlassTokens.AccentCrystal.copy(alpha = 0.50f)
+                            LiquidGlassTokens.AccentCrystal.copy(alpha = 0.52f)
                         } else {
-                            Color.White.copy(alpha = 0.14f)
+                            Color.White.copy(alpha = 0.18f)
                         },
                         shape = RoundedCornerShape(50)
                     )
@@ -271,9 +271,9 @@ internal fun LightroomSlider(
             ) {
                 Text(
                     text = valueText,
-                    color = if (isModified || isThisDragging) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
+                    color = if (isModified || isThisDragging) Color.White else Color.White.copy(alpha = 0.90f),
                     fontSize = 11.sp,
-                    fontWeight = FontWeight.Medium,
+                    fontWeight = FontWeight.SemiBold,
                     fontFamily = FontFamily.Monospace,
                     style = TextStyle(shadow = textShadow)
                 )
@@ -1297,11 +1297,11 @@ internal fun PinnedAdjustActionBar(
             .liquidGlassPanel(
                 cornerRadius = 50.dp,
                 tintColor = Color(0xFF0A0C10),
-                tintAlpha = 0.18f,
+                tintAlpha = 0.24f,
                 visibility = visibility,
                 elevated = true,
                 blurRadius = 2.5.dp,
-                refractStrength = 26.dp
+                refractStrength = 14.dp
             )
             .alpha(visibility)
             .padding(horizontal = 8.dp, vertical = 4.dp)

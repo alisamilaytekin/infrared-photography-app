@@ -516,4 +516,8 @@
     <string name="action_import_preset">İçe Aktar</string>
     <string name="status_import_preset_hint">Önce bir SPECTRAS1: veya SPECTRAS2: kodu kopyalayın</string>
     <string name="status_preset_copied_fmt">Ön ayar kopyalandı: %1$s</string>
+    <string name="tile_timer">Sayaç</string>
+    <string name="tile_grid">Izgara</string>
+    <string name="tile_process_zero">Doğal</string>
+    <string name="tile_demo">Demo</string>
 </resources>

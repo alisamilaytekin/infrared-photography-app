@@ -516,4 +516,8 @@
     <string name="action_import_preset">استيراد</string>
     <string name="status_import_preset_hint">انسخ رمز SPECTRAS1: أو SPECTRAS2: أولاً</string>
     <string name="status_preset_copied_fmt">تم نسخ الإعداد المسبق: %1$s</string>
+    <string name="tile_timer">مؤقت</string>
+    <string name="tile_grid">شبكة</string>
+    <string name="tile_process_zero">طبيعي</string>
+    <string name="tile_demo">عرض</string>
 </resources>

@@ -36,6 +36,7 @@ import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -62,6 +63,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.heading
@@ -79,6 +81,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
 import androidx.compose.ui.window.Popup
 import androidx.compose.ui.window.PopupProperties
 import kotlin.math.abs
@@ -360,7 +363,7 @@ internal fun <T> LiquidGlassSegmentedControl(
                         }
                         Text(
                             text = labelProvider(item),
-                            color = if (isSelected) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
+                            color = if (isSelected) LiquidGlassTokens.TextPrimary else Color.White.copy(alpha = 0.84f),
                             fontSize = labelFontSize,
                             fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
                             maxLines = 1,
@@ -566,11 +569,15 @@ internal fun LiquidGlassBottomSheet(
             decorFitsSystemWindows = false
         )
     ) {
+        val dialogWindow = (LocalView.current.parent as? DialogWindowProvider)?.window
+        SideEffect {
+            dialogWindow?.setDimAmount(0f)
+        }
         CompositionLocalProvider(LocalLiveGlassBackdrop provides null) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(Color.Black.copy(alpha = 0.42f))
+                    .background(Color.Black.copy(alpha = 0.26f))
                     .clickable(
                         interactionSource = remember { MutableInteractionSource() },
                         indication = null,
@@ -832,8 +839,8 @@ internal fun LiquidGlassQuickTile(
                 cornerRadius = 14.dp,
                 selected = active,
                 accentColor = accent,
-                tintColor = Color(0xFF121620),
-                tintAlpha = if (active) 0.56f else 0.18f,
+                tintColor = Color(0xFF0C1018),
+                tintAlpha = if (active) 0.56f else 0.34f,
                 interactionSource = interactionSource
             )
             .semantics(mergeDescendants = true) {
@@ -855,8 +862,8 @@ internal fun LiquidGlassQuickTile(
         icon(iconColor)
         Text(
             text = valueText ?: label,
-            color = if (active) Color.White else LiquidGlassTokens.TextSecondary,
-            fontSize = 10.sp,
+            color = if (active) Color.White else Color.White.copy(alpha = 0.90f),
+            fontSize = 10.5.sp,
             fontFamily = if (valueText != null) FontFamily.Monospace else FontFamily.Default,
             fontWeight = if (active) FontWeight.SemiBold else FontWeight.Medium,
             letterSpacing = (-0.1).sp,

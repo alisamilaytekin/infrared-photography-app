@@ -173,7 +173,7 @@ internal fun LightroomColorSwapWorkbench(
             if (!emptyPromptText.isNullOrBlank()) {
                 Text(
                     text = emptyPromptText,
-                    color = LightroomTokens.TextSecondary,
+                    color = Color.White.copy(alpha = 0.88f),
                     fontSize = 11.sp,
                     lineHeight = 14.sp,
                     maxLines = 1,
@@ -228,17 +228,18 @@ internal fun LightroomColorSwapWorkbench(
                 )
             }
 
-            // Compact Lightroom-style circular color ring quick sources
-            LazyRow(
+            // Compact Lightroom-style circular color ring quick sources — evenly distributed across 100% width
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                items(QUICK_SOURCE_COLORS, key = { "lr_ring_${it.hue}" }) { src ->
+                QUICK_SOURCE_COLORS.forEach { src ->
                     val srcLabel = stringResource(src.labelRes)
                     Column(
                         horizontalAlignment = Alignment.CenterHorizontally,
                         modifier = Modifier
+                            .weight(1f)
                             .clip(RoundedCornerShape(8.dp))
                             .semantics(mergeDescendants = true) {
                                 role = Role.RadioButton
@@ -249,19 +250,22 @@ internal fun LightroomColorSwapWorkbench(
                                 haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
                                 onQuickSelectSource(src)
                             }
-                            .padding(horizontal = 4.dp, vertical = 2.dp)
+                            .padding(horizontal = 2.dp, vertical = 2.dp)
                     ) {
                         LightroomColorRingSwatch(
                             color = Color(src.previewColorInt),
                             selected = false,
-                            size = 20.dp,
+                            size = 22.dp,
                             onClick = null
                         )
                         Text(
                             text = srcLabel,
-                            color = LightroomTokens.TextSecondary,
+                            color = Color.White.copy(alpha = 0.90f),
                             fontSize = 9.sp,
-                            maxLines = 1
+                            fontWeight = FontWeight.Medium,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }

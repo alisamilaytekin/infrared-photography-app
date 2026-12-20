@@ -1175,10 +1175,10 @@ internal fun StudioCanvasArea(
                             .liquidGlassPanel(
                                 cornerRadius = 50.dp,
                                 tintColor = Color(0xFF0A0C10),
-                                tintAlpha = 0.14f,
+                                tintAlpha = 0.24f,
                                 elevated = true,
                                 blurRadius = 2.dp,
-                                refractStrength = 26.dp
+                                refractStrength = 12.dp
                             )
                             .padding(horizontal = 10.dp, vertical = 5.dp)
                     ) {

@@ -143,10 +143,10 @@ internal fun CameraSessionState.CameraTopChromeBar(strings: CameraUiStrings) {
                         .liquidGlassPanel(
                             cornerRadius = 50.dp,
                             tintColor = Color(0xFF0A0C10),
-                            tintAlpha = 0.18f,
+                            tintAlpha = 0.26f,
                             elevated = false,
                             blurRadius = 2.5.dp,
-                            refractStrength = 20.dp
+                            refractStrength = 12.dp
                         )
                         .clickable { showQuickToolsDrawer = true }
                         .padding(horizontal = 10.dp),
@@ -182,10 +182,10 @@ internal fun CameraSessionState.CameraTopChromeBar(strings: CameraUiStrings) {
                     .liquidGlassPanel(
                         cornerRadius = 50.dp,
                         tintColor = Color(0xFF0A0C10),
-                        tintAlpha = 0.16f,
+                        tintAlpha = 0.24f,
                         elevated = true,
                         blurRadius = 3.dp,
-                        refractStrength = 28.dp
+                        refractStrength = 14.dp
                     )
                     .padding(horizontal = 4.dp),
                 verticalAlignment = Alignment.CenterVertically,
@@ -281,21 +281,31 @@ internal fun CameraSessionState.CameraViewfinderArea(
     with(strings) {
         BoxWithConstraints(
             modifier = modifier,
-            contentAlignment = Alignment.Center
+            contentAlignment = if (isExpandedLandscape) Alignment.Center else Alignment.TopCenter
         ) {
         val containerRatio = if (maxHeight > 0.dp) maxWidth / maxHeight else 0.75f
-        val viewfinderModifier = if (!isExpandedLandscape) {
-        // Dikey telefon modunda görüntü genişliği her zaman ekrana tam oturur; 4:3 net kadraj ortada parlar!
-        val desiredH = maxWidth / previewAspectRatio.coerceAtLeast(0.4f)
-        if (desiredH <= maxHeight) {
-            Modifier.fillMaxWidth().height(desiredH)
+        val topInsetDp = if (isExpandedLandscape) 0.dp else 4.dp
+        val desiredPortraitH = if (!isExpandedLandscape) {
+            (maxWidth / previewAspectRatio.coerceAtLeast(0.4f)).coerceAtMost(maxHeight - topInsetDp)
         } else {
-            Modifier.fillMaxSize()
+            maxHeight
         }
-        } else if (containerRatio > previewAspectRatio) {
-        Modifier.fillMaxHeight().aspectRatio(previewAspectRatio)
+        val bottomStageSpace = if (!isExpandedLandscape) {
+            (maxHeight - topInsetDp - desiredPortraitH).coerceAtLeast(0.dp)
         } else {
-        Modifier.fillMaxWidth().aspectRatio(previewAspectRatio)
+            0.dp
+        }
+        val viewfinderModifier = if (!isExpandedLandscape) {
+            // Dikey telefon modunda 4:3 net kadraj üst çubuğun hemen altına zarifçe oturur (üstte ölü boşluk yok!)
+            if (desiredPortraitH < maxHeight - topInsetDp) {
+                Modifier.padding(top = topInsetDp).fillMaxWidth().height(desiredPortraitH)
+            } else {
+                Modifier.fillMaxSize()
+            }
+        } else if (containerRatio > previewAspectRatio) {
+            Modifier.fillMaxHeight().aspectRatio(previewAspectRatio)
+        } else {
+            Modifier.fillMaxWidth().aspectRatio(previewAspectRatio)
         }
 
         val frameShape = RoundedCornerShape(20.dp)
@@ -800,10 +810,12 @@ internal fun CameraSessionState.CameraViewfinderArea(
                 ) + fadeOut(tween(SpectraMotion.PanelFadeOutMs))
             ) {
                 val strHistLabel = stringResource(R.string.lr_menu_histogram)
-                val strShowcaseLabel = stringResource(R.string.cd_color_showcase)
+                val strShowcaseLabel = stringResource(R.string.tile_demo)
                 val strPresetsLabel = stringResource(R.string.action_presets)
-                val strP0Badge = stringResource(R.string.badge_process_zero)
-                val strGridLabel = stringResource(R.string.settings_grid)
+                val strP0Label = stringResource(R.string.tile_process_zero)
+                val strTimerLabel = stringResource(R.string.tile_timer)
+                val strGridLabel = stringResource(R.string.tile_grid)
+                val strResetShortLabel = stringResource(R.string.action_reset)
 
                 val quickTiles = buildList<@Composable RowScope.() -> Unit> {
                     if (experienceMode == ExperienceMode.PRO) {
@@ -901,8 +913,7 @@ internal fun CameraSessionState.CameraViewfinderArea(
 
                         add {
                             LiquidGlassQuickTile(
-                                label = strP0Badge,
-                                valueText = strP0Badge,
+                                label = strP0Label,
                                 active = processZeroEnabled,
                                 enabled = cameraReady,
                                 modifier = Modifier.weight(1f),
@@ -933,7 +944,7 @@ internal fun CameraSessionState.CameraViewfinderArea(
                     // Zamanlayıcı (tüm modlarda)
                     add {
                         LiquidGlassQuickTile(
-                            label = strTimerCd,
+                            label = strTimerLabel,
                             valueText = if (timerSeconds > 0) "${timerSeconds}s" else null,
                             active = timerSeconds > 0,
                             modifier = Modifier.weight(1f),
@@ -1041,7 +1052,7 @@ internal fun CameraSessionState.CameraViewfinderArea(
                     if (!isAutoMode || hasAnyManualChange || (experienceMode == ExperienceMode.COLOR_SWAP && targetedColorConfig.isActive)) {
                         add {
                             LiquidGlassQuickTile(
-                                label = strResetAllCd,
+                                label = strResetShortLabel,
                                 active = hasAnyManualChange,
                                 destructive = true,
                                 modifier = Modifier.weight(1f),
@@ -1061,11 +1072,11 @@ internal fun CameraSessionState.CameraViewfinderArea(
                         .fillMaxWidth()
                         .liquidGlassPanel(
                             cornerRadius = 22.dp,
-                            tintColor = Color(0xFF0B0E16),
-                            tintAlpha = 0.24f,
+                            tintColor = Color(0xFF0A0D15),
+                            tintAlpha = 0.34f,
                             elevated = true,
-                            blurRadius = 3.5.dp,
-                            refractStrength = 30.dp
+                            blurRadius = 5.dp,
+                            refractStrength = 14.dp
                         )
                         .padding(8.dp),
                     verticalArrangement = Arrangement.spacedBy(8.dp)
@@ -1108,18 +1119,18 @@ internal fun CameraSessionState.CameraViewfinderArea(
                                     .height(LiquidGlassSizes.CompactPillHeight)
                                     .liquidGlassPanel(
                                         cornerRadius = 50.dp,
-                                        tintColor = Color(0xFF0A0C10),
-                                        tintAlpha = 0.14f,
+                                        tintColor = Color(0xFF0A0D14),
+                                        tintAlpha = 0.30f,
                                         elevated = true,
-                                        blurRadius = 2.dp,
-                                        refractStrength = 26.dp
+                                        blurRadius = 4.dp,
+                                        refractStrength = 12.dp
                                     )
                                     .padding(horizontal = 10.dp),
                                 verticalAlignment = Alignment.CenterVertically
                             ) {
                                 StatusTelemetryChip(
                                     text = "${displayKelvin.toInt()}K",
-                                    accentColor = if (!isAutoMode && activeTab == ControlTab.BD && !isDeckCollapsed) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
+                                    accentColor = if (isWbModified) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
                                     enabled = cameraReady,
                                     onClick = {
                                         activeWbSubSlider = WbSubSlider.KELVIN
@@ -1129,12 +1140,12 @@ internal fun CameraSessionState.CameraViewfinderArea(
                                 if (!isAutoMode) {
                                     Text(
                                         text = "·",
-                                        color = LightroomTokens.TextMuted,
+                                        color = Color.White.copy(alpha = 0.45f),
                                         fontSize = 10.sp
                                     )
                                     StatusTelemetryChip(
                                         text = "$strTintShort ${formatSigned(displayTint)}",
-                                        accentColor = if (activeTab == ControlTab.BD && activeWbSubSlider == WbSubSlider.TINT && !isDeckCollapsed) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
+                                        accentColor = if (isWbModified && abs(tintValue - liveAutoTint) > 3f) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
                                         enabled = cameraReady,
                                         onClick = {
                                             activeWbSubSlider = WbSubSlider.TINT
@@ -1145,12 +1156,12 @@ internal fun CameraSessionState.CameraViewfinderArea(
                                 if (supportsManualSensor && manualExposureActive && !isAutoMode) {
                                     Text(
                                         text = "·",
-                                        color = LightroomTokens.TextMuted,
+                                        color = Color.White.copy(alpha = 0.45f),
                                         fontSize = 10.sp
                                     )
                                     StatusTelemetryChip(
                                         text = "ISO $manualIso · ${formatShutterSpeed(manualShutterNs)}",
-                                        accentColor = if (activeTab == ControlTab.POZ && !isDeckCollapsed) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
+                                        accentColor = LightroomTokens.AccentBlue,
                                         enabled = cameraReady,
                                         onClick = {
                                             openProControl(ControlTab.POZ)
@@ -1159,13 +1170,13 @@ internal fun CameraSessionState.CameraViewfinderArea(
                                 } else if (aeRange.upper > aeRange.lower) {
                                     Text(
                                         text = "·",
-                                        color = LightroomTokens.TextMuted,
+                                        color = Color.White.copy(alpha = 0.45f),
                                         fontSize = 10.sp
                                     )
                                     val evFormatted = formatSignedDecimal(evDisplayVal, appLocale)
                                     StatusTelemetryChip(
                                         text = "$strEvShort $evFormatted",
-                                        accentColor = if ((!isAutoMode && activeTab == ControlTab.POZ && !isDeckCollapsed) || isEvModified) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
+                                        accentColor = if (isEvModified) LightroomTokens.AccentBlue else LightroomTokens.TextPrimary,
                                         enabled = cameraReady,
                                         onClick = {
                                             openProControl(ControlTab.POZ)
@@ -1505,13 +1516,22 @@ internal fun CameraSessionState.CameraViewfinderArea(
         }
         }
 
-        // YÜZEN ALT KATMAN: Tam genişlikte HUD satırı + Yarı saydam Pro kontrol paneli
-        // Vizör asla küçülmez; pipet/BD seçicisinde panel otomatik gizlenir; slider sürüklerken Hayalet Mod açılır
+        // YÜZEN ALT KATMAN: Panel kapalıyken 0.6x/1x/2x + araç damlaları 4:3 çerçevenin alt kenarına ASLA binmez!
+        // Uzun ekranlarda 4:3 altındaki Ambient Bleed alanında ortalanır; dar ekranlarda çerçevenin içine 10dp oturur.
+        val idleBottomPad = if (!isExpandedLandscape && activeDeckKind == CameraDeckKind.NONE) {
+            if (bottomStageSpace >= 50.dp) {
+                ((bottomStageSpace - LiquidGlassSizes.FloatingControlSize) / 2f).coerceAtLeast(6.dp)
+            } else {
+                10.dp
+            }
+        } else {
+            6.dp
+        }
         Column(
         modifier = Modifier
             .align(Alignment.BottomCenter)
             .fillMaxWidth()
-            .padding(horizontal = 8.dp, vertical = 6.dp),
+            .padding(start = 10.dp, end = 10.dp, top = 6.dp, bottom = idleBottomPad),
         verticalArrangement = Arrangement.spacedBy(6.dp)
         ) {
         // Alt HUD satırı: [Karşılaştır (yalnızca değişiklik varken)] · [0.6x | 1x | 2x] · [Tek Araç Damlası]
@@ -1564,8 +1584,8 @@ internal fun CameraSessionState.CameraViewfinderArea(
                                         cornerRadius = 50.dp,
                                         selected = isComparingAuto,
                                         accentColor = LightroomTokens.AccentBlue,
-                                        tintColor = Color(0xFF0A0C10),
-                                        tintAlpha = if (isComparingAuto) 0.65f else 0.12f,
+                                        tintColor = Color(0xFF0A0D14),
+                                        tintAlpha = if (isComparingAuto) 0.62f else 0.30f,
                                         shape = CircleShape
                                     )
                                     .pointerInput(cameraReady, isAutoMode) {
@@ -1598,8 +1618,8 @@ internal fun CameraSessionState.CameraViewfinderArea(
                                         cornerRadius = 50.dp,
                                         selected = splitWipeActive,
                                         accentColor = LightroomTokens.AccentBlue,
-                                        tintColor = Color(0xFF0A0C10),
-                                        tintAlpha = if (splitWipeActive) 0.65f else 0.12f,
+                                        tintColor = Color(0xFF0A0D14),
+                                        tintAlpha = if (splitWipeActive) 0.62f else 0.30f,
                                         interactionSource = splitInteraction,
                                         shape = CircleShape
                                     )
@@ -1620,7 +1640,7 @@ internal fun CameraSessionState.CameraViewfinderArea(
                                         style = Stroke(1.3.dp.toPx())
                                     )
                                     drawRect(
-                                        color = Color.White.copy(alpha = 0.78f),
+                                        color = Color.White.copy(alpha = 0.86f),
                                         topLeft = Offset(1f, 1f),
                                         size = androidx.compose.ui.geometry.Size((w - 2f) * 0.5f, h - 2f)
                                     )
@@ -1630,18 +1650,18 @@ internal fun CameraSessionState.CameraViewfinderArea(
                     }
                 }
 
-                // Orta slot: iPhone iOS 26 Liquid Glass mercek seçici (0.6x · 1x · 2x) — yan butonlarla birebir 38dp yükseklik
+                // Orta slot: iPhone iOS 26 Liquid Glass mercek seçici (0.6x · 1x · 2x) — yüksek gündüz kontrastlı
                 if (availableZoomOptions.size > 1) {
                     Row(
                         modifier = Modifier
                             .height(LiquidGlassSizes.FloatingControlSize)
                             .liquidGlassPanel(
                                 cornerRadius = 50.dp,
-                                tintColor = Color(0xFF0A0C10),
-                                tintAlpha = 0.14f,
+                                tintColor = Color(0xFF0A0D14),
+                                tintAlpha = 0.28f,
                                 elevated = true,
-                                blurRadius = 2.dp,
-                                refractStrength = 26.dp
+                                blurRadius = 4.dp,
+                                refractStrength = 12.dp
                             )
                             .padding(3.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -1658,8 +1678,8 @@ internal fun CameraSessionState.CameraViewfinderArea(
                                         cornerRadius = 16.dp,
                                         selected = isSelected,
                                         accentColor = LiquidGlassTokens.AccentCrystal,
-                                        tintColor = Color(0xFF141824),
-                                        tintAlpha = if (isSelected) 0.65f else 0f,
+                                        tintColor = Color(0xFF101622),
+                                        tintAlpha = if (isSelected) 0.58f else 0f,
                                         visibility = if (isSelected) 1f else 0f,
                                         interactionSource = zoomInteraction,
                                         shape = CircleShape
@@ -1676,7 +1696,7 @@ internal fun CameraSessionState.CameraViewfinderArea(
                             ) {
                                 Text(
                                     text = zLabel,
-                                    color = if (isSelected) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
+                                    color = if (isSelected) Color.White else Color.White.copy(alpha = 0.88f),
                                     fontSize = 10.sp,
                                     fontFamily = FontFamily.Monospace,
                                     fontWeight = FontWeight.SemiBold,
@@ -1693,7 +1713,6 @@ internal fun CameraSessionState.CameraViewfinderArea(
                     horizontalArrangement = Arrangement.spacedBy(6.dp, Alignment.End),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    // Pro / Color Swap paneli açıkken 1 dokunuş ★ Filtreler damlası (Estetik modda zaten filtre paneli açılır)
                     if (showBottomToolsDeck && experienceMode != ExperienceMode.AESTHETIC) {
                         val presetDropInteraction = rememberLiquidInteractionSource()
                         val strPresetsDropCd = stringResource(R.string.action_presets)
@@ -1705,8 +1724,8 @@ internal fun CameraSessionState.CameraViewfinderArea(
                                     cornerRadius = 50.dp,
                                     selected = showPresetsListDialog,
                                     accentColor = LightroomTokens.AccentBlue,
-                                    tintColor = Color(0xFF0A0C10),
-                                    tintAlpha = if (showPresetsListDialog) 0.65f else 0.14f,
+                                    tintColor = Color(0xFF0A0D14),
+                                    tintAlpha = if (showPresetsListDialog) 0.62f else 0.30f,
                                     interactionSource = presetDropInteraction,
                                     shape = CircleShape
                                 )
@@ -1736,11 +1755,11 @@ internal fun CameraSessionState.CameraViewfinderArea(
                                 .height(LiquidGlassSizes.CompactPillHeight)
                                 .liquidGlassPanel(
                                     cornerRadius = 50.dp,
-                                    tintColor = Color(0xFF0A0C10),
-                                    tintAlpha = 0.14f,
+                                    tintColor = Color(0xFF0A0D14),
+                                    tintAlpha = 0.30f,
                                     elevated = true,
-                                    blurRadius = 2.dp,
-                                    refractStrength = 26.dp
+                                    blurRadius = 4.dp,
+                                    refractStrength = 12.dp
                                 )
                                 .padding(horizontal = 9.dp),
                             contentAlignment = Alignment.Center
@@ -1767,8 +1786,8 @@ internal fun CameraSessionState.CameraViewfinderArea(
                                     cornerRadius = 50.dp,
                                     selected = showBottomToolsDeck,
                                     accentColor = LightroomTokens.AccentBlue,
-                                    tintColor = Color(0xFF0A0C10),
-                                    tintAlpha = if (showBottomToolsDeck) 0.65f else 0.12f,
+                                    tintColor = Color(0xFF0A0D14),
+                                    tintAlpha = if (showBottomToolsDeck) 0.62f else 0.30f,
                                     interactionSource = modeToolsInteraction,
                                     shape = CircleShape
                                 )
@@ -1854,11 +1873,11 @@ internal fun CameraSessionState.CameraViewfinderArea(
                     .liquidGlassPanel(
                         cornerRadius = 22.dp,
                         tintColor = Color(0xFF0A0C10),
-                        tintAlpha = 0.18f,
+                        tintAlpha = 0.24f,
                         visibility = deckBgAlpha,
                         elevated = true,
                         blurRadius = 3.5.dp,
-                        refractStrength = 30.dp
+                        refractStrength = 14.dp
                     )
                     .padding(horizontal = 8.dp, vertical = 2.dp),
                 verticalAlignment = Alignment.CenterVertically,

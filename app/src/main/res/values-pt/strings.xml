@@ -516,4 +516,8 @@
     <string name="action_import_preset">Importar</string>
     <string name="status_import_preset_hint">Copie primeiro um código SPECTRAS1: ou SPECTRAS2:</string>
     <string name="status_preset_copied_fmt">Predefinição copiada: %1$s</string>
+    <string name="tile_timer">Timer</string>
+    <string name="tile_grid">Grade</string>
+    <string name="tile_process_zero">Natural</string>
+    <string name="tile_demo">Demo</string>
 </resources>

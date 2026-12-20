@@ -516,4 +516,8 @@
     <string name="action_import_preset">导入</string>
     <string name="status_import_preset_hint">请先复制 SPECTRAS1: 或 SPECTRAS2: 代码</string>
     <string name="status_preset_copied_fmt">已复制预设：%1$s</string>
+    <string name="tile_timer">倒计时</string>
+    <string name="tile_grid">网格</string>
+    <string name="tile_process_zero">自然</string>
+    <string name="tile_demo">演示</string>
 </resources>

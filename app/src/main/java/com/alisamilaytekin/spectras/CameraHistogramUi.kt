@@ -483,7 +483,7 @@ internal fun ColorHistogramBandPicker(
                 .fillMaxWidth()
                 .height(38.dp)
                 .clip(RoundedCornerShape(9.dp))
-                .background(Color(0xFF06080D))
+                .background(Color(0xFF06080D).copy(alpha = 0.44f))
                 .pointerInput(enabled) {
                     if (!enabled) return@pointerInput
                     fun xToBand(x: Float): ColorBand {

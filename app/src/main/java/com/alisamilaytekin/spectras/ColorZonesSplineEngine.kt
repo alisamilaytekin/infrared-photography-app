@@ -33,6 +33,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.FilterQuality
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.Shadow
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.asImageBitmap
@@ -41,6 +42,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.IntOffset
@@ -1045,7 +1047,7 @@ internal fun ColorZonesCurveEditor(
             ) {
                 Text(
                     text = stringResource(R.string.zones_edit_by_area),
-                    color = if (editByArea) LiquidGlassTokens.TextPrimary else LiquidGlassTokens.TextSecondary,
+                    color = if (editByArea) LiquidGlassTokens.TextPrimary else Color.White.copy(alpha = 0.88f),
                     fontSize = 9.5.sp,
                     fontWeight = FontWeight.SemiBold,
                     maxLines = 1
@@ -1055,7 +1057,7 @@ internal fun ColorZonesCurveEditor(
             if (editByArea) {
                 Text(
                     text = "${stringResource(R.string.zones_area_width)} ${areaWidthDeg.roundToInt()}°",
-                    color = LiquidGlassTokens.TextSecondary,
+                    color = Color.White.copy(alpha = 0.86f),
                     fontSize = 9.5.sp,
                     fontFamily = FontFamily.Monospace,
                     maxLines = 1
@@ -1127,7 +1129,7 @@ internal fun ColorZonesCurveEditor(
                     ) {
                         Text(
                             text = stringResource(R.string.zones_zero_node),
-                            color = LiquidGlassTokens.TextSecondary,
+                            color = Color.White.copy(alpha = 0.88f),
                             fontSize = 9.5.sp,
                             fontWeight = FontWeight.SemiBold
                         )
@@ -1161,8 +1163,16 @@ internal fun ColorZonesCurveEditor(
             } else {
                 Text(
                     text = stringResource(R.string.zones_hint),
-                    color = LiquidGlassTokens.TextMuted,
+                    color = Color.White.copy(alpha = 0.90f),
                     fontSize = 9.5.sp,
+                    fontWeight = FontWeight.Medium,
+                    style = TextStyle(
+                        shadow = Shadow(
+                            color = Color.Black.copy(alpha = 0.72f),
+                            offset = Offset(0f, 1f),
+                            blurRadius = 4f
+                        )
+                    ),
                     maxLines = 1,
                     modifier = Modifier.weight(1f)
                 )

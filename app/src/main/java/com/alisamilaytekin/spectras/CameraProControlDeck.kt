@@ -38,10 +38,13 @@ import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
@@ -183,11 +186,11 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                             .liquidGlassPanel(
                                 cornerRadius = 22.dp,
                                 tintColor = Color(0xFF0A0C10),
-                                tintAlpha = 0.18f,
+                                tintAlpha = 0.24f,
                                 visibility = deckBgAlpha,
                                 elevated = true,
                                 blurRadius = 3.5.dp,
-                                refractStrength = 32.dp
+                                refractStrength = 14.dp
                             )
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -346,7 +349,28 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                     horizontalArrangement = Arrangement.spacedBy(6.dp)
                 ) {
                     LazyRow(
-                        modifier = Modifier.weight(1f),
+                        modifier = Modifier
+                            .weight(1f)
+                            .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                            .drawWithContent {
+                                drawContent()
+                                val fadePx = 20.dp.toPx().coerceAtMost(size.width * 0.25f)
+                                if (fadePx > 1f) {
+                                    drawRect(
+                                        brush = Brush.horizontalGradient(
+                                            colorStops = arrayOf(
+                                                0f to Color.Black,
+                                                ((size.width - fadePx) / size.width).coerceIn(0f, 1f) to Color.Black,
+                                                1f to Color.Transparent
+                                            ),
+                                            startX = 0f,
+                                            endX = size.width
+                                        ),
+                                        blendMode = BlendMode.DstIn
+                                    )
+                                }
+                            },
+                        contentPadding = PaddingValues(end = 14.dp),
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
@@ -362,7 +386,7 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                         selected = isSel,
                                         accentColor = LightroomTokens.AccentBlue,
                                         tintColor = Color(0xFF141B28),
-                                        tintAlpha = if (isSel) 0.62f else 0.22f,
+                                        tintAlpha = if (isSel) 0.56f else 0.28f,
                                         interactionSource = chipInteraction
                                     )
                                     .clickable(
@@ -387,9 +411,9 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                 )
                                 Text(
                                     text = preset.name,
-                                    color = if (isSel) Color.White else LightroomTokens.TextSecondary,
+                                    color = if (isSel) Color.White else Color.White.copy(alpha = 0.88f),
                                     fontSize = 11.sp,
-                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Normal,
+                                    fontWeight = if (isSel) FontWeight.SemiBold else FontWeight.Medium,
                                     maxLines = 1
                                 )
                             }
@@ -410,7 +434,7 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                 selected = !isDeckCollapsed,
                                 accentColor = LightroomTokens.AccentBlue,
                                 tintColor = Color(0xFF141B28),
-                                tintAlpha = if (!isDeckCollapsed) 0.60f else 0.22f,
+                                tintAlpha = if (!isDeckCollapsed) 0.54f else 0.28f,
                                 interactionSource = aesToggleInteraction,
                                 shape = CircleShape
                             )
@@ -449,11 +473,11 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                             .liquidGlassPanel(
                                 cornerRadius = if (isDeckCollapsed) 26.dp else 22.dp,
                                 tintColor = Color(0xFF0A0C10),
-                                tintAlpha = 0.18f,
+                                tintAlpha = 0.24f,
                                 visibility = deckBgAlpha,
                                 elevated = true,
                                 blurRadius = 3.5.dp,
-                                refractStrength = 32.dp
+                                refractStrength = 14.dp
                             )
                             .padding(horizontal = 10.dp, vertical = 6.dp),
                         verticalArrangement = Arrangement.spacedBy(4.dp)
@@ -484,8 +508,9 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                             label = "proDeckDrillDown"
                         ) { route ->
                             val routeInColorChooser = route.depth == 1 && route.tab == ControlTab.RENK
+                            val routeInColorBands = route.depth == 2 && route.tab == ControlTab.RENK && route.colorMode == ColorPanelMode.BANTLAR
                             val activeSubMenuTitle = when (route.tab) {
-                                ControlTab.BD -> stringResource(R.string.chip_wb)
+                                ControlTab.BD -> strWbShort
                                 ControlTab.POZ -> stringResource(R.string.chip_exposure)
                                 ControlTab.OLCUM -> stringResource(R.string.chip_metering)
                                 ControlTab.RENK -> when (route.colorMode) {
@@ -502,7 +527,7 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                     modifier = Modifier.fillMaxWidth(),
                                     verticalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                if (!routeInColorChooser) {
+                                if (!routeInColorChooser && !routeInColorBands) {
                                     Row(
                                         modifier = Modifier
                                             .fillMaxWidth()
@@ -513,12 +538,12 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                         val backInteraction = rememberLiquidInteractionSource()
                                         Row(
                                             modifier = Modifier
-                                                .height(26.dp)
+                                                .height(24.dp)
                                                 .liquidGlassButton(
                                                     cornerRadius = 50.dp,
                                                     selected = false,
                                                     tintColor = Color(0xFF141B28),
-                                                    tintAlpha = 0.22f,
+                                                    tintAlpha = 0.28f,
                                                     interactionSource = backInteraction
                                                 )
                                                 .clickable(
@@ -540,7 +565,7 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                             verticalAlignment = Alignment.CenterVertically,
                                             horizontalArrangement = Arrangement.spacedBy(4.dp)
                                         ) {
-                                            LrBackIcon(tint = LightroomTokens.TextPrimary, modifier = Modifier.size(13.dp))
+                                            LrBackIcon(tint = LightroomTokens.TextPrimary, modifier = Modifier.size(12.dp))
                                             Text(
                                                 text = activeSubMenuTitle,
                                                 color = LightroomTokens.TextPrimary,
@@ -549,33 +574,47 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                                 maxLines = 1
                                             )
                                         }
-                                        if (route.tab == ControlTab.RENK && route.depth == 2) {
-                                            val doneInteraction = rememberLiquidInteractionSource()
-                                            Box(
-                                                modifier = Modifier
-                                                    .height(26.dp)
-                                                    .liquidGlassButton(
-                                                        cornerRadius = 50.dp,
-                                                        selected = true,
-                                                        accentColor = LightroomTokens.AccentBlue,
-                                                        tintAlpha = 0.62f,
-                                                        interactionSource = doneInteraction
-                                                    )
-                                                    .clickable(
-                                                        interactionSource = doneInteraction,
-                                                        indication = null
-                                                    ) {
-                                                        isColorSubPanelOpen = false
-                                                        isDeckCollapsed = true
-                                                        isColorPipetteActive = false
+                                        val showTabReset = when (route.tab) {
+                                            ControlTab.BD -> isWbModified
+                                            ControlTab.POZ -> isEvModified
+                                            ControlTab.OLCUM -> isMeteringModified
+                                            else -> false
+                                        }
+                                        if (showTabReset) {
+                                            LiquidGlassPillButton(
+                                                onClick = {
+                                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                                                    when (route.tab) {
+                                                        ControlTab.BD -> {
+                                                            kelvinValue = liveAutoKelvin.coerceIn(KELVIN_MIN, KELVIN_MAX)
+                                                            tintValue = liveAutoTint.coerceIn(-100f, 100f)
+                                                            updatePreviewSettings()
+                                                        }
+                                                        ControlTab.POZ -> {
+                                                            exposureEvIndex = 0
+                                                            aeLockEnabled = false
+                                                            manualExposureActive = false
+                                                            exposureSubMode = ExposureControlSubMode.AUTO_EV
+                                                            updatePreviewSettings()
+                                                        }
+                                                        ControlTab.OLCUM -> {
+                                                            isCustomMeteringSelected = false
+                                                            exposureBoxNorm = Offset(0.5f, 0.5f)
+                                                            exposureBoxSizeNorm = MeteringBoxSize.ORTA.norm
+                                                            meteringMode = ExposureMeteringMode.FULL_SCREEN
+                                                            updatePreviewSettings()
+                                                        }
+                                                        else -> {}
                                                     }
-                                                    .padding(horizontal = 10.dp),
-                                                contentAlignment = Alignment.Center
+                                                },
+                                                enabled = cameraReady,
+                                                minHeight = 24.dp,
+                                                contentPadding = PaddingValues(horizontal = 9.dp, vertical = 2.dp)
                                             ) {
                                                 Text(
-                                                    text = stringResource(R.string.lr_action_done),
-                                                    color = Color.White,
-                                                    fontSize = 10.5.sp,
+                                                    text = stringResource(R.string.action_reset),
+                                                    color = LiquidGlassTokens.AccentCrystal,
+                                                    fontSize = 10.sp,
                                                     fontWeight = FontWeight.SemiBold
                                                 )
                                             }
@@ -682,7 +721,7 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                         valueRange = minEv..maxEv,
                                         enabled = cameraReady,
                                         gradient = Brush.horizontalGradient(
-                                            colors = listOf(Color(0xFF1E293B), Color(0xFF94A3B8), Color(0xFFFEF08A))
+                                            colors = listOf(Color(0xFF334155), Color(0xFFCBD5E1), Color(0xFFFFFFFF))
                                         ),
                                         onDraggingChange = { isAnySliderDragging = it },
                                         onStepMinus = {
@@ -869,7 +908,7 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                                         cornerRadius = 50.dp,
                                                         selected = false,
                                                         tintColor = Color(0xFF141B28),
-                                                        tintAlpha = 0.22f,
+                                                        tintAlpha = 0.28f,
                                                         interactionSource = entryInteraction
                                                     )
                                                     .clickable(
@@ -884,26 +923,29 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                                             isColorPipetteActive = false
                                                         }
                                                     }
-                                                    .padding(horizontal = 4.dp),
+                                                    .padding(horizontal = 6.dp),
                                                 contentAlignment = Alignment.Center
                                             ) {
-                                                Text(
-                                                    text = lbl,
-                                                    color = LightroomTokens.TextPrimary,
-                                                    fontSize = 10.5.sp,
-                                                    fontWeight = FontWeight.Medium,
-                                                    maxLines = 1,
-                                                    overflow = TextOverflow.Ellipsis
-                                                )
-                                                if (mod) {
-                                                    Box(
-                                                        modifier = Modifier
-                                                            .align(Alignment.TopEnd)
-                                                            .padding(top = 4.dp, end = 4.dp)
-                                                            .size(4.5.dp)
-                                                            .clip(CircleShape)
-                                                            .background(LightroomTokens.ModifiedDot)
+                                                Row(
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
+                                                ) {
+                                                    Text(
+                                                        text = lbl,
+                                                        color = LightroomTokens.TextPrimary,
+                                                        fontSize = 10.5.sp,
+                                                        fontWeight = FontWeight.Medium,
+                                                        maxLines = 1,
+                                                        overflow = TextOverflow.Ellipsis
                                                     )
+                                                    if (mod) {
+                                                        Box(
+                                                            modifier = Modifier
+                                                                .size(4.5.dp)
+                                                                .clip(CircleShape)
+                                                                .background(LightroomTokens.ModifiedDot)
+                                                        )
+                                                    }
                                                 }
                                             }
                                         }
@@ -1085,9 +1127,33 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                     ) {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
-                                            horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                            horizontalArrangement = Arrangement.spacedBy(5.dp),
                                             modifier = Modifier.weight(1f, fill = false)
                                         ) {
+                                            val bandsBackInteraction = rememberLiquidInteractionSource()
+                                            Box(
+                                                modifier = Modifier
+                                                    .height(24.dp)
+                                                    .liquidGlassButton(
+                                                        cornerRadius = 50.dp,
+                                                        selected = false,
+                                                        tintColor = Color(0xFF141B28),
+                                                        tintAlpha = 0.28f,
+                                                        interactionSource = bandsBackInteraction
+                                                    )
+                                                    .clickable(
+                                                        interactionSource = bandsBackInteraction,
+                                                        indication = null
+                                                    ) {
+                                                        haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                                                        isColorSubPanelOpen = false
+                                                        isColorPipetteActive = false
+                                                    }
+                                                    .padding(horizontal = 7.dp),
+                                                contentAlignment = Alignment.Center
+                                            ) {
+                                                LrBackIcon(tint = LightroomTokens.TextPrimary, modifier = Modifier.size(12.dp))
+                                            }
                                             if (isMultiSelection) {
                                                 orderedSelected.take(4).forEach { selBand ->
                                                     Box(
@@ -1513,6 +1579,7 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                 onSelect = { mode ->
                                     isExposureBoxPicking = false
                                     meteringMode = mode
+                                    isCustomMeteringSelected = (mode == ExposureMeteringMode.BOX_SPOT)
                                     updatePreviewSettings()
                                     measureAndApplyExposureMetering(applyEvAdjust = false)
                                 }
@@ -1539,6 +1606,7 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                         modifier = Modifier.weight(1.65f),
                                         onSelect = { sizeEnum ->
                                             exposureBoxSizeNorm = sizeEnum.norm
+                                            isCustomMeteringSelected = true
                                             updatePreviewSettings()
                                             measureAndApplyExposureMetering(applyEvAdjust = false)
                                         }
@@ -1559,13 +1627,13 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                                 }
                                 Text(
                                     text = stringResource(R.string.metering_pinch_hint),
-                                    color = LiquidGlassTokens.TextSecondary,
+                                    color = Color.White.copy(alpha = 0.84f),
                                     fontSize = 11.sp
                                 )
                             } else {
                                 Text(
                                     text = stringResource(R.string.metering_full_hint),
-                                    color = LiquidGlassTokens.TextSecondary,
+                                    color = Color.White.copy(alpha = 0.84f),
                                     fontSize = 11.sp
                                 )
                             }
@@ -1582,7 +1650,7 @@ internal fun CameraSessionState.CameraActiveToolsDeck(
                         horizontalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
                         val chips = listOf(
-                            Triple(ControlTab.BD, stringResource(R.string.chip_wb), isWbModified),
+                            Triple(ControlTab.BD, strWbShort, isWbModified),
                             Triple(ControlTab.POZ, stringResource(R.string.chip_exposure), isEvModified),
                             Triple(ControlTab.RENK, stringResource(R.string.chip_color), isColorModified),
                             Triple(ControlTab.OLCUM, stringResource(R.string.chip_metering), isMeteringModified)

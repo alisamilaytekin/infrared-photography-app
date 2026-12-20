@@ -516,4 +516,8 @@
     <string name="action_import_preset">インポート</string>
     <string name="status_import_preset_hint">先に SPECTRAS1: または SPECTRAS2: コードをコピーしてください</string>
     <string name="status_preset_copied_fmt">プリセットをコピーしました: %1$s</string>
+    <string name="tile_timer">タイマー</string>
+    <string name="tile_grid">グリッド</string>
+    <string name="tile_process_zero">自然</string>
+    <string name="tile_demo">デモ</string>
 </resources>

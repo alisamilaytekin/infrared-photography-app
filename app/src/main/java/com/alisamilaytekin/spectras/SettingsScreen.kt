@@ -29,9 +29,14 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.BlendMode
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onGloballyPositioned
@@ -668,9 +673,9 @@ internal fun CameraSettingsDialog(
                         ) {
                             Text(
                                 text = label,
-                                color = if (isTabSel) Color.White else LiquidGlassTokens.TextSecondary,
+                                color = if (isTabSel) Color.White else Color.White.copy(alpha = 0.80f),
                                 fontSize = 11.5.sp,
-                                fontWeight = if (isTabSel) FontWeight.SemiBold else FontWeight.Normal,
+                                fontWeight = if (isTabSel) FontWeight.SemiBold else FontWeight.Medium,
                                 letterSpacing = (-0.15).sp,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
@@ -682,7 +687,27 @@ internal fun CameraSettingsDialog(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .heightIn(max = 430.dp),
+                        .heightIn(max = 520.dp)
+                        .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
+                        .drawWithContent {
+                            drawContent()
+                            val fadePx = 16.dp.toPx().coerceAtMost(size.height * 0.12f)
+                            if (fadePx > 1f) {
+                                drawRect(
+                                    brush = Brush.verticalGradient(
+                                        colorStops = arrayOf(
+                                            0f to Color.Black,
+                                            ((size.height - fadePx) / size.height).coerceIn(0f, 1f) to Color.Black,
+                                            1f to Color.Transparent
+                                        ),
+                                        startY = 0f,
+                                        endY = size.height
+                                    ),
+                                    blendMode = BlendMode.DstIn
+                                )
+                            }
+                        },
+                    contentPadding = PaddingValues(bottom = 18.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
                     if (selectedTab == 0) {
@@ -783,7 +808,7 @@ internal fun CameraSettingsDialog(
                                     }
                                     ChevronIcon(
                                         tint = LiquidGlassTokens.TextSecondary,
-                                        modifier = Modifier.size(13.dp).rotate(90f)
+                                        modifier = Modifier.size(13.dp).rotate(-90f)
                                     )
                                 }
                             }
@@ -1059,7 +1084,7 @@ internal fun CameraSettingsDialog(
                                     )
                                     ChevronIcon(
                                         tint = LiquidGlassTokens.TextSecondary,
-                                        modifier = Modifier.size(13.dp).rotate(90f)
+                                        modifier = Modifier.size(13.dp).rotate(-90f)
                                     )
                                 }
                                 LiquidGlassInsetDivider()

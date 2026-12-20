@@ -235,18 +235,38 @@ internal class LiveGlassBackdropState {
     }
 
     /**
+     * Computes the `ContentScale.Crop` display rectangle of the live frame filling the full-screen
+     * Ambient Bleed container, or `null` if no ambient bleed container is attached.
+     */
+    fun ambientDrawRect(): Pair<Offset, Size>? {
+        val bmp = bitmap
+        if (bmp == null || bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) return null
+        if (ambientSize.width <= 1f || ambientSize.height <= 1f) return null
+        val bmpAspect = bmp.width.toFloat() / bmp.height.toFloat()
+        val boxAspect = ambientSize.width / ambientSize.height
+        return if (bmpAspect > boxAspect) {
+            val drawH = ambientSize.height
+            val drawW = drawH * bmpAspect
+            Offset(ambientOrigin.x + (ambientSize.width - drawW) * 0.5f, ambientOrigin.y) to Size(drawW, drawH)
+        } else {
+            val drawW = ambientSize.width
+            val drawH = drawW / bmpAspect
+            Offset(ambientOrigin.x, ambientOrigin.y + (ambientSize.height - drawH) * 0.5f) to Size(drawW, drawH)
+        }
+    }
+
+    /**
      * Resolves the backdrop bitmap display rectangle (origin, size, isAmbient) for a glass surface:
-     * 1. Inside the sharp 4:3 viewfinder -> exact 1:1 pixel-aligned viewfinder rect (`isAmbient = false`).
-     * 2. Outside the 4:3 viewfinder when a full-screen ambient bleed container is active ->
-     *    ContentScale.Crop rect of the live frame filling the ambient container (`isAmbient = true`).
+     * 1. Predominantly inside the sharp 4:3 viewfinder (`minCoverage`) -> pixel-aligned viewfinder rect (`isAmbient = false`).
+     * 2. Outside or straddling when a full-screen ambient bleed container is active ->
+     *    full-screen ContentScale.Crop ambient rect (`isAmbient = true`).
      */
     fun resolveBackdropRect(origin: Offset, size: Size, minCoverage: Float = 0.50f): Triple<Offset, Size, Boolean>? {
         if (overlapsRect(origin, size, minCoverage)) {
             return Triple(rootOrigin, rootSize, false)
         }
-        val bmp = bitmap
-        if (bmp == null || bmp.isRecycled || bmp.width <= 0 || bmp.height <= 0) return null
-        if (ambientSize.width <= 1f || ambientSize.height <= 1f || size.width <= 1f || size.height <= 1f) return null
+        val amb = ambientDrawRect() ?: return null
+        if (size.width <= 1f || size.height <= 1f) return null
         val aLeft = ambientOrigin.x
         val aTop = ambientOrigin.y
         val aRight = aLeft + ambientSize.width
@@ -255,18 +275,7 @@ internal class LiveGlassBackdropState {
         val interH = minOf(aBottom, origin.y + size.height) - maxOf(aTop, origin.y)
         if (interW <= 0f || interH <= 0f) return null
         if ((interH / size.height) < minCoverage || (interW / size.width) < minCoverage) return null
-
-        val bmpAspect = bmp.width.toFloat() / bmp.height.toFloat()
-        val boxAspect = ambientSize.width / ambientSize.height
-        return if (bmpAspect > boxAspect) {
-            val drawH = ambientSize.height
-            val drawW = drawH * bmpAspect
-            Triple(Offset(ambientOrigin.x + (ambientSize.width - drawW) * 0.5f, ambientOrigin.y), Size(drawW, drawH), true)
-        } else {
-            val drawW = ambientSize.width
-            val drawH = drawW / bmpAspect
-            Triple(Offset(ambientOrigin.x, ambientOrigin.y + (ambientSize.height - drawH) * 0.5f), Size(drawW, drawH), true)
-        }
+        return Triple(amb.first, amb.second, true)
     }
 }
 
@@ -392,21 +401,21 @@ internal object LiquidGlassSizes {
 internal object LiquidGlassTokens {
     val ObsidianVoid = Color(0xFF000000)
     val GlassBackdrop = Color(0xFF0B0E14)
-    val GlassSurfaceTop = Color(0xFF232732)
-    val GlassSurfaceMid = Color(0xFF151820)
-    val GlassSurfaceBottom = Color(0xFF0E1016)
-    val GlassSelectedTop = Color(0xFF333B4E)
-    val GlassSelectedMid = Color(0xFF202533)
-    val GlassSelectedBottom = Color(0xFF151924)
-    val GlassWellTop = Color(0xFF0A0C11)
-    val GlassWellBottom = Color(0xFF131720)
+    val GlassSurfaceTop = Color(0xFF1A1E28)
+    val GlassSurfaceMid = Color(0xFF12161F)
+    val GlassSurfaceBottom = Color(0xFF0C0F16)
+    val GlassSelectedTop = Color(0xFF283042)
+    val GlassSelectedMid = Color(0xFF1A202E)
+    val GlassSelectedBottom = Color(0xFF121622)
+    val GlassWellTop = Color(0xFF0A0C12)
+    val GlassWellBottom = Color(0xFF121620)
 
     val TextPrimary = Color(0xFFFFFFFF)
-    val TextSecondary = Color(0xFFC2C6D2)
-    val TextMuted = Color(0xFF7D8394)
+    val TextSecondary = Color(0xFFC8CCD8)
+    val TextMuted = Color(0xFF848B9C)
 
     val AccentCrystal = Color(0xFF7CC4FF)
-    val AccentCrystalSoft = Color(0x287CC4FF)
+    val AccentCrystalSoft = Color(0x2A7CC4FF)
     val DestructiveRuby = Color(0xFFE5484D)
     val DestructiveRubySoft = Color(0x2AE5484D)
     val IndicatorWarm = Color(0xFFF2C97D)
@@ -430,7 +439,7 @@ internal enum class LiquidButtonStyle {
  *
  * - Center (`-sd >= refractionHeight`) returns crystal-clear undistorted pixels.
  * - Curved rim (`0 < -sd < refractionHeight`) smoothly bends rays inward via `circleMap` + `depthEffect`
- *   with subtle prismatic R/G/B wavelength separation.
+ *   with delicate prismatic R/G/B wavelength separation.
  */
 internal const val LIQUID_GLASS_REFRACTION_AGSL = """
 uniform shader content;
@@ -511,9 +520,8 @@ half4 main(float2 coord) {
 """
 
 /**
- * Exact Apple iOS 26 dual-corner 45° additive specular glass rim highlight shader
- * with subtle prismatic spectral dispersion along the curved bevels (delicate cyan-violet-warm
- * crystal shimmer blended into the specular rim, never loud neon).
+ * Refined Apple iOS 26 dual-corner 45° additive specular glass rim highlight shader:
+ * crisp silver-white optical edge with whisper-subtle ice-crystal refraction shimmer (zero loud neon).
  */
 internal const val LIQUID_GLASS_HIGHLIGHT_AGSL = """
 uniform float2 size;
@@ -561,17 +569,15 @@ half4 main(float2 coord) {
     float intensity = clamp(ambientAlpha + spec * (1.0 - ambientAlpha) + pressBoost, 0.0, 1.0);
     float a = clamp(highlightColor.a * intensity, 0.0, 1.0);
 
-    // Optical prism spectrum around the bevel perimeter (subtle at rest, vivid rainbow when selected)
-    float phase = atan(grad.y, grad.x) * 2.0 + 0.55;
-    float3 prism = float3(
-        0.5 + 0.5 * cos(phase + 0.0),
-        0.5 + 0.5 * cos(phase + 2.094),
-        0.5 + 0.5 * cos(phase + 4.188)
+    // Whisper-subtle Apple pearlescent crystal sheen (silver-white + gentle sky-ice nuance, never loud neon)
+    float phase = atan(grad.y, grad.x) * 1.5 + 0.45;
+    float3 pearl = float3(
+        0.86 + 0.14 * cos(phase + 0.0),
+        0.93 + 0.07 * cos(phase + 1.4),
+        0.98 + 0.02 * cos(phase + 2.8)
     );
     float pStr = clamp(prismStrength, 0.0, 1.0);
-    float prismMix = clamp(pStr * (0.55 + 0.45 * spec), 0.0, 0.96);
-    float3 vividPrism = mix(float3(1.0), prism, 0.65 + 0.35 * pStr);
-    float3 rimRgb = mix(highlightColor.rgb, vividPrism, prismMix);
+    float3 rimRgb = mix(highlightColor.rgb, pearl, pStr * (0.45 + 0.55 * spec));
     return half4(half3(rimRgb * a), half(a));
 }
 """
@@ -778,8 +784,8 @@ private fun buildHardwareLiquidGlassEffect(
             refractionShader.setFloatUniform("refractionHeight", refractHeightPx)
             // Negative refractionAmount bends rim rays inward like a real convex water droplet!
             refractionShader.setFloatUniform("refractionAmount", -refractAmountPx)
-            // Optical prism chromatic dispersion along curved glass bevels (boosted when selected)
-            val dispersionPx = (refractAmountPx * 0.16f * dispersionMultiplier).coerceIn(2.0f, 10.5f)
+            // Refined optical chromatic dispersion (delicate crystal edge, never neon)
+            val dispersionPx = (refractAmountPx * 0.07f * dispersionMultiplier).coerceIn(0.6f, 2.8f)
             refractionShader.setFloatUniform("dispersionAmount", dispersionPx)
             refractionShader.setFloatUniform("depthEffect", depthEffect)
             val lensEffect = AndroidRenderEffect.createRuntimeShaderEffect(refractionShader, "content")
@@ -800,13 +806,13 @@ private fun DrawScope.drawIos26SpecularRim(
     visibility: Float,
     selected: Boolean,
     pressProgress: Float,
-    strokeWidthDp: Dp = 1.65.dp
+    strokeWidthDp: Dp = 1.35.dp
 ) {
     val outline = shape.createOutline(size, layoutDirection, this)
-    // Whisper-subtle dark outer-edge definition line (separates clear water droplet over bright scenes)
+    // Subtle dark outer-edge definition line (separates clear water droplet over bright daylight scenes)
     drawOutline(
         outline = outline,
-        color = Color.Black.copy(alpha = 0.22f * visibility),
+        color = Color.Black.copy(alpha = 0.28f * visibility),
         style = Stroke(width = 1.0.dp.toPx())
     )
     if (highlightShader != null && highlightBrush != null) {
@@ -814,17 +820,17 @@ private fun DrawScope.drawIos26SpecularRim(
         highlightShader.setFloatUniform("cornerRadii", radii[0], radii[1], radii[2], radii[3])
         highlightShader.setFloatUniform(
             "highlightColor",
+            if (selected) 0.86f else 1f,
+            if (selected) 0.94f else 1f,
             1f,
-            1f,
-            1f,
-            (if (selected) 0.96f else 0.64f) * visibility
+            (if (selected) 0.82f else 0.56f) * visibility
         )
         highlightShader.setFloatUniform("angle", (45.0 * PI / 180.0).toFloat())
-        highlightShader.setFloatUniform("falloff", if (selected) 1.05f else 1.35f)
-        highlightShader.setFloatUniform("ambientAlpha", if (selected) 0.68f else 0.16f)
-        highlightShader.setFloatUniform("pressBoost", 0.28f * pressProgress)
-        highlightShader.setFloatUniform("prismStrength", if (selected) 0.92f else 0.34f)
-        val effStroke = if (selected) maxOf(strokeWidthDp, 2.4.dp) else strokeWidthDp
+        highlightShader.setFloatUniform("falloff", if (selected) 1.25f else 1.45f)
+        highlightShader.setFloatUniform("ambientAlpha", if (selected) 0.48f else 0.16f)
+        highlightShader.setFloatUniform("pressBoost", 0.24f * pressProgress)
+        highlightShader.setFloatUniform("prismStrength", if (selected) 0.30f else 0.12f)
+        val effStroke = if (selected) maxOf(strokeWidthDp, 1.75.dp) else strokeWidthDp
         drawOutline(
             outline = outline,
             brush = highlightBrush,
@@ -845,11 +851,10 @@ private fun DrawScope.drawFallbackSpecularRim(
     val brush = if (selected) {
         Brush.linearGradient(
             colorStops = arrayOf(
-                0.00f to Color(0xFF4DF0FF).copy(alpha = 0.92f * visibility),
-                0.28f to Color(0xFF9C7CFF).copy(alpha = 0.88f * visibility),
-                0.55f to Color(0xFFFF5FD2).copy(alpha = 0.90f * visibility),
-                0.80f to Color(0xFFFFD15C).copy(alpha = 0.90f * visibility),
-                1.00f to Color(0xFF4DF0FF).copy(alpha = 0.92f * visibility)
+                0.00f to Color.White.copy(alpha = 0.84f * visibility),
+                0.38f to LiquidGlassTokens.AccentCrystal.copy(alpha = 0.72f * visibility),
+                0.70f to Color.White.copy(alpha = 0.42f * visibility),
+                1.00f to LiquidGlassTokens.AccentCrystal.copy(alpha = 0.78f * visibility)
             ),
             start = Offset.Zero,
             end = Offset(size.width, size.height)
@@ -857,10 +862,10 @@ private fun DrawScope.drawFallbackSpecularRim(
     } else {
         Brush.linearGradient(
             colorStops = arrayOf(
-                0.00f to Color(0xFFD8F7FF).copy(alpha = (0.58f + 0.18f * pressProgress) * visibility),
-                0.45f to Color.White.copy(alpha = 0.14f * visibility),
-                0.55f to Color.White.copy(alpha = 0.14f * visibility),
-                1.00f to Color(0xFFFFE0F4).copy(alpha = (0.48f + 0.16f * pressProgress) * visibility)
+                0.00f to Color.White.copy(alpha = (0.52f + 0.16f * pressProgress) * visibility),
+                0.45f to Color.White.copy(alpha = 0.12f * visibility),
+                0.55f to Color.White.copy(alpha = 0.12f * visibility),
+                1.00f to Color(0xFFDCEBFF).copy(alpha = (0.40f + 0.14f * pressProgress) * visibility)
             ),
             start = Offset.Zero,
             end = Offset(size.width, size.height)
@@ -869,7 +874,7 @@ private fun DrawScope.drawFallbackSpecularRim(
     drawOutline(
         outline = outline,
         brush = brush,
-        style = Stroke(width = (if (selected) 2.2.dp else 1.4.dp).toPx()),
+        style = Stroke(width = (if (selected) 1.7.dp else 1.25.dp).toPx()),
         blendMode = BlendMode.Plus
     )
 }
@@ -893,21 +898,18 @@ private fun buildLegacyBackdropSlice(
 
 /**
  * Applies authentic Apple iOS 26 Clear Liquid Glass panel material:
- * - Android 13+: Hardware `GraphicsLayer` + `RenderEffect` chain (`Vibrancy 1.5x` → crisp `3.5dp`
- *   hardware Gaussian → convex water-droplet `RoundedRectRefractionShaderString` bevel refraction)
- *   + minimal crystal tint + wet meniscus gloss + dual-corner 45° additive specular rim.
- * - Controls sitting strictly on pure black chrome bars (`!overlapsRect`) render clean Apple dark
- *   Liquid Glass without leaking any camera edge pixels.
- * - Dissolves smoothly to `0f` (100% transparent) while dragging any slider via [visibility].
+ * - Android 13+: Hardware `GraphicsLayer` + `RenderEffect` chain (`Vibrancy` → refined Gaussian blur →
+ *   subtle convex rim refraction) with seamless Ambient Bleed + Viewfinder compositing (ZERO black bands
+ *   when panels straddle the 4:3 frame edge) and optical darkroom backing for bright-scene legibility.
  */
 internal fun Modifier.liquidGlassPanel(
     cornerRadius: Dp = 24.dp,
     tintColor: Color = Color(0xFF0A0C10),
-    tintAlpha: Float = 0.18f,
+    tintAlpha: Float = 0.22f,
     visibility: Float = 1f,
     elevated: Boolean = true,
     blurRadius: Dp = 3.5.dp,
-    refractStrength: Dp = 30.dp,
+    refractStrength: Dp = 18.dp,
     shape: Shape = RoundedCornerShape(cornerRadius)
 ): Modifier = composed {
     val clampedVis = visibility.coerceIn(0f, 1f)
@@ -949,7 +951,7 @@ internal fun Modifier.liquidGlassPanel(
         }
     }
 
-    val shadowMod = if (elevated && clampedVis > 0.30f) {
+    val shadowMod = if (elevated && clampedVis > 0.35f) {
         Modifier.shadow(
             elevation = (10f * clampedVis).dp,
             shape = shape,
@@ -989,20 +991,21 @@ internal fun Modifier.liquidGlassPanel(
 
             if (bmp != null && resolvedRect != null) {
                 val (bgOrigin, bgSize, isAmbient) = resolvedRect
+                val ambientRect = liveBackdrop.ambientDrawRect()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    // Authentic iOS 26 Clear Glass: crisp blur over sharp viewfinder, softer ambient blur over ambient bleed
+                    // Authentic iOS 26 Clear Glass: crisp blur over sharp viewfinder, softer blur over ambient bleed
                     val effBlurPx = if (isAmbient) {
                         maxOf(blurRadius.toPx(), 10.dp.toPx()).coerceAtMost(14.dp.toPx())
                     } else {
-                        blurRadius.toPx().coerceIn(0f, 6.dp.toPx())
+                        blurRadius.toPx().coerceIn(3.5.dp.toPx(), 8.dp.toPx())
                     }
                     val padPx = ceil(effBlurPx * 2f).toInt().coerceIn(2, 28)
                     val recW = (ceil(size.width).toInt() + padPx * 2).coerceAtLeast(1)
                     val recH = (ceil(size.height).toInt() + padPx * 2).coerceAtLeast(1)
 
-                    // Strong convex water-droplet bevel refraction along perimeter, crystal-clear center
-                    val refractHeightPx = minOf(20.dp.toPx(), minDim * 0.40f)
-                    val refractAmountPx = minOf(refractStrength.toPx().coerceAtLeast(18.dp.toPx()), minDim * 0.58f)
+                    // Refined optical bevel (never fish-eye smears text across wide capsules)
+                    val refractHeightPx = minOf(12.dp.toPx(), minDim * 0.28f)
+                    val refractAmountPx = minOf(refractStrength.toPx().coerceIn(9.dp.toPx(), 16.dp.toPx()), minDim * 0.34f)
 
                     val bmpLeft = bgOrigin.x - selfRootOrigin.x + padPx.toFloat()
                     val bmpTop = bgOrigin.y - selfRootOrigin.y + padPx.toFloat()
@@ -1011,14 +1014,6 @@ internal fun Modifier.liquidGlassPanel(
 
                     val bmpShader = gpuHolder.obtainLocalBitmapShader(bmp)
                     val m = gpuHolder.localMatrix
-                    m.reset()
-                    m.setScale(
-                        bgSize.width / bmp.width.toFloat(),
-                        bgSize.height / bmp.height.toFloat()
-                    )
-                    m.postTranslate(bmpLeft, bmpTop)
-                    bmpShader.setLocalMatrix(m)
-                    gpuHolder.localPaint.shader = bmpShader
 
                     backdropLayer.alpha = clampedVis
                     backdropLayer.renderEffect = gpuHolder.obtainLensRenderEffect(
@@ -1029,14 +1024,37 @@ internal fun Modifier.liquidGlassPanel(
                         blurPx = effBlurPx,
                         refractHeightPx = refractHeightPx,
                         refractAmountPx = refractAmountPx,
-                        depthEffect = 0.85f,
+                        depthEffect = 0.55f,
                         radii = radii,
+                        dispersionMultiplier = 0.65f,
                         previewRenderEffect = liveBackdrop.previewRenderEffect,
                         previewEffectVersion = liveBackdrop.previewEffectVersion
                     )
                     backdropLayer.record(size = IntSize(recW, recH)) {
                         val nativeCanvas = drawContext.canvas.nativeCanvas
-                        nativeCanvas.drawColor(android.graphics.Color.BLACK)
+                        if (ambientRect != null && !isAmbient) {
+                            // Composite full-screen Ambient Bleed first so any part extending outside 4:3 NEVER paints black!
+                            val (ambOrigin, ambSize) = ambientRect
+                            val ambL = ambOrigin.x - selfRootOrigin.x + padPx.toFloat()
+                            val ambT = ambOrigin.y - selfRootOrigin.y + padPx.toFloat()
+                            m.reset()
+                            m.setScale(ambSize.width / bmp.width.toFloat(), ambSize.height / bmp.height.toFloat())
+                            m.postTranslate(ambL, ambT)
+                            bmpShader.setLocalMatrix(m)
+                            gpuHolder.localPaint.shader = bmpShader
+                            nativeCanvas.drawRect(0f, 0f, recW.toFloat(), recH.toFloat(), gpuHolder.localPaint)
+                            nativeCanvas.drawColor(0x5206080F)
+                        } else if (isAmbient) {
+                            nativeCanvas.drawColor(0xFF0A0D14.toInt())
+                        } else {
+                            nativeCanvas.drawColor(0xFF0A0D14.toInt())
+                        }
+
+                        m.reset()
+                        m.setScale(bgSize.width / bmp.width.toFloat(), bgSize.height / bmp.height.toFloat())
+                        m.postTranslate(bmpLeft, bmpTop)
+                        bmpShader.setLocalMatrix(m)
+                        gpuHolder.localPaint.shader = bmpShader
                         val drawL = bmpLeft.coerceIn(0f, recW.toFloat())
                         val drawT = bmpTop.coerceIn(0f, recH.toFloat())
                         val drawR = bmpRight.coerceIn(0f, recW.toFloat())
@@ -1049,20 +1067,20 @@ internal fun Modifier.liquidGlassPanel(
                         drawLayer(backdropLayer)
                     }
 
-                    // Crystal-clear dark optical tint (slightly richer over ambient bleed to match scrim harmony)
+                    // Balanced smoked optical crystal tint so text & icons stay crisp even in bright sunlight
                     val crystalTintAlpha = if (isAmbient) {
-                        (tintAlpha + 0.14f).coerceIn(0.22f, 0.38f)
+                        (tintAlpha + 0.14f).coerceIn(0.28f, 0.44f)
                     } else {
-                        tintAlpha.coerceIn(0.08f, 0.24f)
+                        (tintAlpha + 0.14f).coerceIn(0.30f, 0.46f)
                     }
                     drawRect(color = tintColor.copy(alpha = crystalTintAlpha * clampedVis))
-                    // Subtle glossy water-droplet meniscus sheen (bright top lip, gentle bottom depth)
+                    // Subtle glossy glass meniscus sheen
                     drawRect(
                         brush = Brush.verticalGradient(
-                            0.00f to Color.White.copy(alpha = 0.09f * clampedVis),
+                            0.00f to Color.White.copy(alpha = 0.08f * clampedVis),
                             0.28f to Color.White.copy(alpha = 0.02f * clampedVis),
                             0.72f to Color.Transparent,
-                            1.00f to Color.Black.copy(alpha = 0.08f * clampedVis)
+                            1.00f to Color.Black.copy(alpha = 0.10f * clampedVis)
                         )
                     )
                     drawIos26SpecularRim(
@@ -1073,7 +1091,7 @@ internal fun Modifier.liquidGlassPanel(
                         visibility = clampedVis,
                         selected = false,
                         pressProgress = 0f,
-                        strokeWidthDp = 1.65.dp
+                        strokeWidthDp = 1.35.dp
                     )
                 } else {
                     val slice = buildLegacyBackdropSlice(
@@ -1093,39 +1111,39 @@ internal fun Modifier.liquidGlassPanel(
                             alpha = clampedVis
                         )
                     }
-                    drawRect(color = tintColor.copy(alpha = (if (isAmbient) 0.34f else tintAlpha.coerceIn(0.16f, 0.30f)) * clampedVis))
+                    drawRect(color = tintColor.copy(alpha = (if (isAmbient) 0.38f else (tintAlpha + 0.14f).coerceIn(0.32f, 0.46f)) * clampedVis))
                     drawRect(
                         brush = Brush.verticalGradient(
-                            0.0f to Color.White.copy(alpha = 0.10f * clampedVis),
+                            0.0f to Color.White.copy(alpha = 0.08f * clampedVis),
                             0.4f to Color.Transparent,
-                            1.0f to Color.Black.copy(alpha = 0.08f * clampedVis)
+                            1.0f to Color.Black.copy(alpha = 0.10f * clampedVis)
                         )
                     )
                     drawFallbackSpecularRim(outline, clampedVis, selected = false, pressProgress = 0f)
                 }
             } else {
-                // Sleek Apple iOS 26 Dark Liquid Glass for chrome bars & floating modals
+                // Sleek Apple iOS 26 Dark Obsidian Liquid Glass for sheets & floating modals
                 drawRect(
                     brush = Brush.verticalGradient(
-                        0.0f to LiquidGlassTokens.GlassSurfaceTop.copy(alpha = 0.88f * clampedVis),
-                        0.48f to LiquidGlassTokens.GlassSurfaceMid.copy(alpha = 0.86f * clampedVis),
-                        1.0f to LiquidGlassTokens.GlassSurfaceBottom.copy(alpha = 0.90f * clampedVis)
+                        0.0f to LiquidGlassTokens.GlassSurfaceTop.copy(alpha = 0.92f * clampedVis),
+                        0.45f to LiquidGlassTokens.GlassSurfaceMid.copy(alpha = 0.92f * clampedVis),
+                        1.0f to LiquidGlassTokens.GlassSurfaceBottom.copy(alpha = 0.95f * clampedVis)
                     )
                 )
                 drawRect(
                     brush = Brush.radialGradient(
                         colors = listOf(
-                            Color.White.copy(alpha = 0.08f * clampedVis),
+                            Color.White.copy(alpha = 0.04f * clampedVis),
                             Color.Transparent
                         ),
-                        center = Offset(size.width * 0.16f, size.height * 0.10f),
-                        radius = maxOf(size.width, size.height) * 0.72f
+                        center = Offset(size.width * 0.22f, size.height * 0.06f),
+                        radius = maxOf(size.width, size.height) * 0.58f
                     )
                 )
                 drawRect(
                     brush = Brush.verticalGradient(
-                        0.0f to Color.White.copy(alpha = 0.09f * clampedVis),
-                        0.32f to Color.Transparent
+                        0.0f to Color.White.copy(alpha = 0.05f * clampedVis),
+                        0.20f to Color.Transparent
                     )
                 )
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
@@ -1137,7 +1155,7 @@ internal fun Modifier.liquidGlassPanel(
                         visibility = clampedVis,
                         selected = false,
                         pressProgress = 0f,
-                        strokeWidthDp = 1.55.dp
+                        strokeWidthDp = 1.3.dp
                     )
                 } else {
                     drawFallbackSpecularRim(outline, clampedVis, selected = false, pressProgress = 0f)
@@ -1147,17 +1165,19 @@ internal fun Modifier.liquidGlassPanel(
 }
 
 /**
- * Recessed obsidian glass well for numeric badges, text fields, segmented switch tracks,
- * progress grooves, and curve canvases.
+ * Translucent smoked Liquid Glass recessed well for segmented tracks, value badges, inputs, and curve canvases.
  */
 internal fun Modifier.liquidGlassWell(
     cornerRadius: Dp = 14.dp,
     visibility: Float = 1f,
     focused: Boolean = false,
     accentColor: Color = LiquidGlassTokens.AccentCrystal,
-    shape: Shape = RoundedCornerShape(cornerRadius)
+    shape: Shape = RoundedCornerShape(cornerRadius),
+    translucent: Boolean = true
 ): Modifier {
     val clampedVis = visibility.coerceIn(0f, 1f)
+    val topAlpha = if (translucent) 0.42f else 0.72f
+    val bottomAlpha = if (translucent) 0.34f else 0.66f
     return this
         .clip(shape)
         .drawBehind {
@@ -1165,54 +1185,52 @@ internal fun Modifier.liquidGlassWell(
             val outline = shape.createOutline(size, layoutDirection, this)
             drawRect(
                 brush = Brush.verticalGradient(
-                    0.0f to LiquidGlassTokens.GlassWellTop.copy(alpha = 0.90f * clampedVis),
-                    1.0f to LiquidGlassTokens.GlassWellBottom.copy(alpha = 0.86f * clampedVis)
+                    0.0f to LiquidGlassTokens.GlassWellTop.copy(alpha = topAlpha * clampedVis),
+                    1.0f to LiquidGlassTokens.GlassWellBottom.copy(alpha = bottomAlpha * clampedVis)
                 )
             )
             // Subtle bottom-edge internal specular catch
             drawRect(
                 brush = Brush.verticalGradient(
                     0.65f to Color.Transparent,
-                    1.0f to Color.White.copy(alpha = 0.05f * clampedVis)
+                    1.0f to Color.White.copy(alpha = 0.06f * clampedVis)
                 )
             )
             val strokeBrush = if (focused) {
                 Brush.linearGradient(
                     colors = listOf(
-                        accentColor.copy(alpha = 0.72f * clampedVis),
-                        Color.White.copy(alpha = 0.36f * clampedVis),
-                        accentColor.copy(alpha = 0.56f * clampedVis)
+                        accentColor.copy(alpha = 0.68f * clampedVis),
+                        Color.White.copy(alpha = 0.32f * clampedVis),
+                        accentColor.copy(alpha = 0.52f * clampedVis)
                     )
                 )
             } else {
                 Brush.verticalGradient(
                     0.0f to Color.White.copy(alpha = 0.14f * clampedVis),
-                    0.5f to Color.White.copy(alpha = 0.08f * clampedVis),
-                    1.0f to Color.White.copy(alpha = 0.18f * clampedVis)
+                    0.5f to Color.White.copy(alpha = 0.07f * clampedVis),
+                    1.0f to Color.White.copy(alpha = 0.16f * clampedVis)
                 )
             }
             drawOutline(
                 outline = outline,
                 brush = strokeBrush,
-                style = Stroke(width = (if (focused) 1.35.dp else 1.dp).toPx())
+                style = Stroke(width = (if (focused) 1.25.dp else 0.85.dp).toPx())
             )
         }
 }
 
 /**
  * Authentic Apple iOS 26 Clear Liquid Glass button/droplet modifier:
- * - Android 13+: Hardware `GraphicsLayer` + `RenderEffect` chain (`Vibrancy 1.5x` → ultra-clear `2.0dp`
- *   hardware Gaussian → strong water-droplet `RoundedRectRefractionShaderString` with `depthEffect = 1.0`)
- *   so background lines visibly bend cleanly around the droplet rim while the center stays crystal clear!
- * - Dual-corner 45° additive specular highlight (`BlendMode.Plus`) + subtle dark edge definition.
- * - Authentic iOS 26 gel-swell (`1.055x` damped spring) + pointer-following radial white glow.
+ * - Seamless Ambient Bleed + Viewfinder compositing (zero black bands when crossing the 4:3 edge).
+ * - Refined rim curvature (no fish-eye smearing on wide capsules) and calibrated daylight contrast.
+ * - Delicate Apple silver-crystal specular rim + gel-swell press spring (`1.055x`).
  */
 internal fun Modifier.liquidGlassButton(
     cornerRadius: Dp = 50.dp,
     selected: Boolean = false,
     accentColor: Color = LiquidGlassTokens.AccentCrystal,
     tintColor: Color = Color(0xFF0A0C10),
-    tintAlpha: Float = if (selected) 0.65f else 0.14f,
+    tintAlpha: Float = if (selected) 0.52f else 0.24f,
     visibility: Float = 1f,
     interactionSource: InteractionSource? = null,
     shape: Shape = RoundedCornerShape(cornerRadius)
@@ -1326,19 +1344,20 @@ internal fun Modifier.liquidGlassButton(
 
             if (bmp != null && resolvedRect != null) {
                 val (bgOrigin, bgSize, isAmbient) = resolvedRect
+                val ambientRect = liveBackdrop.ambientDrawRect()
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                    // Exact Apple iOS 26 Clear Liquid Button optics: crisp micro blur over viewfinder, softer blur over ambient bleed
                     val effBlurPx = if (isAmbient) {
                         (if (selected) 8.dp else 7.dp).toPx()
                     } else {
-                        (if (selected) 2.2.dp else 1.8.dp).toPx()
+                        (if (selected) 4.dp else 3.2.dp).toPx()
                     }
                     val padPx = ceil(effBlurPx * 2f).toInt().coerceIn(2, 24)
                     val recW = (ceil(size.width).toInt() + padPx * 2).coerceAtLeast(1)
                     val recH = (ceil(size.height).toInt() + padPx * 2).coerceAtLeast(1)
 
-                    val refractHeightPx = minOf(15.dp.toPx(), minDim * 0.44f)
-                    val refractAmountPx = minOf(28.dp.toPx(), minDim * 0.68f)
+                    // Refined optical bevel so wide pills (Pick Color / telemetry) stay sharp and undistorted
+                    val refractHeightPx = minOf(10.dp.toPx(), minDim * 0.28f)
+                    val refractAmountPx = minOf(14.dp.toPx(), minDim * 0.34f)
 
                     val bmpLeft = bgOrigin.x - selfRootOrigin.x + padPx.toFloat()
                     val bmpTop = bgOrigin.y - selfRootOrigin.y + padPx.toFloat()
@@ -1347,14 +1366,6 @@ internal fun Modifier.liquidGlassButton(
 
                     val bmpShader = gpuHolder.obtainLocalBitmapShader(bmp)
                     val m = gpuHolder.localMatrix
-                    m.reset()
-                    m.setScale(
-                        bgSize.width / bmp.width.toFloat(),
-                        bgSize.height / bmp.height.toFloat()
-                    )
-                    m.postTranslate(bmpLeft, bmpTop)
-                    bmpShader.setLocalMatrix(m)
-                    gpuHolder.localPaint.shader = bmpShader
 
                     backdropLayer.alpha = clampedVis
                     backdropLayer.renderEffect = gpuHolder.obtainLensRenderEffect(
@@ -1365,15 +1376,33 @@ internal fun Modifier.liquidGlassButton(
                         blurPx = effBlurPx,
                         refractHeightPx = refractHeightPx,
                         refractAmountPx = refractAmountPx,
-                        depthEffect = 1.0f,
+                        depthEffect = 0.60f,
                         radii = radii,
-                        dispersionMultiplier = if (selected) 2.2f else 1.0f,
+                        dispersionMultiplier = if (selected) 0.90f else 0.55f,
                         previewRenderEffect = liveBackdrop.previewRenderEffect,
                         previewEffectVersion = liveBackdrop.previewEffectVersion
                     )
                     backdropLayer.record(size = IntSize(recW, recH)) {
                         val nativeCanvas = drawContext.canvas.nativeCanvas
-                        nativeCanvas.drawColor(android.graphics.Color.BLACK)
+                        if (ambientRect != null && !isAmbient) {
+                            val (ambOrigin, ambSize) = ambientRect
+                            val ambL = ambOrigin.x - selfRootOrigin.x + padPx.toFloat()
+                            val ambT = ambOrigin.y - selfRootOrigin.y + padPx.toFloat()
+                            m.reset()
+                            m.setScale(ambSize.width / bmp.width.toFloat(), ambSize.height / bmp.height.toFloat())
+                            m.postTranslate(ambL, ambT)
+                            bmpShader.setLocalMatrix(m)
+                            gpuHolder.localPaint.shader = bmpShader
+                            nativeCanvas.drawRect(0f, 0f, recW.toFloat(), recH.toFloat(), gpuHolder.localPaint)
+                            nativeCanvas.drawColor(0x5206080F)
+                        } else {
+                            nativeCanvas.drawColor(0xFF0A0D14.toInt())
+                        }
+                        m.reset()
+                        m.setScale(bgSize.width / bmp.width.toFloat(), bgSize.height / bmp.height.toFloat())
+                        m.postTranslate(bmpLeft, bmpTop)
+                        bmpShader.setLocalMatrix(m)
+                        gpuHolder.localPaint.shader = bmpShader
                         val drawL = bmpLeft.coerceIn(0f, recW.toFloat())
                         val drawT = bmpTop.coerceIn(0f, recH.toFloat())
                         val drawR = bmpRight.coerceIn(0f, recW.toFloat())
@@ -1387,18 +1416,18 @@ internal fun Modifier.liquidGlassButton(
                     }
 
                     if (isDestructiveAccent) {
-                        // Translucent ruby crystal glass for active recording / reset states
-                        drawRect(color = accentColor.copy(alpha = 0.30f * clampedVis))
+                        drawRect(color = Color(0xFF280B10).copy(alpha = 0.44f * clampedVis))
+                        drawRect(color = accentColor.copy(alpha = 0.34f * clampedVis))
                     } else if (selected) {
-                        // True luminous crystal Liquid Glass (zero opaque blue paint — highlighted by vivid prism rainbow rim!)
-                        drawRect(color = Color.White.copy(alpha = 0.14f * clampedVis), blendMode = BlendMode.Plus)
-                        drawRect(color = tintColor.copy(alpha = (if (isAmbient) 0.20f else 0.08f) * clampedVis))
+                        // Crisp smoked crystal backing + delicate Apple sky glow so white text stays legible in direct sunlight
+                        drawRect(color = Color(0xFF0D1420).copy(alpha = 0.44f * clampedVis))
+                        drawRect(color = LiquidGlassTokens.AccentCrystal.copy(alpha = 0.18f * clampedVis))
                     } else {
-                        // Ultra-clear water-droplet contrast tint
+                        // Balanced smoked optical crystal tint so icons/text never vanish on white clothes or bright sky
                         val clearAlpha = if (isAmbient) {
-                            (tintAlpha + 0.12f).coerceIn(0.20f, 0.34f)
+                            (tintAlpha + 0.14f).coerceIn(0.28f, 0.42f)
                         } else {
-                            tintAlpha.coerceIn(0.06f, 0.16f)
+                            (tintAlpha + 0.16f).coerceIn(0.30f, 0.44f)
                         }
                         drawRect(color = tintColor.copy(alpha = clearAlpha * clampedVis))
                     }
@@ -1406,9 +1435,9 @@ internal fun Modifier.liquidGlassButton(
                     // Glossy water-droplet top meniscus sheen
                     drawRect(
                         brush = Brush.verticalGradient(
-                            0.00f to Color.White.copy(alpha = (if (selected) 0.22f else 0.12f) * clampedVis),
+                            0.00f to Color.White.copy(alpha = (if (selected) 0.18f else 0.11f) * clampedVis),
                             0.35f to Color.Transparent,
-                            1.00f to Color.Black.copy(alpha = 0.08f * clampedVis)
+                            1.00f to Color.Black.copy(alpha = 0.12f * clampedVis)
                         )
                     )
                 } else {
@@ -1430,17 +1459,19 @@ internal fun Modifier.liquidGlassButton(
                         )
                     }
                     if (isDestructiveAccent) {
+                        drawRect(color = Color(0xFF280B10).copy(alpha = 0.46f * clampedVis))
                         drawRect(color = accentColor.copy(alpha = 0.34f * clampedVis))
                     } else if (selected) {
-                        drawRect(color = Color.White.copy(alpha = 0.14f * clampedVis))
+                        drawRect(color = Color(0xFF0D1420).copy(alpha = 0.48f * clampedVis))
+                        drawRect(color = LiquidGlassTokens.AccentCrystal.copy(alpha = 0.18f * clampedVis))
                     } else {
-                        drawRect(color = tintColor.copy(alpha = 0.20f * clampedVis))
+                        drawRect(color = tintColor.copy(alpha = 0.36f * clampedVis))
                     }
                     drawRect(
                         brush = Brush.verticalGradient(
-                            0.0f to Color.White.copy(alpha = (if (selected) 0.20f else 0.14f) * clampedVis),
+                            0.0f to Color.White.copy(alpha = (if (selected) 0.16f else 0.11f) * clampedVis),
                             0.45f to Color.Transparent,
-                            1.0f to Color.Black.copy(alpha = 0.08f * clampedVis)
+                            1.0f to Color.Black.copy(alpha = 0.10f * clampedVis)
                         )
                     )
                 }

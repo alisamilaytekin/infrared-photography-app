@@ -495,8 +495,10 @@ internal class CameraSessionState(
     val evDisplayVal: Float
         get() = exposureEvIndex * aeStep
 
+    var isCustomMeteringSelected by mutableStateOf(false)
+
     val isWbModified: Boolean
-        get() = !isAutoMode && (abs(kelvinValue - liveAutoKelvin) > 120f || abs(tintValue - liveAutoTint) > 3f)
+        get() = !isAutoMode && (abs(kelvinValue - liveAutoKelvin) > 180f || abs(tintValue - liveAutoTint) > 5f)
     val isEvModified: Boolean
         get() = exposureEvIndex != 0 || aeLockEnabled || manualExposureActive
     val isColorModified: Boolean
@@ -508,7 +510,7 @@ internal class CameraSessionState(
             activeLookGrade.hasFilmFx ||
             activeLut != null
     val isMeteringModified: Boolean
-        get() = meteringMode == ExposureMeteringMode.BOX_SPOT
+        get() = meteringMode == ExposureMeteringMode.BOX_SPOT && isCustomMeteringSelected
     val hasAnyManualChange: Boolean
         get() = isWbModified || isEvModified || isColorModified || isMeteringModified
 
@@ -898,6 +900,7 @@ internal class CameraSessionState(
                 pendingProAutoSeed = false
                 showZebra = false
                 aeLockEnabled = false
+                isCustomMeteringSelected = false
                 meteringMode = ExposureMeteringMode.FULL_SCREEN
                 activeLookGrade = LookGradeParams()
                 channelSwapEnabled = false
@@ -919,6 +922,7 @@ internal class CameraSessionState(
                 pendingProAutoSeed = false
                 showZebra = false
                 aeLockEnabled = false
+                isCustomMeteringSelected = false
                 meteringMode = ExposureMeteringMode.FULL_SCREEN
                 applyAestheticPreset(selectedAestheticPreset, aestheticFilterStrength)
             }
@@ -975,6 +979,9 @@ internal class CameraSessionState(
         activeLut = snap.activeLut
         lutIntensity = snap.lutIntensity
         meteringMode = snap.meteringMode
+        if (snap.meteringMode == ExposureMeteringMode.FULL_SCREEN) {
+            isCustomMeteringSelected = false
+        }
         updatePreviewSettings()
     }
 
@@ -1007,6 +1014,7 @@ internal class CameraSessionState(
         }
         exposureBoxNorm = Offset(0.5f, 0.5f)
         exposureBoxSizeNorm = MeteringBoxSize.ORTA.norm
+        isCustomMeteringSelected = false
         meteringMode = ExposureMeteringMode.FULL_SCREEN
         sharedPrefs.edit {
             remove("camera_manual_state_saved_v1")

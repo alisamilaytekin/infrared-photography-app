@@ -231,7 +231,7 @@ private fun CameraSessionState.CameraGalleryButton(strings: CameraUiStrings) {
                 cornerRadius = 50.dp,
                 selected = false,
                 tintColor = Color(0xFF0A0C10),
-                tintAlpha = 0.16f,
+                tintAlpha = 0.26f,
                 interactionSource = galleryInteraction,
                 shape = CircleShape
             )
@@ -308,7 +308,7 @@ private fun CameraSessionState.CameraUndoButton() {
                 cornerRadius = 50.dp,
                 selected = false,
                 tintColor = Color(0xFF0A0C10),
-                tintAlpha = if (cameraCanUndo) 0.18f else 0.12f,
+                tintAlpha = if (cameraCanUndo) 0.24f else 0.14f,
                 interactionSource = undoInteraction,
                 shape = CircleShape
             )
@@ -361,10 +361,9 @@ private fun CameraSessionState.CameraResetButton(strings: CameraUiStrings) {
             .alpha(if (cameraCanResetNow) 1f else 0.40f)
             .liquidGlassButton(
                 cornerRadius = 50.dp,
-                selected = cameraCanResetNow,
-                accentColor = LightroomTokens.Destructive,
-                tintColor = Color(0xFF0A0C10),
-                tintAlpha = if (cameraCanResetNow) 0.42f else 0.12f,
+                selected = false,
+                tintColor = if (cameraCanResetNow) Color(0xFF280D12) else Color(0xFF0A0C10),
+                tintAlpha = if (cameraCanResetNow) 0.34f else 0.14f,
                 interactionSource = resetInteraction,
                 shape = CircleShape
             )
@@ -380,7 +379,7 @@ private fun CameraSessionState.CameraResetButton(strings: CameraUiStrings) {
         contentAlignment = Alignment.Center
     ) {
         ResetIcon(
-            tint = if (cameraCanResetNow) Color.White else LiquidGlassTokens.TextPrimary,
+            tint = if (cameraCanResetNow) Color(0xFFFF7A80) else LiquidGlassTokens.TextPrimary,
             modifier = Modifier.size(15.dp)
         )
     }
@@ -405,7 +404,7 @@ private fun CameraSessionState.CameraFlipCameraButton(strings: CameraUiStrings) 
                     selected = useFrontCamera,
                     accentColor = LightroomTokens.AccentBlue,
                     tintColor = Color(0xFF0A0C10),
-                    tintAlpha = if (useFrontCamera) 0.62f else 0.16f,
+                    tintAlpha = if (useFrontCamera) 0.54f else 0.26f,
                     interactionSource = flipInteraction,
                     shape = CircleShape
                 )
@@ -468,7 +467,7 @@ private fun CameraSessionState.CameraVideoToggleChip() {
                 selected = isVideoMode,
                 accentColor = LightroomTokens.Destructive,
                 tintColor = Color(0xFF0A0C10),
-                tintAlpha = if (isVideoMode) 0.72f else 0.16f,
+                tintAlpha = if (isVideoMode) 0.68f else 0.24f,
                 interactionSource = videoBtnInteraction
             )
             .semantics(mergeDescendants = true) {
@@ -514,7 +513,7 @@ private fun CameraSessionState.CameraModeSegmentItem(
     val isSel = experienceMode == mode
     val modeInteraction = rememberLiquidInteractionSource()
     val labelColor by animateColorAsState(
-        targetValue = if (isSel) Color.White else LiquidGlassTokens.TextSecondary,
+        targetValue = if (isSel) Color.White else Color.White.copy(alpha = 0.84f),
         animationSpec = tween(160),
         label = "modeSegLabelColor"
     )
@@ -593,10 +592,10 @@ internal fun CameraSessionState.CameraShutterSideRail(strings: CameraUiStrings) 
                             .liquidGlassPanel(
                                 cornerRadius = 20.dp,
                                 tintColor = Color(0xFF0A0C10),
-                                tintAlpha = 0.16f,
+                                tintAlpha = 0.24f,
                                 elevated = true,
                                 blurRadius = 3.dp,
-                                refractStrength = 28.dp
+                                refractStrength = 14.dp
                             )
                             .padding(3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -614,10 +613,10 @@ internal fun CameraSessionState.CameraShutterSideRail(strings: CameraUiStrings) 
                             .liquidGlassPanel(
                                 cornerRadius = 18.dp,
                                 tintColor = Color(0xFF0A0C10),
-                                tintAlpha = 0.16f,
+                                tintAlpha = 0.24f,
                                 elevated = false,
                                 blurRadius = 2.5.dp,
-                                refractStrength = 22.dp
+                                refractStrength = 14.dp
                             )
                             .padding(3.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
@@ -686,10 +685,10 @@ internal fun CameraSessionState.CameraShutterBottomDock(strings: CameraUiStrings
                         .liquidGlassPanel(
                             cornerRadius = 50.dp,
                             tintColor = Color(0xFF0A0C10),
-                            tintAlpha = 0.16f,
+                            tintAlpha = 0.24f,
                             elevated = true,
                             blurRadius = 3.dp,
-                            refractStrength = 24.dp
+                            refractStrength = 14.dp
                         )
                         .padding(horizontal = 3.dp, vertical = 3.dp),
                     horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -750,10 +749,10 @@ internal fun CameraSessionState.CameraShutterBottomDock(strings: CameraUiStrings
                             .liquidGlassPanel(
                                 cornerRadius = 50.dp,
                                 tintColor = Color(0xFF0A0C10),
-                                tintAlpha = 0.16f,
+                                tintAlpha = 0.24f,
                                 elevated = true,
                                 blurRadius = 3.dp,
-                                refractStrength = 28.dp
+                                refractStrength = 14.dp
                             )
                             .padding(horizontal = 3.dp, vertical = 3.dp),
                         horizontalArrangement = Arrangement.spacedBy(2.dp),

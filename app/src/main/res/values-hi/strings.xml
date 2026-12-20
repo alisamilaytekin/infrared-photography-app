@@ -516,4 +516,8 @@
     <string name="action_import_preset">आयात करें</string>
     <string name="status_import_preset_hint">पहले SPECTRAS1: या SPECTRAS2: कोड कॉपी करें</string>
     <string name="status_preset_copied_fmt">प्रीसेट कॉपी किया गया: %1$s</string>
+    <string name="tile_timer">टाइमर</string>
+    <string name="tile_grid">ग्रिड</string>
+    <string name="tile_process_zero">प्राकृतिक</string>
+    <string name="tile_demo">डेमो</string>
 </resources>

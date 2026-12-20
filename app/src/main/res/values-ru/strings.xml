@@ -516,4 +516,8 @@
     <string name="action_import_preset">Импорт</string>
     <string name="status_import_preset_hint">Сначала скопируйте код SPECTRAS1: или SPECTRAS2:</string>
     <string name="status_preset_copied_fmt">Пресет скопирован: %1$s</string>
+    <string name="tile_timer">Таймер</string>
+    <string name="tile_grid">Сетка</string>
+    <string name="tile_process_zero">Натур.</string>
+    <string name="tile_demo">Демо</string>
 </resources>
